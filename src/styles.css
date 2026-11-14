@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .crumbs { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 6px; }
 .crumbs button, .days button { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
 .crumbs button.on, .days button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-.crumbs .here { font-size: 13px; font-weight: 600; padding: 6px 10px; }
+.crumbs .here { font-size: 13px; font-weight: 600; padding: 6px 10px; background: rgba(255,255,255,.85); border-radius: 8px; }
 .hint { position: absolute; top: 56px; left: 14px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.8); padding: 4px 8px; border-radius: 6px; }
 
 .dock { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: flex-start;
@@ -48,6 +48,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .days button.special { border-style: dashed; border-color: #94a3b8; }
 .days button.closed { text-decoration: line-through; color: var(--muted); background: #f3f5f8; cursor: not-allowed; }
 .time input[type='range'] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.play { width: 32px; height: 30px; padding: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+  font-size: 12px; line-height: 1; }
+.play.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .clock { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; min-width: 128px; text-align: right; }
 .daynote { font-size: 12px; color: var(--muted); }
 

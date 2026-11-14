@@ -14,11 +14,15 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
 - Rotate the whole building, pull the 15 floors apart, open a single floor.
 - Every desk and meeting room is coloured by state: free, booked and used, booked but not used (no-show),
   used without booking.
-- Browse eight weeks of working days and pick a half hour; KPIs (utilisation, booking rate, no-show rate, peak)
-  follow the current view. Public holidays are greyed out, special days are marked.
+- Browse eight weeks of working days and move through the whole day, 00:00 to 24:00; KPIs (utilisation,
+  booking rate, no-show rate, peak) follow the current view. Public holidays are greyed out, special days marked.
+- **Day and night:** the sun stands where it really stood over Amsterdam at that date and time, so shadows move
+  and the light turns warm at sunset. After dark the windows of each floor glow as strongly as the floor is in
+  use – or while the evening cleaning crew is there. ▶ plays the day as a time-lapse (about 30 seconds a day).
 - Click a desk or room to see its day at a glance, and for a desk its team and team days.
 
-Status: steps 1 and 2 of the roadmap (viewer, occupancy generator). See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 and 2 of the roadmap (viewer, occupancy generator) and the night mode of step 4.
+See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
@@ -26,16 +30,26 @@ Requires Node.js 22.18 or newer (the generator scripts are TypeScript run direct
 
 ```bash
 npm install
-npm run dev        # creates public/occupancy.json, then serves http://localhost:5173
-npm test           # checks the KPI maths and the patterns in the generated data
+npm run dev        # creates the data in public/data/, then serves http://localhost:5173
+npm test           # checks the KPI maths, the data model, the sun position and the patterns in the data
 npm run build      # creates the data, type-checks, static site in dist/
-npm run generate   # only (re)create public/occupancy.json
+npm run generate   # only (re)create public/data/
 ```
+
+## The data model
+
+The occupancy data is a small **star schema**: six dimension tables (date, half hour, floor, place, team,
+person) and four fact tables (bookings, sensor presence, sensor gaps, cleaning rounds), one
+[Parquet](https://parquet.apache.org) file each in `public/data/`, about 0.7 MB in total. Facts are events with
+exact times, not pre-cooked cells; the app turns them into half-hour states with three written rules
+(a booking or sensor reading counts when it covers at least half of a half hour). Being plain Parquet, the
+files can also be read by tools such as DuckDB, pandas or Power BI. Tables, columns, diagram and rules:
+[docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md).
 
 ## How the occupancy data is made
 
 Every value is invented by [`tools/generate.ts`](tools/generate.ts) from a fixed seed: run it twice and you get
-the same file, byte for byte. The simulation works with **people, not desks**, so the patterns come out of
+the same files, byte for byte. The simulation works with **people, not desks**, so the patterns come out of
 their behaviour. All numbers below are round, made-up assumptions for a fictional hybrid office and live in
 one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 
@@ -61,6 +75,8 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
   mid-morning and mid-afternoon, and more often when their floor is busy. About 15% of room bookings are not
   used; now and then a room is used without booking.
 - **Sensor gaps.** About one desk-day in 300 has no data.
+- **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
+  through the floors from the top, 35–55 minutes per floor.
 
 What comes out (ordinary days, whole building): peak desk utilisation of about 68% on Tuesdays, 62% on
 Thursdays, 57% on Wednesdays, 40% on Mondays and 18% on Fridays.
@@ -89,9 +105,9 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 |---|---|---|
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
-| Occupancy generator | `tools/` | Simulation, assumptions, calibration; writes `public/occupancy.json` |
-| Viewer | `src/viewer/` | three.js scene with a thin React wrapper |
-| Data layer | `src/data/` | Types, catalogue and occupancy loaders, KPIs |
+| Occupancy generator | `tools/` | Simulation, assumptions, calibration; writes the Parquet tables to `public/data/` |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs |
+| Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts` |
 | UI | `src/App.tsx`, `src/styles.css` | Plain React and CSS |
 
 Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md).

@@ -1,7 +1,7 @@
 # Data contract
 
-Three files in `public/` drive the app. The first two come from the model pipeline, the third from the
-occupancy generator (`npm run generate`, see `tools/`).
+Files in `public/` drive the app. `edge.glb` and `manifest.json` come from the model pipeline, the tables in
+`public/data/` from the occupancy generator (`npm run generate`, see `tools/`).
 
 ## Coordinate frames
 
@@ -47,43 +47,80 @@ only places that depend on them.
 - `umriss`: p0→p1 runs along the wing, p0→p3 across it.
 - The loader maps this to the English types in `src/data/types.ts`.
 
-## Occupancy (`public/occupancy.json`, version 2)
+## Occupancy data (`public/data/`, version 3)
 
-Written by `tools/generate.ts` from `manifest.json`, `tools/calibration.json` and a fixed seed. Same inputs →
-byte-identical file (there is no timestamp on purpose). The file is not committed; `npm run dev` and
-`npm run build` create it first.
+A small star schema, one [Parquet](https://parquet.apache.org) file per table, written by `tools/generate.ts`
+from `manifest.json`, `tools/calibration.json` and a fixed seed. Same inputs → byte-identical files.
+The folder is not committed; `npm run dev` and `npm run build` create it first. Table and column definitions
+in code: `src/data/tables.ts` (single source for writer and reader).
 
-```jsonc
-{
-  "synthetic": true,
-  "version": 2,
-  "seed": 20260406,
-  "source": "tools/generate.ts – simulated, see README",
-  "slots": ["07:00", "07:30", … , "18:30"],     // start of each half-hour slot
-  "slotMinutes": 30,
-  "places": ["E00-W-R01", "E01-W-T001", …],    // every place in the catalogue, listed once
-  "teams": [{ "id": "5-W2", "floor": 5, "zone": "W2", "people": 43, "desks": 32, "anchorDays": ["Tue"] }],
-  "days": [
-    { "date": "2026-04-06", "label": "Mon", "closed": "Easter Monday" },
-    { "date": "2026-04-28", "label": "Tue", "note": "School holiday", "states": ["0000111111110000…", …] }
-  ]
-}
+The fact tables hold **events with real times** (minutes after midnight), not half-hour cells. The half-hour
+view in the app is derived from them with the rules below, so every coloured desk can be traced to a booking
+and a sensor reading.
+
+```mermaid
+erDiagram
+  dim_date ||--o{ fact_booking : date
+  dim_date ||--o{ fact_presence : date
+  dim_date ||--o{ fact_sensor_gap : date
+  dim_date ||--o{ fact_cleaning : date
+  dim_floor ||--o{ dim_place : floor
+  dim_floor ||--o{ fact_cleaning : floor
+  dim_team ||--o{ dim_place : team_id
+  dim_team ||--o{ dim_person : team_id
+  dim_place ||--o{ fact_booking : place_id
+  dim_place ||--o{ fact_presence : place_id
+  dim_place ||--o{ fact_sensor_gap : place_id
+  dim_person |o--o{ fact_booking : person_id
+  dim_person |o--o{ fact_presence : person_id
 ```
 
-- `states[i]` belongs to `places[i]`; each string has one character per slot.
-- A day with `closed` has no `states`; the app does not offer it.
-- `teams`: one team per zone on the office floors (2–14). Desks on floor 1 are guest desks without a team.
-- Size: about 2 MB for 8 weeks (around 0.2 MB when the server compresses it).
+`dim_slot` (the 48 half hours of a day) has no key in the facts; facts carry exact minutes and are mapped to
+slots by the derivation rules.
 
-One character per slot and place:
+### Dimensions
 
-| Code | State | Booked | Sensor says used |
+| Table | One row per | Columns |
+|---|---|---|
+| `dim_date` | weekday of the period | `date`, `weekday` (Mon…Fri), `week` (1…8), `is_open`, `holiday` (name if closed), `note` (e.g. "School holiday"), `school_holiday` |
+| `dim_slot` | half hour of the day | `slot` (0…47), `start_min`, `label` ("08:30"), `part_of_day` (night, morning, midday, afternoon, evening) |
+| `dim_floor` | floor | `floor` (0…14), `name`, `use`, `desks`, `rooms` |
+| `dim_place` | desk or meeting room | `place_id`, `kind` (desk, room), `floor`, `wing` (W, S, E), `zone`, `seats` (rooms), `team_id` (desks on office floors) |
+| `dim_team` | team (= zone on an office floor) | `team_id` ("5-W2"), `floor`, `zone`, `people`, `desks`, `team_days` ("Tue,Thu") |
+| `dim_person` | simulated person (no names) | `person_id` ("P0001"), `team_id`, `booking_habit` (always, sometimes, never), `favourite_days`, `usual_arrival_min`, `usual_departure_min` |
+
+### Facts
+
+| Table | One row per | Columns |
+|---|---|---|
+| `fact_booking` | booking of a desk or room | `booking_id`, `date`, `place_id`, `person_id` (empty for rooms and guests), `start_min`, `end_min` |
+| `fact_presence` | sensor session: somebody at a desk / people in a room | `date`, `place_id`, `person_id` (empty for rooms and guests), `start_min`, `end_min` |
+| `fact_sensor_gap` | time a sensor delivered nothing | `date`, `place_id`, `start_min`, `end_min` |
+| `fact_cleaning` | cleaning round of a floor | `date`, `floor`, `crew`, `start_min`, `end_min` |
+
+Times are minutes after midnight, local time; `end_min` is exclusive. A lunch break splits a desk visit into
+two presence rows. Closed days are in `dim_date` (with `is_open = false`) but have no facts.
+
+`meta.json` next to the tables: `synthetic: true`, `version: 3`, `seed`, `slotMinutes` (30), the derivation
+rule in words, and the row count of every table. Size for eight weeks: about 0.7 MB in total (Parquet is
+already compressed).
+
+### From events to half-hour states (`src/data/derive.ts`)
+
+- A slot is **booked** when a booking covers at least half of it.
+- A slot is **used** when sensor presence adds up to at least half of it.
+- Any sensor gap in a slot makes it **no data**.
+
+| Code | State | Booked | Used |
 |---|---|---|---|
 | `0` | free | no | no |
 | `1` | booked and used | yes | yes |
 | `2` | booked, not used (no-show) | yes | no |
 | `3` | used without booking | no | yes |
 | `-` | no data | – | – |
+
+A booked desk whose owner is out for lunch therefore shows `2` for that half hour – that is what a desk sensor
+would report. A **whole-day no-show** is a desk booking without any presence at that desk on that day.
 
 KPIs (desks only, rooms are never mixed in), see `src/data/occupancy.ts`:
 
@@ -92,7 +129,4 @@ KPIs (desks only, rooms are never mixed in), see `src/data/occupancy.ts`:
 - no-show rate = no-shows / booked desks
 - peak = highest utilisation of the day
 
-A desk counts as used in a slot when somebody sits at it for at least half of the slot. A booked desk whose
-owner is out for lunch therefore shows `2` for that half hour – that is what a desk sensor would report.
-
-If the format has to change, change the contract here first, then the code.
+If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

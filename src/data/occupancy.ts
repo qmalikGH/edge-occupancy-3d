@@ -1,53 +1,7 @@
-import type { DeskState, Manifest, Occupancy, OccupancyFile, Place } from './types';
+// KPIs on the per-slot view. Type-only imports, so the generator in tools/ can run this file directly in Node.
+import type { DeskState, Manifest, Occupancy, Place } from './types';
 
 const CODE: Record<string, DeskState> = { '0': 'free', '1': 'used', '2': 'noshow', '3': 'walkin' };
-
-/** Loads public/occupancy.json and checks it against the contract (docs/DATA_CONTRACT.md). */
-export async function loadOccupancy(url: string): Promise<Occupancy> {
-  let res: Response;
-  try {
-    res = await fetch(url);
-  } catch {
-    throw new Error(`Could not reach ${url}.`);
-  }
-  const missing = 'No occupancy data found (occupancy.json is missing). Run "npm run generate" to create it.';
-  if (res.status === 404) throw new Error(missing);
-  if (!res.ok) throw new Error(`Could not load ${url} (${res.status}).`);
-  const text = await res.text();
-  // Dev servers answer a missing file with the app's index.html instead of a 404.
-  if (text.trimStart().startsWith('<')) throw new Error(missing);
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('occupancy.json is not valid JSON. Run "npm run generate" to create it again.');
-  }
-  return fromFile(validateOccupancy(json));
-}
-
-/** Throws a readable error if the file does not follow the contract. */
-export function validateOccupancy(json: unknown): OccupancyFile {
-  const f = json as Partial<OccupancyFile> | null;
-  const fail = (why: string): never => {
-    throw new Error(`occupancy.json does not match the data contract: ${why}. Run "npm run generate".`);
-  };
-  if (!f || typeof f !== 'object') return fail('not an object');
-  if (f.synthetic !== true) fail('"synthetic" must be true');
-  if (f.version !== 2) fail(`expected version 2, found ${String(f.version)}`);
-  if (!Array.isArray(f.slots) || !Array.isArray(f.places) || !Array.isArray(f.days) || !Array.isArray(f.teams)) fail('slots, places, teams and days must be lists');
-  const slots = f.slots?.length ?? 0;
-  const places = f.places?.length ?? 0;
-  for (const d of f.days ?? []) {
-    if (d.closed) continue;
-    if (!Array.isArray(d.states) || d.states.length !== places) fail(`${d.date}: expected ${places} state strings`);
-    for (const s of d.states ?? []) if (s.length !== slots || !/^[0123-]*$/.test(s)) fail(`${d.date}: bad state string "${s}"`);
-  }
-  return f as OccupancyFile;
-}
-
-export function fromFile(file: OccupancyFile): Occupancy {
-  return { ...file, index: new Map(file.places.map((id, i) => [id, i])) };
-}
 
 export function stateAt(occ: Occupancy, day: number, slot: number, id: string): DeskState {
   const i = occ.index.get(id);
@@ -102,6 +56,19 @@ export function kpis(occ: Occupancy, day: number, slot: number, manifest: Manife
     peak,
     peakSlot,
   };
+}
+
+/** Share of all places (desks and rooms) in use per floor – drives the window light at night. */
+export function activityByFloor(occ: Occupancy, day: number, slot: number, manifest: Manifest): Map<number, number> {
+  const used = new Map<number, number>(), all = new Map<number, number>();
+  for (const p of manifest.places) {
+    const s = stateAt(occ, day, slot, p.id);
+    all.set(p.floor, (all.get(p.floor) ?? 0) + 1);
+    if (s === 'used' || s === 'walkin') used.set(p.floor, (used.get(p.floor) ?? 0) + 1);
+  }
+  const out = new Map<number, number>();
+  for (const [f, n] of all) out.set(f, (used.get(f) ?? 0) / n);
+  return out;
 }
 
 /** Utilisation per floor for the floor list. */

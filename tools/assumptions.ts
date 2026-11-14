@@ -29,7 +29,11 @@ export const ASSUMPTIONS = {
     schoolHoliday: { from: '2026-04-25', to: '2026-05-03', note: 'School holiday' },
   },
 
-  slots: { start: 7 * 60, minutes: 30, count: 24 }, // 07:00 … 18:30
+  slots: { start: 0, minutes: 30, count: 48 }, // the whole day: 00:00 … 23:30
+
+  /** Nobody arrives before 06:00 or stays after 21:00. */
+  earliestArrival: 6 * 60,
+  latestDeparture: 21 * 60,
 
   /** Share of a team's desks wanted on an ordinary day, before team and personal habits. */
   demand: { Mon: 0.55, Tue: 0.8, Wed: 0.7, Thu: 0.75, Fri: 0.3 } as Record<Weekday, number>,
@@ -98,7 +102,8 @@ export const ASSUMPTIONS = {
   rooms: {
     /** Chance per free half hour that a booking starts, before time of day, demand and room size. */
     startChance: 0.3,
-    /** Weight per slot 07:00 … 18:30: meetings cluster mid-morning and mid-afternoon. */
+    /** Weight per half hour from 07:00 to 18:30 (zero outside): meetings cluster mid-morning and mid-afternoon. */
+    timeOfDayFrom: 7 * 60,
     timeOfDay: [0.05, 0.1, 0.3, 0.6, 0.9, 1.0, 1.2, 1.2, 1.1, 0.8, 0.4, 0.5, 0.9, 1.0, 1.1, 1.1, 1.0, 0.9, 0.6, 0.4, 0.15, 0.05, 0.02, 0],
     /** Booking length in half hours: small rooms vs. large rooms and the conference floors 0 and 1. */
     lengthSmall: [[1, 0.35], [2, 0.45], [3, 0.2]] as [number, number][],
@@ -108,6 +113,15 @@ export const ASSUMPTIONS = {
     ghost: 0.15, // booked, nobody comes
     endsEarly: 0.2, // last half hour not used
     adHoc: 0.04, // used without booking, per free half hour (before time of day and demand)
+  },
+
+  /** Evening cleaning on open days: crews work through the floors from the top, one floor after another. */
+  cleaning: {
+    crews: 3,
+    start: 18 * 60 + 30,
+    startJitter: 20, // minutes
+    minutesPerFloor: { min: 35, max: 55 },
+    pause: 5, // minutes between two floors
   },
 };
 

@@ -40,7 +40,7 @@ export interface Manifest {
 export type View = { mode: 'building' } | { mode: 'exploded' } | { mode: 'floor'; level: number };
 
 /**
- * Occupancy contract, version 2 (see docs/DATA_CONTRACT.md). This is the shape of public/occupancy.json.
+ * The per-slot view of the data, derived in the app from the fact tables (src/data/derive.ts).
  * For every open day and place: one character per time slot.
  * '0' free · '1' booked and used · '2' booked, not used (no-show) · '3' used without booking · '-' no data
  */
@@ -64,19 +64,16 @@ export interface TeamInfo {
   anchorDays: string[]; // e.g. ["Tue", "Thu"]
 }
 
-export interface OccupancyFile {
+export interface Occupancy {
   synthetic: true;
-  version: 2;
-  seed: number;
-  source: string;
-  slots: string[]; // start of each slot, e.g. "08:00"
+  slots: string[]; // label of each slot, e.g. "08:00"
+  slotStarts: number[]; // minutes after midnight
   slotMinutes: number;
   places: string[];
+  /** Place id → position in `places` (and in each day's `states`). */
+  index: Map<string, number>;
   teams: TeamInfo[];
   days: OccupancyDay[];
-}
-
-/** In the app: the file plus a lookup from place id to its position in `places`. */
-export interface Occupancy extends OccupancyFile {
-  index: Map<string, number>;
+  /** Cleaning rounds per day (same order as `days`). */
+  cleaning: { floor: number; crew: number; start_min: number; end_min: number }[][];
 }

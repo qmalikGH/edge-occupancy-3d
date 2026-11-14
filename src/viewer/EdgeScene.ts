@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { DeskState, Manifest, Place, View } from '../data/types';
+import type { Daylight } from './sun';
 
 /**
  * Imperative three.js scene. React only talks to it through the public methods.
@@ -38,6 +39,21 @@ const VIEW_SIZE = 185; // metres of scene height visible at zoom 1
 const CAM_DIR = new THREE.Vector3(-0.62, 0.6, -0.68).normalize(); // looking from north-west, at the glass front
 const DESK_H = 0.76;
 
+// Day and night. Colours are mixed by Daylight.night (0 day … 1 night) and Daylight.warmth.
+const SKY_DAY = new THREE.Color('#e9eef4');
+const SKY_WARM = new THREE.Color('#f1d8c0');
+const SKY_DUSK = new THREE.Color('#6f7fa3');
+const SKY_NIGHT = new THREE.Color('#0b1322');
+const SUN_DAY = new THREE.Color('#fff3e0');
+const SUN_WARM = new THREE.Color('#ffaa62');
+const HEMI_SKY = [new THREE.Color('#ffffff'), new THREE.Color('#6d80aa')] as const;
+const HEMI_GROUND = [new THREE.Color('#aeb8c6'), new THREE.Color('#161d2c')] as const;
+const WINDOW_LIGHT = new THREE.Color('#ffc477');
+const SUN_TARGET = new THREE.Vector3(0, 20, 0);
+const INTERIOR_MATERIALS = ['R_Parkett', 'R_Raumboden', 'R_Wand', 'R_Kern', 'R_Atriumboden', 'R_Holz'];
+const LAMP_MATERIALS = ['R_Leuchtdecke', 'R_Lampe'];
+const GLASS_MATERIALS = ['R_Glas', 'R_Glas_Innen'];
+
 interface Floor {
   level: number;
   group: THREE.Group;
@@ -48,6 +64,20 @@ interface Floor {
   deskIds: string[];
   roomIds: string[];
   zFloor: number;
+  /** This floor's own copies of the window materials, so each floor can glow on its own at night. */
+  glass: THREE.MeshStandardMaterial[];
+}
+
+/** Lets an instanced mesh glow in its own instance colour (emissive × instance colour). */
+function glowInInstanceColour(mat: THREE.MeshStandardMaterial): void {
+  mat.emissive.set('#ffffff');
+  mat.emissiveIntensity = 0;
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\n\ttotalEmissiveRadiance *= vColor.rgb;\n#endif',
+    );
+  };
 }
 
 export interface SceneCallbacks {
@@ -69,6 +99,13 @@ export class EdgeScene {
   private atriumInside: THREE.Object3D[] = [];
   private places = new Map<string, Place>();
   private marker: THREE.LineSegments;
+  private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private placeMaterials: THREE.MeshStandardMaterial[] = [];
+  private interiorMaterials: THREE.MeshStandardMaterial[] = [];
+  private lampMaterials: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
+  private daylight: Daylight = { dir: [-0.6, 0.3, 0.75], sun: 1, warmth: 0, night: 0 };
+  private floorLights = new Map<number, number>();
   private view: View = { mode: 'building' };
   private raf = 0;
   private disposed = false;
@@ -105,16 +142,19 @@ export class EdgeScene {
     this.controls.target.set(-2, 24, 8);
     this.camera.position.copy(this.controls.target).addScaledVector(CAM_DIR, 900);
 
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#aeb8c6', 0.9));
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#aeb8c6', 0.9);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight('#fff3e0', 2.7);
-    sun.position.set(-150, 190, -70);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     const sc = sun.shadow.camera;
-    sc.left = -170; sc.right = 170; sc.top = 170; sc.bottom = -170; sc.near = 10; sc.far = 700;
+    sc.left = -170; sc.right = 170; sc.top = 170; sc.bottom = -170; sc.near = 10; sc.far = 900;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.35;
+    sun.target.position.copy(SUN_TARGET);
+    this.sun = sun;
     this.scene.add(sun, sun.target);
+    this.applyDaylight();
 
     const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
     this.marker = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: '#111827', depthTest: false }));
@@ -139,6 +179,7 @@ export class EdgeScene {
     this.scene.add(root);
     root.updateMatrixWorld(true);
 
+    const seen = new Set<THREE.Material>();
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -154,6 +195,11 @@ export class EdgeScene {
           m.castShadow = false;
           m.receiveShadow = false;
         }
+        if (seen.has(mat) || !(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) continue;
+        seen.add(mat);
+        const std = mat as THREE.MeshStandardMaterial;
+        if (INTERIOR_MATERIALS.includes(std.name)) this.interiorMaterials.push(std);
+        if (LAMP_MATERIALS.includes(std.name)) this.lampMaterials.push({ mat: std, base: std.emissiveIntensity });
       }
     });
 
@@ -161,7 +207,7 @@ export class EdgeScene {
       const group = new THREE.Group();
       group.name = `Floor_${f.level}`;
       this.scene.add(group);
-      this.floors[f.level] = { level: f.level, group, shell: null, interior: null, desks: null, rooms: null, deskIds: [], roomIds: [], zFloor: f.zFloor };
+      this.floors[f.level] = { level: f.level, group, shell: null, interior: null, desks: null, rooms: null, deskIds: [], roomIds: [], zFloor: f.zFloor, glass: [] };
     }
     // Sort the top-level nodes into floors / atrium. Collect first: attach() changes root.children.
     for (const o of [...root.children]) {
@@ -171,7 +217,29 @@ export class EdgeScene {
         if (!f) continue;
         f.group.attach(o);
         o.traverse((c) => (c.userData.level = f.level));
-        if (floor[2]) f.interior = o; else f.shell = o;
+        if (floor[2]) f.interior = o;
+        else {
+          f.shell = o;
+          // Give this floor its own window materials (shared ones would light every floor at once).
+          const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+          o.traverse((c) => {
+            const m = c as THREE.Mesh;
+            if (!m.isMesh) return;
+            const swap = (mat: THREE.Material) => {
+              if (!GLASS_MATERIALS.includes(mat.name) || !(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return mat;
+              let copy = copies.get(mat);
+              if (!copy) {
+                copy = (mat as THREE.MeshStandardMaterial).clone();
+                copy.emissive.copy(WINDOW_LIGHT);
+                copy.emissiveIntensity = 0;
+                copies.set(mat, copy);
+                f.glass.push(copy);
+              }
+              return copy;
+            };
+            m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+          });
+        }
       } else if (o.name.startsWith('Atrium_') && o.name !== 'Atrium_Boden') {
         (/glas/i.test(o.name) ? this.atriumGlass : this.atriumInside).push(o);
       }
@@ -186,6 +254,8 @@ export class EdgeScene {
         const list = manifest.places.filter((p) => p.floor === f.level && p.kind === kind);
         if (!list.length) return { mesh: null, ids: [] as string[] };
         const mat = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0 });
+        glowInInstanceColour(mat);
+        this.placeMaterials.push(mat);
         const mesh = new THREE.InstancedMesh(box, mat, list.length);
         const m4 = new THREE.Matrix4();
         list.forEach((p, i) => {
@@ -206,6 +276,48 @@ export class EdgeScene {
       f.rooms = r.mesh; f.roomIds = r.ids;
     }
     this.applyView(this.view, false);
+    this.applyDaylight();
+  }
+
+  /** Sun, sky and lamps for a moment of the day (see sun.ts). */
+  setDaylight(d: Daylight): void {
+    this.daylight = d;
+    this.applyDaylight();
+  }
+
+  /** How lit each floor is, 0…1 (people or cleaning). Only visible when it is dark. */
+  setFloorLights(lights: Map<number, number>): void {
+    this.floorLights = lights;
+    this.applyFloorLights();
+  }
+
+  private applyDaylight(): void {
+    const d = this.daylight;
+    const [e, n, u] = d.dir;
+    this.sun.position.copy(SUN_TARGET).addScaledVector(toThree(e, n, u), 450);
+    this.sun.intensity = 2.7 * d.sun;
+    this.sun.color.copy(SUN_DAY).lerp(SUN_WARM, d.warmth);
+    this.hemi.intensity = THREE.MathUtils.lerp(0.9, 0.16, d.night);
+    this.hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], d.night);
+    this.hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], d.night);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.35, 0.06, d.night);
+    const sky = this.scene.background as THREE.Color;
+    if (d.night <= 0.5) sky.copy(SKY_DAY).lerp(SKY_WARM, d.warmth * 0.7).lerp(SKY_DUSK, d.night * 2);
+    else sky.copy(SKY_DUSK).lerp(SKY_NIGHT, (d.night - 0.5) * 2);
+    for (const m of this.placeMaterials) m.emissiveIntensity = 0.55 * d.night;
+    for (const m of this.interiorMaterials) { m.emissive.copy(m.color); m.emissiveIntensity = 0.28 * d.night; }
+    for (const { mat, base } of this.lampMaterials) mat.emissiveIntensity = base * (0.4 + 0.6 * d.night);
+    this.applyFloorLights();
+  }
+
+  private applyFloorLights(): void {
+    const night = this.daylight.night;
+    for (const f of this.floors) {
+      if (!f) continue;
+      const lit = this.floorLights.get(f.level) ?? 0;
+      const glow = night * (lit > 0 ? 0.2 + 1.5 * lit : 0);
+      for (const m of f.glass) m.emissiveIntensity = glow;
+    }
   }
 
   /** Box that covers a place: unit cube scaled to the outline, standing on the floor. */

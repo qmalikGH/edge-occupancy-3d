@@ -9,8 +9,12 @@ Building, exploded floors, open floor, desk/room selection, weekday and time, KP
 ## Step 2 – Occupancy generator ✅ (done)
 
 `tools/generate.ts` simulates about 2,100 people in 106 teams over eight weeks (6 April – 29 May 2026),
-calibrated with the Building 59 time-of-day curve (CC0). `npm run dev`/`build` create the file first;
+calibrated with the Building 59 time-of-day curve (CC0). `npm run dev`/`build` create the data first;
 `npm test` checks the patterns. Assumptions are explained in the README.
+
+Follow-up (done): the single JSON file became a star schema of Parquet tables in `public/data/` with exact
+event times over 24 hours, plus evening cleaning rounds; the half-hour view is derived in the app
+(`src/data/derive.ts`). New data goes in as new tables in `src/data/tables.ts` – see the data contract.
 
 Original brief:
 
@@ -40,13 +44,17 @@ Done when: every number on screen can be traced to a rule written in the app.
 
 ## Step 4 – Look and feel
 
-- Night mode: dark scene, windows lit per floor according to utilisation.
+- ✅ Night mode, built as a day–night cycle: real sun position for Amsterdam (`src/viewer/sun.ts`), warm light at
+  sunset, dark sky, windows lit per floor by use or cleaning, time-lapse button.
 - Hover highlight, smoother camera, floor labels, loading progress.
+- Phones: legend and time panel cover the lower half of the 3D view.
 - Check frame rate on a laptop without a dedicated GPU.
 
 ## Step 5 – Questions in plain language
 
 "Which floor is emptiest on Mondays?" The site is static (GitHub Pages), so there is no place for a secret key.
+The Parquet tables in `public/data/` can be queried with SQL in the browser (e.g. DuckDB-WASM, loaded only when
+needed), which suits all three options below.
 Options to put in front of Q before building anything:
 
 1. Rule-based: recognise a set of question patterns and answer from the data. Works offline, limited.

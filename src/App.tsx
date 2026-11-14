@@ -1,15 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cleaningAt, slotLabel } from './data/derive';
 import { loadManifest } from './data/manifest';
-import { kpis, loadOccupancy, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
+import { loadOccupancy } from './data/load';
+import { activityByFloor, kpis, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
 import { EdgeViewer } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
+import { daylight, sunPosition } from './viewer/sun';
 
 const BASE = import.meta.env.BASE_URL;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const LEGEND: DeskState[] = ['free', 'used', 'noshow', 'walkin'];
 const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDate = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
+const DAY_MINUTES = 24 * 60;
+const START_MINUTE = 10 * 60 + 30;
+/** Time-lapse: minutes of simulated time per tick (faster at night) and tick length in ms. */
+const PLAY_TICK = 100;
+const playStep = (minute: number) => (minute < 6 * 60 || minute >= 22 * 60 ? 15 : 5);
+/** Cleaning lights a floor about as much as a half-full office. */
+const CLEANING_LIGHT = 0.5;
+
+/** Sunrise and sunset (sun's upper edge at the horizon) for a date, in minutes. */
+function sunTimes(date: string): { rise: number; set: number } {
+  let rise = NaN, set = NaN;
+  for (let m = 0; m < DAY_MINUTES; m++) {
+    const up = sunPosition(date, m).elevation > -0.833;
+    if (up && Number.isNaN(rise)) rise = m;
+    if (up) set = m + 1;
+  }
+  return { rise, set };
+}
 
 /** Day indices grouped by calendar week (the file lists Monday to Friday in order). */
 function groupWeeks(occ: Occupancy): number[][] {
@@ -35,19 +56,52 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<View>({ mode: 'building' });
   const [day, setDay] = useState(0);
-  const [slot, setSlot] = useState(0);
+  const [minute, setMinute] = useState(START_MINUTE);
+  const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([loadManifest(`${BASE}manifest.json`), loadOccupancy(`${BASE}occupancy.json`)])
+    loadManifest(`${BASE}manifest.json`)
+      .then(async (m) => [m, await loadOccupancy(`${BASE}data/`, m)] as const)
       .then(([m, o]) => {
         setManifest(m);
         setOccupancy(o);
         setDay(defaultDay(o));
-        setSlot(Math.max(0, o.slots.indexOf('10:30')));
       })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  // The data has half-hour slots; the clock (and the sun) move in minutes.
+  const slot = occupancy
+    ? Math.max(0, Math.min(occupancy.slots.length - 1, Math.floor((minute - (occupancy.slotStarts[0] ?? 0)) / occupancy.slotMinutes)))
+    : 0;
+
+  // Time-lapse: run the clock, then continue with the next open day.
+  const clock = useRef({ day, minute });
+  clock.current = { day, minute };
+  useEffect(() => {
+    if (!playing || !occupancy) return;
+    const id = window.setInterval(() => {
+      const { day: d, minute: m } = clock.current;
+      const next = m + playStep(m);
+      if (next < DAY_MINUTES) { setMinute(next); return; }
+      const nextDay = occupancy.days.findIndex((x, i) => i > d && !x.closed);
+      if (nextDay < 0) { setPlaying(false); return; }
+      setDay(nextDay);
+      setMinute(0);
+    }, PLAY_TICK);
+    return () => window.clearInterval(id);
+  }, [playing, occupancy]);
+
+  const date = occupancy?.days[day]?.date ?? '2026-04-07';
+  const light = useMemo(() => daylight(sunPosition(date, minute)), [date, minute]);
+  const sun = useMemo(() => sunTimes(date), [date]);
+  const floorLights = useMemo(() => {
+    if (!manifest || !occupancy) return new Map<number, number>();
+    const lights = activityByFloor(occupancy, day, slot, manifest);
+    for (const f of cleaningAt(occupancy.cleaning[day] ?? [], minute)) lights.set(f, Math.max(lights.get(f) ?? 0, CLEANING_LIGHT));
+    return lights;
+  }, [manifest, occupancy, day, slot, minute]);
 
   const weeks = useMemo(() => (occupancy ? groupWeeks(occupancy) : []), [occupancy]);
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
@@ -123,6 +177,8 @@ export function App() {
           view={view}
           states={states}
           selected={selected}
+          daylight={light}
+          floorLights={floorLights}
           onViewRequest={go}
           onSelect={setSelected}
           onReady={() => setReady(true)}
@@ -174,13 +230,25 @@ export function App() {
               </div>
             </div>
             <div className="row">
+              <button
+                className={`play${playing ? ' on' : ''}`}
+                onClick={() => setPlaying((p) => !p)}
+                aria-label={playing ? 'Pause time-lapse' : 'Play time-lapse'}
+                title={playing ? 'Pause' : 'Play the day as a time-lapse'}
+              >
+                {playing ? '❚❚' : '▶'}
+              </button>
               <input
-                type="range" min={0} max={occupancy.slots.length - 1} value={slot}
-                onChange={(e) => setSlot(Number(e.target.value))} aria-label="Time of day"
+                type="range" min={0} max={DAY_MINUTES - 10} step={10} value={minute}
+                onChange={(e) => setMinute(Number(e.target.value))} aria-label="Time of day"
               />
-              <span className="clock">{dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''} · {occupancy.slots[slot]}</span>
+              <span className="clock">{dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''} · {slotLabel(minute)}</span>
             </div>
-            {dayInfo?.note && <div className="daynote">{dayInfo.note}</div>}
+            <div className="daynote">
+              {dayInfo?.note ? `${dayInfo.note} · ` : ''}
+              Sunrise {slotLabel(sun.rise)} · Sunset {slotLabel(sun.set)}
+              {light.night >= 0.9 ? ' · night' : light.night > 0 ? (minute < 12 * 60 ? ' · dawn' : ' · dusk') : ''}
+            </div>
           </div>
         </div>
       </main>

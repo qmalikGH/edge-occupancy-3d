@@ -33,9 +33,9 @@ Read before you start: `docs/ROADMAP.md`, `docs/DATA_CONTRACT.md`, `README.md`.
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths (src/data) and generator patterns (tools); must pass
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
-npm run generate    # writes public/occupancy.json (git-ignored, deterministic)
+npm run generate    # writes the Parquet tables + meta.json to public/data/ (git-ignored, deterministic)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 ```
 
@@ -46,11 +46,13 @@ No linter yet.
 ## Layout
 
 ```
-public/            edge.glb, manifest.json (from the model), occupancy.json (from tools/, git-ignored)
-tools/             generate.ts (CLI) · simulate.ts (the simulation, pure) · assumptions.ts (all invented numbers)
-                   calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json · *.test.ts
-src/data/          types.ts · manifest.ts (parser, knows the German keys) · occupancy.ts (loader, validation, KPIs)
-src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper)
+public/            edge.glb, manifest.json (from the model), data/*.parquet + meta.json (from tools/, git-ignored)
+tools/             generate.ts (CLI) · simulate.ts (the simulation → tables, pure) · assumptions.ts (all invented numbers)
+                   parquet.ts (writer) · calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json
+src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
+                   states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
+                   types.ts · manifest.ts (parser, knows the German keys)
+src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper) · sun.ts (sun position, daylight)
 src/App.tsx        state, UI, wiring · src/styles.css
 docs/              ROADMAP · DATA_CONTRACT · MODEL_REQUESTS · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers)
@@ -67,6 +69,14 @@ model/             Blender/Python sources and open input data for the 3D model (
 - Orthographic camera, `OrbitControls`, `NeutralToneMapping` (AgX washed out the state colours), one shadow-casting sun.
 - `PCFSoftShadowMap` no longer exists in three 0.187 – use `PCFShadowMap`.
 - Picking: a pointer-up closer than 5 px to the pointer-down counts as a click.
+- Day–night: App keeps the clock in minutes (data slot = minute ÷ 30). `sun.ts` gives the real sun position for
+  the site and a `Daylight` (dir, sun, warmth, night); `EdgeScene.setDaylight` moves the sun and mixes sky,
+  hemisphere light and lamp materials. Each floor shell has its own clones of `R_Glas`/`R_Glas_Innen`
+  (`Floor.glass`) so `setFloorLights` can make single floors glow. Desks/rooms glow in their instance colour at
+  night via an `onBeforeCompile` patch (`glowInInstanceColour`). Interior materials are shared across floors;
+  that is fine because only one interior is visible at a time.
+- The real sun comes from the south, so the default north-west camera sees shaded façades by day; that is
+  intended (realistic), the hemisphere light keeps them readable.
 
 ## Working with Q
 
@@ -87,4 +97,7 @@ model/             Blender/Python sources and open input data for the 3D model (
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.
-- Bundle is ~880 kB (three.js). Fine for now; lazy-load the viewer if it matters.
+- Bundle is ~950 kB (three.js, hyparquet). Fine for now; lazy-load the viewer if it matters.
+- The data is ~0.7 MB of Parquet (snappy); the server cannot compress it further. A stronger codec would need
+  `hyparquet-compressors` in the app.
+- Very few people stay after 19:00 (calibrated curve ends at 18:30); evenings are lit mainly by cleaning.

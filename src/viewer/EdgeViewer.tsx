@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { DeskState, Manifest, View } from '../data/types';
 import { EdgeScene } from './EdgeScene';
+import type { Daylight } from './sun';
 
 interface Props {
   modelUrl: string;
@@ -8,6 +9,9 @@ interface Props {
   view: View;
   states: Record<string, DeskState>;
   selected: string | null;
+  daylight: Daylight;
+  /** How lit each floor is (0…1); shows as glowing windows when it is dark. */
+  floorLights: Map<number, number>;
   onViewRequest: (view: View) => void;
   onSelect: (id: string | null) => void;
   onReady?: () => void;
@@ -15,11 +19,11 @@ interface Props {
 }
 
 /** Thin React wrapper around EdgeScene. The scene is created once; props are pushed into it. */
-export function EdgeViewer({ modelUrl, manifest, view, states, selected, onViewRequest, onSelect, onReady, onError }: Props) {
+export function EdgeViewer({ modelUrl, manifest, view, states, selected, daylight, floorLights, onViewRequest, onSelect, onReady, onError }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<EdgeScene | null>(null);
-  const latest = useRef({ view, states, selected, onViewRequest, onSelect, onReady, onError });
-  latest.current = { view, states, selected, onViewRequest, onSelect, onReady, onError };
+  const latest = useRef({ view, states, selected, daylight, floorLights, onViewRequest, onSelect, onReady, onError });
+  latest.current = { view, states, selected, daylight, floorLights, onViewRequest, onSelect, onReady, onError };
 
   useEffect(() => {
     if (!host.current) return;
@@ -29,12 +33,15 @@ export function EdgeViewer({ modelUrl, manifest, view, states, selected, onViewR
     });
     scene.current = s;
     let alive = true;
+    s.setDaylight(latest.current.daylight);
     s.load(modelUrl, manifest)
       .then(() => {
         if (!alive) return;
         s.setStates(latest.current.states);
         s.setView(latest.current.view);
         s.setSelected(latest.current.selected);
+        s.setDaylight(latest.current.daylight);
+        s.setFloorLights(latest.current.floorLights);
         latest.current.onReady?.();
       })
       .catch((e: unknown) => alive && latest.current.onError?.(e instanceof Error ? e.message : String(e)));
@@ -44,6 +51,8 @@ export function EdgeViewer({ modelUrl, manifest, view, states, selected, onViewR
   useEffect(() => { scene.current?.setView(view); }, [view]);
   useEffect(() => { scene.current?.setStates(states); }, [states]);
   useEffect(() => { scene.current?.setSelected(selected); }, [selected]);
+  useEffect(() => { scene.current?.setDaylight(daylight); }, [daylight]);
+  useEffect(() => { scene.current?.setFloorLights(floorLights); }, [floorLights]);
 
   return <div ref={host} className="viewer" />;
 }

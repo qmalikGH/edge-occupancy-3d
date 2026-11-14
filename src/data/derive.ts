@@ -1,0 +1,108 @@
+/**
+ * Turns the fact tables into the per-slot view the app shows: for every place, day and half hour one state.
+ * The rules live here and nowhere else (the generator's tests use the same code):
+ *
+ * - A slot is "booked" when a booking covers at least half of it.
+ * - A slot is "used" when sensor presence adds up to at least half of it.
+ * - Any sensor gap in a slot makes it "no data".
+ */
+import type { CleaningRow, AppTables } from './tables';
+import type { Occupancy, OccupancyDay, TeamInfo } from './types';
+
+export function slotLabel(startMin: number): string {
+  return `${String(Math.floor(startMin / 60)).padStart(2, '0')}:${String(startMin % 60).padStart(2, '0')}`;
+}
+
+function groupByDate<T extends { date: string }>(rows: T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const r of rows) {
+    const list = out.get(r.date);
+    if (list) list.push(r);
+    else out.set(r.date, [r]);
+  }
+  return out;
+}
+
+export function deriveOccupancy(t: AppTables, placeIds: string[], slotMinutes: number): Occupancy {
+  const slots = [...t.dim_slot].sort((a, b) => a.slot - b.slot);
+  const n = slots.length;
+  const origin = slots[0]?.start_min ?? 0; // slot k covers [origin + k·slotMinutes, … + slotMinutes)
+  const half = slotMinutes / 2;
+  const index = new Map(placeIds.map((id, i) => [id, i]));
+  const bookings = groupByDate(t.fact_booking);
+  const presence = groupByDate(t.fact_presence);
+  const gaps = groupByDate(t.fact_sensor_gap);
+  const cleaning = groupByDate(t.fact_cleaning);
+
+  const booked = new Float32Array(placeIds.length * n);
+  const used = new Float32Array(placeIds.length * n);
+  const missing = new Uint8Array(placeIds.length * n);
+  /** Adds the minutes of [start, end) that fall into each slot. */
+  const spread = (target: Float32Array, place: number, start: number, end: number) => {
+    const first = Math.max(0, Math.floor((start - origin) / slotMinutes));
+    const last = Math.min(n - 1, Math.ceil((end - origin) / slotMinutes) - 1);
+    for (let k = first; k <= last; k++) {
+      const s0 = origin + k * slotMinutes;
+      const overlap = Math.min(end, s0 + slotMinutes) - Math.max(start, s0);
+      if (overlap > 0) target[place * n + k] = (target[place * n + k] ?? 0) + overlap;
+    }
+  };
+
+  const days: OccupancyDay[] = [...t.dim_date].sort((a, b) => a.date.localeCompare(b.date)).map((d) => {
+    if (!d.is_open) return { date: d.date, label: d.weekday, closed: d.holiday ?? 'Closed' };
+    booked.fill(0);
+    used.fill(0);
+    missing.fill(0);
+    for (const b of bookings.get(d.date) ?? []) {
+      const i = index.get(b.place_id);
+      if (i !== undefined) spread(booked, i, b.start_min, b.end_min);
+    }
+    for (const p of presence.get(d.date) ?? []) {
+      const i = index.get(p.place_id);
+      if (i !== undefined) spread(used, i, p.start_min, p.end_min);
+    }
+    for (const g of gaps.get(d.date) ?? []) {
+      const i = index.get(g.place_id);
+      if (i === undefined) continue;
+      for (let k = 0; k < n; k++) {
+        const s0 = origin + k * slotMinutes;
+        if (Math.min(g.end_min, s0 + slotMinutes) > Math.max(g.start_min, s0)) missing[i * n + k] = 1;
+      }
+    }
+    const states = placeIds.map((_, i) => {
+      let s = '';
+      for (let k = 0; k < n; k++) {
+        const j = i * n + k;
+        const b = (booked[j] ?? 0) >= half;
+        const u = (used[j] ?? 0) >= half;
+        s += missing[j] ? '-' : b ? (u ? '1' : '2') : u ? '3' : '0';
+      }
+      return s;
+    });
+    const day: OccupancyDay = { date: d.date, label: d.weekday, states };
+    if (d.note) day.note = d.note;
+    return day;
+  });
+
+  const teams: TeamInfo[] = t.dim_team.map((r) => ({
+    id: r.team_id, floor: r.floor, zone: r.zone, people: r.people, desks: r.desks,
+    anchorDays: r.team_days ? r.team_days.split(',') : [],
+  }));
+
+  return {
+    synthetic: true,
+    slots: slots.map((s) => s.label),
+    slotStarts: slots.map((s) => s.start_min),
+    slotMinutes,
+    places: placeIds,
+    index,
+    teams,
+    days,
+    cleaning: days.map((d) => cleaning.get(d.date) ?? []),
+  };
+}
+
+/** Floors being cleaned at a given minute of a day. */
+export function cleaningAt(cleaning: Pick<CleaningRow, 'floor' | 'start_min' | 'end_min'>[], minute: number): Set<number> {
+  return new Set(cleaning.filter((c) => c.start_min <= minute && minute < c.end_min).map((c) => c.floor));
+}
