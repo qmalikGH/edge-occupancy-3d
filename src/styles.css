@@ -27,16 +27,29 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .crumbs .here { font-size: 13px; font-weight: 600; padding: 6px 10px; }
 .hint { position: absolute; top: 56px; left: 14px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.8); padding: 4px 8px; border-radius: 6px; }
 
-.legend { position: absolute; left: 14px; bottom: 76px; display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px;
+.dock { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 8px; pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px;
   background: rgba(255,255,255,.9); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
 .legend span, .state { display: inline-flex; align-items: center; gap: 6px; }
 .legend i, .state i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
-.time { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 14px;
+.time { align-self: stretch; display: flex; flex-direction: column; gap: 8px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.days { display: flex; gap: 4px; }
-.time input[type='range'] { flex: 1; accent-color: var(--accent); }
-.clock { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; min-width: 78px; text-align: right; }
+.time .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.week { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.week span { display: flex; flex-direction: column; line-height: 1.2; min-width: 96px; }
+.week small { font-weight: 400; font-size: 11px; color: var(--muted); }
+.week button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; width: 30px; height: 30px; font-size: 17px; line-height: 1; padding: 0; }
+.week button:disabled { opacity: .35; cursor: default; }
+.days { display: flex; flex-wrap: wrap; gap: 4px; }
+.days button small { font-size: 11px; opacity: .7; }
+.days button.special { border-style: dashed; border-color: #94a3b8; }
+.days button.closed { text-decoration: line-through; color: var(--muted); background: #f3f5f8; cursor: not-allowed; }
+.time input[type='range'] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.clock { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; min-width: 128px; text-align: right; }
+.daynote { font-size: 12px; color: var(--muted); }
 
 .side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .side section { padding: 16px 18px; border-bottom: 1px solid var(--line); }

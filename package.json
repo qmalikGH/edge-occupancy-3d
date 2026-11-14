@@ -1,13 +1,21 @@
 {
   "name": "edge-occupancy-3d",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
+    "generate": "node tools/generate.ts",
+    "calibrate": "node tools/calibrate.ts",
+    "predev": "npm run generate",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "prebuild": "npm run generate",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tools",
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -15,11 +23,13 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
   }
 }

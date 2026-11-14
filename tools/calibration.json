@@ -1,0 +1,137 @@
+{
+  "source": {
+    "dataset": "LBNL Building 59 – A three-year building operational performance dataset for informing energy efficiency",
+    "doi": "https://doi.org/10.7941/D1N33Q",
+    "licence": "CC0 1.0",
+    "paper": "Luo et al. (2022), Scientific Data 9, 156, https://doi.org/10.1038/s41597-022-01257-x (CC BY 4.0)",
+    "file": "Bldg59_clean data/occ.csv – camera-based people counts, south wing of floors 3 and 4, 1-minute steps",
+    "period": "2018-05-22 to 2019-02-21 (local time, America/Los_Angeles)"
+  },
+  "method": [
+    "Timestamps converted from UTC to local time; only complete weekdays used.",
+    "Days whose 09:00–17:00 mean is below 40% of the median weekday are treated as holidays or shutdowns and left out.",
+    "Presence averaged per half hour over the remaining weekdays and scaled so the busiest half hour is 1.",
+    "A simple person-level day pattern (arrival, departure, early leavers, lunch away) is fitted to that curve by least squares."
+  ],
+  "weekdaysUsed": 170,
+  "weekdaysLeftOut": [
+    "2018-05-28",
+    "2018-07-04",
+    "2018-08-10",
+    "2018-08-14",
+    "2018-08-17",
+    "2018-08-30",
+    "2018-08-31",
+    "2018-09-03",
+    "2018-11-08",
+    "2018-11-09",
+    "2018-11-21",
+    "2018-11-22",
+    "2018-11-23",
+    "2018-12-21",
+    "2018-12-24",
+    "2018-12-25",
+    "2018-12-26",
+    "2018-12-27",
+    "2018-12-28",
+    "2018-12-31",
+    "2019-01-01",
+    "2019-01-02",
+    "2019-01-03",
+    "2019-01-14",
+    "2019-01-15",
+    "2019-01-21",
+    "2019-02-18"
+  ],
+  "slots": [
+    "07:00",
+    "07:30",
+    "08:00",
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00",
+    "13:30",
+    "14:00",
+    "14:30",
+    "15:00",
+    "15:30",
+    "16:00",
+    "16:30",
+    "17:00",
+    "17:30",
+    "18:00",
+    "18:30"
+  ],
+  "presence": [
+    0.153,
+    0.237,
+    0.349,
+    0.528,
+    0.769,
+    0.931,
+    0.998,
+    1,
+    0.945,
+    0.841,
+    0.682,
+    0.668,
+    0.802,
+    0.854,
+    0.849,
+    0.827,
+    0.806,
+    0.726,
+    0.55,
+    0.388,
+    0.217,
+    0.146,
+    0.117,
+    0.113
+  ],
+  "dayPattern": {
+    "arrival": {
+      "mean": 523,
+      "sd": 66
+    },
+    "departure": {
+      "mean": 1000,
+      "sd": 68
+    },
+    "earlyLeave": {
+      "share": 0.22,
+      "mean": 670,
+      "sd": 60
+    },
+    "lunch": {
+      "share": 0.44,
+      "mean": 725,
+      "sd": 20,
+      "minMinutes": 30,
+      "maxMinutes": 60
+    }
+  },
+  "dayPatternReadable": {
+    "arrival": "08:43 ± 66 min",
+    "departure": "16:40 ± 68 min",
+    "earlyLeave": "22% leave around 11:10",
+    "lunch": "44% away from about 12:05 for 30–60 min"
+  },
+  "fit": {
+    "meanAbsError": 0.024,
+    "maxAbsError": 0.083
+  },
+  "weekdayRelativeToAverage": {
+    "Mon": 1.02,
+    "Tue": 1.11,
+    "Wed": 0.97,
+    "Thu": 0.97,
+    "Fri": 0.93
+  }
+}

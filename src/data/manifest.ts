@@ -19,7 +19,12 @@ const wing = (w: RawPlace['fluegel']): Wing => (w === 'O' ? 'E' : w);
 export async function loadManifest(url: string): Promise<Manifest> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
-  const raw = (await res.json()) as RawManifest;
+  return parseManifest(await res.json());
+}
+
+/** Maps the raw catalogue (German keys) to the English types. Also used by the generator in tools/. */
+export function parseManifest(json: unknown): Manifest {
+  const raw = json as RawManifest;
   const floors: FloorInfo[] = raw.etagen.map((e) => ({
     level: e.ebene,
     name: e.ebene === 0 ? 'Ground floor' : `Level ${e.ebene}`,

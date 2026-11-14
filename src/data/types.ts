@@ -40,19 +40,43 @@ export interface Manifest {
 export type View = { mode: 'building' } | { mode: 'exploded' } | { mode: 'floor'; level: number };
 
 /**
- * Occupancy contract (see docs/DATA_CONTRACT.md).
- * For every day and place: one character per time slot.
+ * Occupancy contract, version 2 (see docs/DATA_CONTRACT.md). This is the shape of public/occupancy.json.
+ * For every open day and place: one character per time slot.
  * '0' free · '1' booked and used · '2' booked, not used (no-show) · '3' used without booking · '-' no data
  */
 export interface OccupancyDay {
   date: string; // ISO date
-  label: string; // e.g. "Mon"
-  states: Record<string, string>;
+  label: string; // "Mon" … "Fri"
+  /** Set when the building is closed (public holiday). Such a day has no states. */
+  closed?: string;
+  /** Something special about an open day, e.g. "School holiday". */
+  note?: string;
+  /** One string per place, in the order of `places`. */
+  states?: string[];
 }
 
-export interface Occupancy {
+export interface TeamInfo {
+  id: string; // "<floor>-<zone>", e.g. "5-W2"
+  floor: number;
+  zone: string;
+  people: number;
+  desks: number;
+  anchorDays: string[]; // e.g. ["Tue", "Thu"]
+}
+
+export interface OccupancyFile {
   synthetic: true;
-  generated: string;
+  version: 2;
+  seed: number;
+  source: string;
   slots: string[]; // start of each slot, e.g. "08:00"
+  slotMinutes: number;
+  places: string[];
+  teams: TeamInfo[];
   days: OccupancyDay[];
+}
+
+/** In the app: the file plus a lookup from place id to its position in `places`. */
+export interface Occupancy extends OccupancyFile {
+  index: Map<string, number>;
 }

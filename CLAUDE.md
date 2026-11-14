@@ -4,7 +4,8 @@
 
 A public portfolio project by Q: an interactive 3D view of **simulated** desk occupancy in a model of
 The Edge (Amsterdam). Static web app (Vite, React 19, TypeScript, three.js), meant for GitHub Pages.
-Q wants to show it on his CV and GitHub. Roadmap step 1 (the viewer) is done; continue with step 2.
+Q wants to show it on his CV and GitHub. Roadmap steps 1 (viewer) and 2 (occupancy generator) are done;
+continue with step 3.
 
 Read before you start: `docs/ROADMAP.md`, `docs/DATA_CONTRACT.md`, `README.md`.
 
@@ -22,25 +23,33 @@ Read before you start: `docs/ROADMAP.md`, `docs/DATA_CONTRACT.md`, `README.md`.
    change, add a line to `docs/MODEL_REQUESTS.md` and tell Q.
 6. **Do not push, publish or create the GitHub repository without asking.** Repository name, visibility and
    licence are Q's decisions and still open.
-7. Every occupancy value must be synthetic and reproducible from a fixed seed.
+7. Every occupancy value must be synthetic and reproducible from a fixed seed. Invented numbers live in
+   `tools/assumptions.ts`; the only real-world input is the derived time-of-day summary in
+   `tools/calibration.json` (LBNL Building 59, CC0). Never commit the raw Building 59 data.
 
 ## Commands
 
 ```bash
 npm install
-npm run dev         # http://localhost:5173
-npm run typecheck   # must pass
-npm run build       # must pass; static output in dist/
+npm run dev         # runs `generate` first, then http://localhost:5173
+npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
+npm test            # Vitest: KPI maths (src/data) and generator patterns (tools); must pass
+npm run build       # runs `generate` and `typecheck` first; static output in dist/
+npm run generate    # writes public/occupancy.json (git-ignored, deterministic)
+npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 ```
 
-Node 20+. TypeScript is strict with `noUncheckedIndexedAccess`. No linter or test runner yet – add Vitest
-when step 2 brings logic worth testing (generator rules, KPI maths).
+Node 22.18+ (scripts in `tools/` are TypeScript run directly by Node: use `.ts` import extensions,
+`import type` for types, no enums/namespaces). TypeScript is strict with `noUncheckedIndexedAccess`.
+No linter yet.
 
 ## Layout
 
 ```
-public/            edge.glb, manifest.json (generated), later occupancy.json
-src/data/          types.ts · manifest.ts (loader, knows the German keys) · occupancy.ts (contract + KPIs) · testdata.ts (placeholder)
+public/            edge.glb, manifest.json (from the model), occupancy.json (from tools/, git-ignored)
+tools/             generate.ts (CLI) · simulate.ts (the simulation, pure) · assumptions.ts (all invented numbers)
+                   calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json · *.test.ts
+src/data/          types.ts · manifest.ts (parser, knows the German keys) · occupancy.ts (loader, validation, KPIs)
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper)
 src/App.tsx        state, UI, wiring · src/styles.css
 docs/              ROADMAP · DATA_CONTRACT · MODEL_REQUESTS · screenshots
@@ -72,7 +81,10 @@ model/             Blender/Python sources and open input data for the 3D model (
 ## Known rough edges
 
 - Exploded view has no per-floor labels yet (step 3).
-- Placeholder data is crude; KPIs are plausible but meaningless until step 2.
+- On phones the legend and time panel cover the lower half of the 3D view (step 4).
+- The per-slot no-show rate includes lunch breaks and late arrivals (sensor view); whole-day no-shows are
+  about 12% of desk bookings. Step 3 should explain the difference.
+- Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.
 - Bundle is ~880 kB (three.js). Fine for now; lazy-load the viewer if it matters.

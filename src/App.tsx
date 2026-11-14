@@ -1,30 +1,56 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadManifest } from './data/manifest';
-import { kpis, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
-import { makeTestOccupancy } from './data/testdata';
-import type { DeskState, Manifest, View } from './data/types';
+import { kpis, loadOccupancy, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
+import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
 import { EdgeViewer } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
 
 const BASE = import.meta.env.BASE_URL;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const LEGEND: DeskState[] = ['free', 'used', 'noshow', 'walkin'];
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fmtDate = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
+
+/** Day indices grouped by calendar week (the file lists Monday to Friday in order). */
+function groupWeeks(occ: Occupancy): number[][] {
+  const weeks = new Map<string, number[]>();
+  occ.days.forEach((d, i) => {
+    const t = new Date(`${d.date}T00:00:00Z`);
+    const monday = new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+    weeks.set(monday, [...(weeks.get(monday) ?? []), i]);
+  });
+  return [...weeks.values()];
+}
+
+/** A typical day to start with: the first ordinary Tuesday. */
+function defaultDay(occ: Occupancy): number {
+  const i = occ.days.findIndex((d) => d.label === 'Tue' && !d.closed && !d.note);
+  return i >= 0 ? i : Math.max(0, occ.days.findIndex((d) => !d.closed));
+}
 
 export function App() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
+  const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<View>({ mode: 'building' });
-  const [day, setDay] = useState(2);
-  const [slot, setSlot] = useState(3);
+  const [day, setDay] = useState(0);
+  const [slot, setSlot] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
-    loadManifest(`${BASE}manifest.json`).then(setManifest).catch((e: Error) => setError(e.message));
+    Promise.all([loadManifest(`${BASE}manifest.json`), loadOccupancy(`${BASE}occupancy.json`)])
+      .then(([m, o]) => {
+        setManifest(m);
+        setOccupancy(o);
+        setDay(defaultDay(o));
+        setSlot(Math.max(0, o.slots.indexOf('10:30')));
+      })
+      .catch((e: Error) => setError(e.message));
   }, []);
 
-  // Placeholder data until the generator exists (roadmap step 2).
-  const occupancy = useMemo(() => (manifest ? makeTestOccupancy(manifest) : null), [manifest]);
+  const weeks = useMemo(() => (occupancy ? groupWeeks(occupancy) : []), [occupancy]);
+  const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
   const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, slot]);
   const openLevel = view.mode === 'floor' ? view.level : undefined;
@@ -56,8 +82,23 @@ export function App() {
   if (!manifest || !occupancy || !k) return <div className="splash">Loading…</div>;
 
   const place = selected ? manifest.places.find((p) => p.id === selected) : undefined;
+  const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
   const floorInfo = openLevel !== undefined ? manifest.floors[openLevel] : undefined;
   const dayInfo = occupancy.days[day];
+  const weekIdx = Math.max(0, weeks.findIndex((w) => w.includes(day)));
+  const week = weeks[weekIdx] ?? [];
+  const goWeek = (delta: number) => {
+    const target = weeks[weekIdx + delta];
+    if (!target) return;
+    // Same weekday if the building is open, otherwise the nearest open day of that week.
+    const pos = week.indexOf(day);
+    const open = target.filter((i) => !occupancy.days[i]?.closed);
+    const same = target[pos];
+    const next = same !== undefined && !occupancy.days[same]?.closed ? same : open.sort((a, b) => Math.abs(target.indexOf(a) - pos) - Math.abs(target.indexOf(b) - pos))[0];
+    if (next !== undefined) setDay(next);
+  };
+  const firstDay = occupancy.days[week[0] ?? 0];
+  const lastDay = occupancy.days[week[week.length - 1] ?? 0];
   const hint =
     view.mode === 'building' ? 'Click the building to pull the floors apart. Drag to rotate, scroll to zoom.'
     : view.mode === 'exploded' ? 'Click a floor to open it.'
@@ -96,23 +137,51 @@ export function App() {
         </div>
         <div className="hint">{hint}</div>
 
-        <div className="legend">
-          {LEGEND.map((s) => (
-            <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
-          ))}
-        </div>
-
-        <div className="time">
-          <div className="days">
-            {occupancy.days.map((d, i) => (
-              <button key={d.date} className={i === day ? 'on' : ''} onClick={() => setDay(i)}>{d.label}</button>
+        <div className="dock">
+          <div className="legend">
+            {LEGEND.map((s) => (
+              <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
             ))}
           </div>
-          <input
-            type="range" min={0} max={occupancy.slots.length - 1} value={slot}
-            onChange={(e) => setSlot(Number(e.target.value))} aria-label="Time of day"
-          />
-          <span className="clock">{dayInfo?.label} {occupancy.slots[slot]}</span>
+
+          <div className="time">
+            <div className="row">
+              <div className="week">
+                <button onClick={() => goWeek(-1)} disabled={weekIdx === 0} aria-label="Previous week">‹</button>
+                <span>
+                  Week {weekIdx + 1} of {weeks.length}
+                  <small>{firstDay && lastDay ? `${fmtDate(firstDay.date)} – ${fmtDate(lastDay.date)}` : ''}</small>
+                </span>
+                <button onClick={() => goWeek(1)} disabled={weekIdx >= weeks.length - 1} aria-label="Next week">›</button>
+              </div>
+              <div className="days">
+                {week.map((i) => {
+                  const d = occupancy.days[i];
+                  if (!d) return null;
+                  const title = d.closed ? `${fmtDate(d.date)}: closed – ${d.closed}` : d.note ? `${fmtDate(d.date)}: ${d.note}` : fmtDate(d.date);
+                  return (
+                    <button
+                      key={d.date}
+                      className={[i === day ? 'on' : '', d.closed ? 'closed' : '', d.note ? 'special' : ''].join(' ').trim()}
+                      disabled={!!d.closed}
+                      onClick={() => setDay(i)}
+                      title={title}
+                    >
+                      {d.label} <small>{Number(d.date.slice(8))}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="row">
+              <input
+                type="range" min={0} max={occupancy.slots.length - 1} value={slot}
+                onChange={(e) => setSlot(Number(e.target.value))} aria-label="Time of day"
+              />
+              <span className="clock">{dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''} · {occupancy.slots[slot]}</span>
+            </div>
+            {dayInfo?.note && <div className="daynote">{dayInfo.note}</div>}
+          </div>
         </div>
       </main>
 
@@ -135,6 +204,13 @@ export function App() {
               {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
               {place.seats ? ` · ${place.seats} seats` : ''}
             </p>
+            {place.kind === 'desk' && (
+              <p className="muted">
+                {team
+                  ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
+                  : 'Guest desk, no fixed team'}
+              </p>
+            )}
             <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
             <div className="strip" aria-label="Day timeline">
               {occupancy.slots.map((label, i) => {

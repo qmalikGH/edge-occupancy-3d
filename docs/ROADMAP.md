@@ -6,7 +6,13 @@ Each step ends with something that works in the browser. Do them in order.
 
 Building, exploded floors, open floor, desk/room selection, weekday and time, KPIs, floor list.
 
-## Step 2 – Occupancy generator
+## Step 2 – Occupancy generator ✅ (done)
+
+`tools/generate.ts` simulates about 2,100 people in 106 teams over eight weeks (6 April – 29 May 2026),
+calibrated with the Building 59 time-of-day curve (CC0). `npm run dev`/`build` create the file first;
+`npm test` checks the patterns. Assumptions are explained in the README.
+
+Original brief:
 
 Goal: replace `src/data/testdata.ts` with a generated `public/occupancy.json`.
 

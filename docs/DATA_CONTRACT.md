@@ -1,7 +1,7 @@
 # Data contract
 
 Three files in `public/` drive the app. The first two come from the model pipeline, the third from the
-occupancy generator (roadmap step 2; until then `src/data/testdata.ts` produces the same shape in memory).
+occupancy generator (`npm run generate`, see `tools/`).
 
 ## Coordinate frames
 
@@ -47,16 +47,33 @@ only places that depend on them.
 - `umriss`: p0→p1 runs along the wing, p0→p3 across it.
 - The loader maps this to the English types in `src/data/types.ts`.
 
-## Occupancy (`public/occupancy.json`, to be generated)
+## Occupancy (`public/occupancy.json`, version 2)
+
+Written by `tools/generate.ts` from `manifest.json`, `tools/calibration.json` and a fixed seed. Same inputs →
+byte-identical file (there is no timestamp on purpose). The file is not committed; `npm run dev` and
+`npm run build` create it first.
 
 ```jsonc
 {
   "synthetic": true,
-  "generated": "2026-11-20T10:00:00Z",
-  "slots": ["08:00","09:00", … ,"18:00"],
-  "days": [{ "date": "2026-11-09", "label": "Mon", "states": { "E05-W-T013": "01111111100", … } }]
+  "version": 2,
+  "seed": 20260406,
+  "source": "tools/generate.ts – simulated, see README",
+  "slots": ["07:00", "07:30", … , "18:30"],     // start of each half-hour slot
+  "slotMinutes": 30,
+  "places": ["E00-W-R01", "E01-W-T001", …],    // every place in the catalogue, listed once
+  "teams": [{ "id": "5-W2", "floor": 5, "zone": "W2", "people": 43, "desks": 32, "anchorDays": ["Tue"] }],
+  "days": [
+    { "date": "2026-04-06", "label": "Mon", "closed": "Easter Monday" },
+    { "date": "2026-04-28", "label": "Tue", "note": "School holiday", "states": ["0000111111110000…", …] }
+  ]
 }
 ```
+
+- `states[i]` belongs to `places[i]`; each string has one character per slot.
+- A day with `closed` has no `states`; the app does not offer it.
+- `teams`: one team per zone on the office floors (2–14). Desks on floor 1 are guest desks without a team.
+- Size: about 2 MB for 8 weeks (around 0.2 MB when the server compresses it).
 
 One character per slot and place:
 
@@ -75,4 +92,7 @@ KPIs (desks only, rooms are never mixed in), see `src/data/occupancy.ts`:
 - no-show rate = no-shows / booked desks
 - peak = highest utilisation of the day
 
-If the format has to change (more days make the file large), change the contract here first, then the code.
+A desk counts as used in a slot when somebody sits at it for at least half of the slot. A booked desk whose
+owner is out for lunch therefore shows `2` for that half hour – that is what a desk sensor would report.
+
+If the format has to change, change the contract here first, then the code.
