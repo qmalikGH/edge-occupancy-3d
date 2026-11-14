@@ -1,0 +1,11 @@
+node_modules
+dist
+*.local
+.DS_Store
+# working references that must never be published (photos, plans, aerial image)
+model/Referenz
+*.blend1
+# one-time handover note, not part of the published project
+UEBERGABE_PROMPT.md
+# local Claude Code settings (dev server launcher etc.)
+.claude/

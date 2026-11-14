@@ -1,0 +1,60 @@
+# Roadmap
+
+Each step ends with something that works in the browser. Do them in order.
+
+## Step 1 – Viewer with placeholder data ✅ (done)
+
+Building, exploded floors, open floor, desk/room selection, weekday and time, KPIs, floor list.
+
+## Step 2 – Occupancy generator
+
+Goal: replace `src/data/testdata.ts` with a generated `public/occupancy.json`.
+
+- A script (`tools/`, TypeScript or Python) that writes the file from `public/manifest.json`. Fixed seed, same input → same output.
+- At least eight weeks of weekdays. Patterns that a facility manager would recognise:
+  weekday profile (busy Tue–Thu, quiet Fri), teams with anchor days per `zone`, arrival and leaving times,
+  lunch dip, no-shows that differ by team and weekday, desks used without booking, holidays and a school-holiday dip,
+  meeting rooms with short bookings.
+- Calibration: an open dataset of a real office (Building 59, Berkeley Lab, https://doi.org/10.7941/D1N33Q,
+  paper https://doi.org/10.1038/s41597-022-01257-x) can anchor weekday and time-of-day curves.
+  **Check its licence first.** If it does not allow this use, document the assumptions instead.
+- The app loads the file, shows a date picker for all days, and falls back to a clear error if the file is missing.
+
+Done when: `npm run generate` (or similar) writes the file, the app shows eight weeks, the README explains
+the assumptions in plain words, and no value comes from any real company.
+
+## Step 3 – Insights
+
+- Breakdown by wing and zone; utilisation label next to each floor in the exploded view.
+- Recommendations with a visible rule, e.g. "On Fridays 5 of 14 office floors would be enough"
+  (rule: peak desks needed ÷ desks per floor, with a stated buffer).
+- A short "How this is calculated" panel.
+
+Done when: every number on screen can be traced to a rule written in the app.
+
+## Step 4 – Look and feel
+
+- Night mode: dark scene, windows lit per floor according to utilisation.
+- Hover highlight, smoother camera, floor labels, loading progress.
+- Check frame rate on a laptop without a dedicated GPU.
+
+## Step 5 – Questions in plain language
+
+"Which floor is emptiest on Mondays?" The site is static (GitHub Pages), so there is no place for a secret key.
+Options to put in front of Q before building anything:
+
+1. Rule-based: recognise a set of question patterns and answer from the data. Works offline, limited.
+2. Bring your own key: the visitor pastes an API key that stays in their browser. Flexible, but a hurdle.
+3. A small proxy (serverless function) that holds the key. Best experience, needs hosting and a spending cap.
+
+Never commit keys. Answers must cite the numbers they used.
+
+## Step 6 – Publish
+
+- GitHub Actions workflow for GitHub Pages, licence file, final README with a short clip.
+- Q decides repository name, visibility and licence.
+
+## Later / optional
+
+- A note on running the same app as a Microsoft Fabric app.
+- Model improvements are requested in `docs/MODEL_REQUESTS.md` (the model is maintained outside this repo's code).

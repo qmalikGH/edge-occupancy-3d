@@ -1,0 +1,45 @@
+import type { FloorInfo, Manifest, Place, Wing } from './types';
+
+/**
+ * The model pipeline (model/Skripte/layout.py) writes manifest.json with German keys.
+ * This loader is the only place that knows them.
+ */
+interface RawFloor { ebene: number; nutzung: string; z_unten: number; z_oben: number; z_boden: number; tische: number; raeume: number }
+interface RawPlace { id: string; art: 'tisch' | 'raum'; ebene: number; fluegel: 'W' | 'S' | 'O'; zone: string; mitte: [number, number]; umriss: [number, number][]; z: number; plaetze?: number }
+interface RawManifest { gebaeude: string; hinweis: string; etagen: RawFloor[]; plaetze: RawPlace[] }
+
+const USE: Record<string, string> = {
+  'Empfang, Restaurant, Konferenz': 'Reception, restaurant, conference',
+  'Konferenz und Schulung': 'Conference and training',
+  Buero: 'Office',
+};
+
+const wing = (w: RawPlace['fluegel']): Wing => (w === 'O' ? 'E' : w);
+
+export async function loadManifest(url: string): Promise<Manifest> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  const raw = (await res.json()) as RawManifest;
+  const floors: FloorInfo[] = raw.etagen.map((e) => ({
+    level: e.ebene,
+    name: e.ebene === 0 ? 'Ground floor' : `Level ${e.ebene}`,
+    use: USE[e.nutzung] ?? e.nutzung,
+    zBottom: e.z_unten,
+    zTop: e.z_oben,
+    zFloor: e.z_boden,
+    desks: e.tische,
+    rooms: e.raeume,
+  }));
+  const places: Place[] = raw.plaetze.map((p) => ({
+    id: p.id,
+    kind: p.art === 'tisch' ? 'desk' : 'room',
+    floor: p.ebene,
+    wing: wing(p.fluegel),
+    zone: p.zone.replace(/^O/, 'E'),
+    center: p.mitte,
+    outline: p.umriss,
+    z: p.z,
+    seats: p.plaetze,
+  }));
+  return { building: 'The Edge, Amsterdam (model)', note: raw.hinweis, floors, places };
+}
