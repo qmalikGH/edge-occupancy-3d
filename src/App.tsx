@@ -14,7 +14,8 @@ const LEGEND: DeskState[] = ['free', 'used', 'noshow', 'walkin'];
 const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDate = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
 const DAY_MINUTES = 24 * 60;
-const START_MINUTE = 10 * 60 + 30;
+/** First view: a weekday evening at 21:30, when the lit building looks best. */
+const START_MINUTE = 21 * 60 + 30;
 /** Time-lapse: minutes of simulated time per tick (faster at night) and tick length in ms. */
 const PLAY_TICK = 100;
 const playStep = (minute: number) => (minute < 6 * 60 || minute >= 22 * 60 ? 15 : 5);
@@ -59,6 +60,23 @@ export function App() {
   const [minute, setMinute] = useState(START_MINUTE);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  // How far the legend and time panel reach into the 3D view from below (on phones they sit below it: 0).
+  // The 3D view frames the island above that.
+  const [dockHeight, setDockHeight] = useState(0);
+  const dockObserver = useRef<ResizeObserver | null>(null);
+  const dockRef = useCallback((el: HTMLDivElement | null) => {
+    dockObserver.current?.disconnect();
+    if (!el) return;
+    const measure = () => {
+      const viewer = el.parentElement?.querySelector('.viewer')?.getBoundingClientRect();
+      const dock = el.getBoundingClientRect();
+      setDockHeight(viewer ? Math.max(0, Math.round(viewer.bottom - dock.top)) : 0);
+    };
+    dockObserver.current = new ResizeObserver(measure);
+    dockObserver.current.observe(el);
+    if (el.parentElement) dockObserver.current.observe(el.parentElement);
+    measure();
+  }, []);
 
   useEffect(() => {
     loadManifest(`${BASE}manifest.json`)
@@ -179,6 +197,7 @@ export function App() {
           selected={selected}
           daylight={light}
           floorLights={floorLights}
+          insetBottom={dockHeight}
           onViewRequest={go}
           onSelect={setSelected}
           onReady={() => setReady(true)}
@@ -193,7 +212,7 @@ export function App() {
         </div>
         <div className="hint">{hint}</div>
 
-        <div className="dock">
+        <div className="dock" ref={dockRef}>
           <div className="legend">
             {LEGEND.map((s) => (
               <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>

@@ -1,0 +1,54 @@
+# Viewer notes
+
+How the 3D view is put together, so changes do not have to rediscover it. Code: `src/viewer/`.
+
+## Day and night
+
+- The app keeps the clock in minutes (data slot = minute ÷ 30). `sun.ts` gives the real sun position over the
+  site for a date and time and turns it into a `Daylight` (direction, sun, warmth, night 0…1).
+- One directional light is the sun by day and the moon by night: direction, colour and strength blend over
+  twilight, shadows get softer at night (`shadow.radius`). The shadow camera covers the whole island.
+- Night-only lights: a weak pink rim light from the opposite side, two warm point lights in the atrium (model
+  (2, 0, 9) and (−12, 4, 26)), and warm light pools on the ground under the 25 street lamps. The pools are
+  additive discs (`look.ts › lanternPools`), not real lights, to keep the frame rate.
+- Windows: every floor shell has its own copies of `R_Glas`/`R_Glas_Innen`, so floors can glow on their own. At
+  night all windows glow at 35% of full strength, busy floors (people or cleaning) up to 100%.
+- Desks and rooms glow in their state colour after dark (`glowInInstanceColour`, an `onBeforeCompile` patch).
+- With a floor open, atrium light and bloom go down so the desk colours stay readable.
+
+## Backdrop and reflections
+
+- Background: a radial gradient painted on a small canvas (`look.ts › Backdrop`), light and calm by day,
+  `#0b1030` → `#04050d` at night; the dark edge works as a soft vignette.
+- Reflections: `RoomEnvironment` by day; at night `nightEnvironmentScene` (a blue sky band, small warm lights, a
+  pink accent and a moon placed where the water reflects the sky in the default view). The switch happens at
+  night = 0.5, where both intensities are 0, so it does not pop. Water: roughness 0.08, darker and more
+  reflective at night. This is a stylised look, not a physical sky.
+
+## Post-processing
+
+`look.ts › createPost`: RenderPass into a multisampled HalfFloat target → GTAOPass (ambient occlusion) at half
+resolution → UnrealBloomPass (high threshold, so only windows, lamps and the lit ceilings glow) → OutputPass
+(tone mapping and colour space). Transparent meshes and objects with `userData.noAO` are hidden from the
+ambient-occlusion pass. Bloom and AO strength follow `night`.
+
+## Rendering on demand and frame rate
+
+- The scene renders only while something changes. `invalidate()` asks for a few frames; orbit controls,
+  animations and every public setter call it. Anything new that changes the picture must call it too.
+- After loading, 60 frames are timed. Slower than 28 ms per frame → ambient occlusion off and test again; still
+  slow → pixel ratio 1. `?ao=0` / `?ao=1` force ambient occlusion off / on. Measured on a desktop GPU:
+  about 3 ms per frame with AO, 2 ms without. Not yet tried on a laptop without a dedicated GPU.
+
+## Framing
+
+- The building view fits the whole island with a margin, for any rotation around the building (`fitIsland`).
+- The app reports how much of the view is covered by the legend and time panel (`setInsets`); the picture is
+  shifted up with `setViewOffset` and fitted into the free part. On phones those controls sit below the view.
+- Pan is off (the pivot stays in the building), zoom cannot go much further out than the fit, and the camera
+  cannot look from below the base.
+
+## Development helper
+
+In `npm run dev` only, `window.__edge.capture()` renders one frame and returns it as a PNG data URL. The README
+images were made with it (canvas only, cropped to the area above the time panel).

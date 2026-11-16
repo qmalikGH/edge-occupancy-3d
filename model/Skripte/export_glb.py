@@ -26,7 +26,7 @@ def main():
         n += mit
     try:
         bpy.ops.export_scene.gltf(filepath=ZIEL, export_format="GLB", use_selection=True, export_extras=True,
-                                  export_yup=True, export_apply=False, export_cameras=False, export_lights=False,
+                                  export_yup=True, export_apply=True, export_cameras=False, export_lights=False,
                                   export_animations=False)
     finally:
         for ob in bpy.context.view_layer.objects:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""build_edge.py (v5) - baut The Edge (Amsterdam) samt Umfeld in Blender komplett neu auf.
+"""build_edge.py (v6, Diorama) - baut The Edge (Amsterdam) samt Umfeld in Blender komplett neu auf.
 
 Start in Blender (Scripting):
     ORDNER = r"C:\\path\\to\\repo\\model"
@@ -20,8 +20,11 @@ ORDNER = globals().get("ORDNER") or os.path.dirname(os.path.dirname(os.path.absp
 
 # ----------------------------------------------------------------------------- Masse (aus layout.py)
 ATTIKA = 0.9                      # Dachrand
-NACHBARN = "voll"                 # "voll" | "flach" | "aus"
-RAND = 270.0                      # halbe Kantenlaenge des Gelaendeausschnitts
+NACHBARN = "niedrig"              # "niedrig" (gekappt, zurueckhaltend) | "voll" | "flach" | "aus"
+NACHBAR_MAX = 14.0                # Kapphoehe der Nachbarn bei "niedrig"
+RAND = 125.0                      # halbe Kantenlaenge der Insel
+VOR = 0.28                        # so weit stehen Bruestung, Sturz und Pfeiler vor dem Fensterband
+FASE = 0.14                       # abgerundete Kanten am Gebaeude
 WAND_H = 1.5                      # Innenwaende sind auf dieser Hoehe abgeschnitten (Blick von oben)
 SOCKEL_H = 3.6                    # verglaster Sockel des Anbaus, darueber begruente Stufen
 _lay = {"__name__": "layout"}
@@ -60,28 +63,28 @@ def lokal(lat, lon):
     x, y = rd(lat, lon); return (x - URSPRUNG_RD[0], y - URSPRUNG_RD[1])
 
 MAT_DEF = [  # Name, Farbe, Rauheit, Metall, Alpha
-    ("R_Fassade",       (0.88, 0.89, 0.90), 0.55, 0.0, 1.0),
-    ("R_Glas",          (0.09, 0.15, 0.24), 0.08, 0.2, 1.0),
-    ("R_Glas_Innen",    (0.17, 0.26, 0.36), 0.10, 0.1, 1.0),
+    ("R_Fassade",       (0.90, 0.88, 0.84), 0.55, 0.0, 1.0),
+    ("R_Glas",          (0.06, 0.14, 0.26), 0.08, 0.2, 1.0),
+    ("R_Glas_Innen",    (0.12, 0.24, 0.38), 0.10, 0.1, 1.0),
     ("R_Glas_Atrium",   (0.55, 0.76, 0.92), 0.04, 0.0, 0.22),
-    ("R_Rahmen",        (0.17, 0.19, 0.22), 0.45, 0.3, 1.0),
-    ("R_Solar",         (0.03, 0.07, 0.24), 0.25, 0.4, 1.0),
-    ("R_Dach",          (0.45, 0.47, 0.50), 0.85, 0.0, 1.0),
+    ("R_Rahmen",        (0.13, 0.15, 0.20), 0.45, 0.3, 1.0),
+    ("R_Solar",         (0.04, 0.08, 0.30), 0.25, 0.4, 1.0),
+    ("R_Dach",          (0.36, 0.39, 0.46), 0.85, 0.0, 1.0),
     ("R_Decke",         (0.78, 0.79, 0.80), 0.80, 0.0, 1.0),
-    ("R_Dach_Gruen",    (0.33, 0.50, 0.27), 0.95, 0.0, 1.0),
+    ("R_Dach_Gruen",    (0.28, 0.55, 0.26), 0.95, 0.0, 1.0),
     ("R_Atriumboden",   (0.50, 0.52, 0.55), 0.60, 0.0, 1.0),
-    ("R_Pflaster",      (0.56, 0.54, 0.52), 0.90, 0.0, 1.0),
+    ("R_Pflaster",      (0.60, 0.57, 0.53), 0.90, 0.0, 1.0),
     ("R_Technik",       (0.62, 0.64, 0.67), 0.60, 0.5, 1.0),
-    ("R_Nachbar",       (0.72, 0.75, 0.80), 0.85, 0.0, 1.0),
-    ("R_Boden",         (0.62, 0.66, 0.60), 0.95, 0.0, 1.0),
-    ("R_Strasse",       (0.25, 0.27, 0.30), 0.90, 0.0, 1.0),
-    ("R_Radweg",        (0.60, 0.30, 0.25), 0.90, 0.0, 1.0),
-    ("R_Gehweg",        (0.60, 0.59, 0.57), 0.90, 0.0, 1.0),
-    ("R_Gras",          (0.36, 0.55, 0.27), 0.95, 0.0, 1.0),
-    ("R_Wasser",        (0.20, 0.47, 0.74), 0.05, 0.0, 1.0),
+    ("R_Nachbar",       (0.44, 0.48, 0.58), 0.85, 0.0, 1.0),
+    ("R_Boden",         (0.35, 0.45, 0.38), 0.95, 0.0, 1.0),
+    ("R_Strasse",       (0.20, 0.22, 0.28), 0.90, 0.0, 1.0),
+    ("R_Radweg",        (0.70, 0.32, 0.24), 0.90, 0.0, 1.0),
+    ("R_Gehweg",        (0.58, 0.56, 0.55), 0.90, 0.0, 1.0),
+    ("R_Gras",          (0.30, 0.56, 0.25), 0.95, 0.0, 1.0),
+    ("R_Wasser",        (0.10, 0.42, 0.72), 0.05, 0.0, 1.0),
     ("R_Schotter",      (0.52, 0.49, 0.46), 0.95, 0.0, 1.0),
     ("R_Schiene",       (0.20, 0.21, 0.23), 0.40, 0.8, 1.0),
-    ("R_Baum",          (0.24, 0.45, 0.22), 0.90, 0.0, 1.0),
+    ("R_Baum",          (0.18, 0.50, 0.24), 0.90, 0.0, 1.0),
     ("R_Stamm",         (0.33, 0.24, 0.17), 0.90, 0.0, 1.0),
     ("R_Parkett",       (0.45, 0.32, 0.21), 0.70, 0.0, 1.0),
     ("R_Raumboden",     (0.45, 0.55, 0.68), 0.80, 0.0, 1.0),
@@ -94,6 +97,10 @@ MAT_DEF = [  # Name, Farbe, Rauheit, Metall, Alpha
     ("R_Lampe",         (1.00, 0.80, 0.55), 0.50, 0.0, 1.0, 3.0),
     ("R_Sofa",          (0.10, 0.19, 0.38), 0.80, 0.0, 1.0),
     ("R_Topf",          (0.93, 0.93, 0.92), 0.50, 0.0, 1.0),
+    ("R_Erde",          (0.42, 0.31, 0.24), 0.95, 0.0, 1.0),
+    ("R_Fels",          (0.20, 0.21, 0.27), 0.90, 0.0, 1.0),
+    ("R_Mast",          (0.15, 0.16, 0.20), 0.60, 0.4, 1.0),
+    ("R_Laterne",       (1.00, 0.84, 0.58), 0.50, 0.0, 1.0, 4.0),
 ]
 MI = {m[0]: i for i, m in enumerate(MAT_DEF)}
 
@@ -127,15 +134,30 @@ def F(bm, pts, mat):
     f.material_index = MI[mat]
     return f
 
-def objekt(name, bm, coll, mats, normalen=False, zuschnitt=False):
+def schnitt(poly, nx, ny, c):
+    """Polygon auf die Halbebene nx*x + ny*y <= c beschneiden."""
+    out = []; n = len(poly)
+    for i in range(n):
+        a = poly[i]; q = poly[(i + 1) % n]
+        da = nx * a[0] + ny * a[1] - c; db = nx * q[0] + ny * q[1] - c
+        if da <= 0: out.append(a)
+        if (da < 0 and db > 0) or (da > 0 and db < 0):
+            t = da / (da - db); out.append((a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t))
+    return out
+
+def objekt(name, bm, coll, mats, normalen=False, zuschnitt=False, fase=0.0):
     if zuschnitt:
         for co, no in (((RAND, 0, 0), (1, 0, 0)), ((-RAND, 0, 0), (-1, 0, 0)), ((0, RAND, 0), (0, 1, 0)), ((0, -RAND, 0), (0, -1, 0))):
             geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
             bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, clear_outer=True)
+    if fase: bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.003)      # gemeinsame Kanten, sonst greift die Fase nicht
     if normalen: bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     for m in mats: me.materials.append(m)
     ob = bpy.data.objects.new(name, me); coll.objects.link(ob)
+    if fase:
+        mod = ob.modifiers.new("Fase", "BEVEL"); mod.width = fase; mod.segments = 2
+        mod.limit_method = "ANGLE"; mod.angle_limit = math.radians(40)
     return ob
 
 def sammlung(name, eltern=None):
@@ -154,65 +176,76 @@ def aufraeumen():
 # ----------------------------------------------------------------------------- Fassade
 def wand(bm, p, q, z0, zp, zq, art, eg=False, dachgeschoss=False):
     """Fassadenstueck von p nach q (aussen liegt rechts). Oberkante zp bei p, zq bei q.
-    art: 'aussen' (Baender mit Fensterband) | 'sued' (Fenster und Solarfelder im Wechsel) | 'atrium' (Glas)"""
+    art: 'aussen' (kraeftige Baender, Fenster in 3,6-m-Feldern) | 'sued' (Fenster und Solarfelder im Wechsel) | 'atrium' (Glas)
+    Bruestung, Sturz und Pfeiler stehen um VOR vor, das Fensterband liegt zurueck. Das gibt Schattenkanten."""
     p = Vector(p); q = Vector(q); L = (q - p).length
     if L < 0.05: return
     r = (q - p) / L; n = Vector((r.y, -r.x))
-    if art == "atrium": b0, kopf = 0.30, 0.45
-    elif eg:            b0, kopf = 0.25, 0.70
-    else:               b0, kopf = 0.90, 0.75
-    if dachgeschoss: kopf = 0.40
-    def top(t): return zp + (zq - zp) * t / L
-    def q4(ta, tb, lo, hi, mat, vor=0.0):
-        """lo/hi: Funktionen oder Zahlen fuer Unter-/Oberkante entlang der Wand"""
-        A = p + r * ta + n * vor; B = p + r * tb + n * vor
-        fl = lambda v, t: v(t) if callable(v) else v
+    if art == "atrium": b0, kopf, vor = 0.30, 0.45, 0.0
+    elif eg:            b0, kopf, vor = 0.25, 0.70, VOR
+    else:               b0, kopf, vor = 0.95, 0.80, VOR
+    if dachgeschoss: kopf = 0.45
+    def top(t): return zp + (zq - zp) * max(0.0, min(L, t)) / L
+    def q4(ta, tb, lo, hi, mat, v=0.0):
+        """lo/hi: Funktionen oder Zahlen fuer Unter-/Oberkante entlang der Wand; v = Abstand vor der Wandebene"""
+        A = p + r * ta + n * v; B = p + r * tb + n * v
+        fl = lambda w, t: w(t) if callable(w) else w
         F(bm, [(A.x, A.y, fl(lo, ta)), (B.x, B.y, fl(lo, tb)), (B.x, B.y, fl(hi, tb)), (A.x, A.y, fl(hi, ta))], mat)
     band_o = lambda t: top(t) - kopf
-    q4(0, L, z0, z0 + b0, "R_Fassade")
-    q4(0, L, z0 + b0, band_o, "R_Glas_Innen" if art == "atrium" else "R_Glas")
-    q4(0, L, band_o, top, "R_Fassade")
-    def pfeiler(t, breite, vor, mat):
-        a = max(0.0, t - breite / 2); b = min(L, t + breite / 2)
+    q4(-vor, L + vor, z0, z0 + b0, "R_Fassade", vor)                           # Bruestung
+    q4(-vor, L + vor, band_o, top, "R_Fassade", vor)                           # Sturz
+    q4(0, L, z0 + b0, band_o, "R_Glas_Innen" if art == "atrium" else "R_Glas")  # Fensterband
+    if vor:                                                                    # Laibungen unten und oben
+        po = p + n * vor; qo = q + n * vor
+        F(bm, [(po.x, po.y, z0 + b0), (qo.x, qo.y, z0 + b0), (q.x, q.y, z0 + b0), (p.x, p.y, z0 + b0)], "R_Fassade")
+        F(bm, [(p.x, p.y, band_o(0)), (q.x, q.y, band_o(L)), (qo.x, qo.y, band_o(L)), (po.x, po.y, band_o(0))], "R_Fassade")
+    def pfeiler(t, breite, v, mat):
+        a = max(-v, t - breite / 2); b = min(L + v, t + breite / 2)
         if b - a < 0.05: return
-        q4(a, b, z0 + b0, band_o, mat, vor)
+        q4(a, b, z0 + b0, band_o, mat, v)
         for s, flip in ((a, True), (b, False)):
             S = p + r * s
-            pts = [(S.x, S.y, z0 + b0), (S.x + n.x * vor, S.y + n.y * vor, z0 + b0),
-                   (S.x + n.x * vor, S.y + n.y * vor, band_o(s)), (S.x, S.y, band_o(s))]
+            pts = [(S.x, S.y, z0 + b0), (S.x + n.x * v, S.y + n.y * v, z0 + b0),
+                   (S.x + n.x * v, S.y + n.y * v, band_o(s)), (S.x, S.y, band_o(s))]
             F(bm, list(reversed(pts)) if flip else pts, mat)
     if art == "atrium":
         k = max(1, round(L / 7.2))
-        for i in range(k + 1): pfeiler(L * i / k, 0.35, 0.10, "R_Fassade")
+        for i in range(k + 1): pfeiler(L * i / k, 0.45, 0.12, "R_Fassade")
     elif eg:
         k = max(1, round(L / 7.2))
-        for i in range(k + 1): pfeiler(L * i / k, 0.70, 0.30, "R_Fassade")       # Stuetzen vor zurueckgesetztem Glas
+        for i in range(k + 1): pfeiler(L * i / k, 0.95, vor, "R_Fassade")       # Stuetzen vor zurueckgesetztem Glas
     elif art == "sued" and not dachgeschoss:
         k = max(1, round(L / 1.8))
         for i in range(k):                                                      # Fenster und Solarfeld im Wechsel
-            if i % 2 == 0: pfeiler(L * (i + 0.5) / k, L / k * 0.92, 0.06, "R_Solar")
+            if i % 2 == 0: pfeiler(L * (i + 0.5) / k, L / k * 0.96, vor, "R_Solar")
     else:
-        k = max(1, round(L / 0.9))
-        for i in range(k + 1): pfeiler(L * i / k, 0.13, 0.20, "R_Fassade")      # feine senkrechte Lisenen im Fensterband
+        k = max(1, round(L / 3.6))
+        for i in range(k + 1): pfeiler(L * i / k, 0.62, vor, "R_Fassade")       # kraeftige Pfeiler, ein Fensterfeld je 3,6 m
 
 def dach(bm, poly, hoehere_kanten):
-    """Schraeges Dach mit Dachrand und Solarfeld."""
-    innen = einruecken(poly, 0.45); n = len(poly)
+    """Schraeges Dach mit Dachrand (steht wie die Fassadenbaender vor) und Solarfeld in breiten Reihen."""
+    innen = einruecken(poly, 0.55); aussen = einruecken(poly, -VOR); n = len(poly)
     F(bm, [(x, y, z_dach(x)) for x, y in poly], "R_Dach")
     for i in range(n):
         j = (i + 1) % n
         if kante_key(poly[i], poly[j]) in hoehere_kanten: continue
-        a, b, ai, bi = poly[i], poly[j], innen[i], innen[j]
+        a, b, ai, bi = aussen[i], aussen[j], innen[i], innen[j]
         za, zb, zai, zbi = z_dach(a[0]), z_dach(b[0]), z_dach(ai[0]), z_dach(bi[0])
-        F(bm, [(a[0], a[1], za), (b[0], b[1], zb), (b[0], b[1], zb + ATTIKA), (a[0], a[1], za + ATTIKA)], "R_Fassade")
+        F(bm, [(a[0], a[1], za - 0.05), (b[0], b[1], zb - 0.05), (b[0], b[1], zb + ATTIKA), (a[0], a[1], za + ATTIKA)], "R_Fassade")
         F(bm, [(a[0], a[1], za + ATTIKA), (b[0], b[1], zb + ATTIKA), (bi[0], bi[1], zbi + ATTIKA), (ai[0], ai[1], zai + ATTIKA)], "R_Fassade")
         F(bm, [(bi[0], bi[1], zbi), (ai[0], ai[1], zai), (ai[0], ai[1], zai + ATTIKA), (bi[0], bi[1], zbi + ATTIKA)], "R_Fassade")
-    feld = einruecken(poly, 2.2)
+    feld = einruecken(poly, 2.4)
     if flaeche2(feld) > 30:
-        F(bm, [(x, y, z_dach(x) + 0.45) for x, y in feld], "R_Solar")
-        for i in range(len(feld)):
-            a, b = feld[i], feld[(i + 1) % len(feld)]
-            F(bm, [(a[0], a[1], z_dach(a[0]) + 0.1), (b[0], b[1], z_dach(b[0]) + 0.1), (b[0], b[1], z_dach(b[0]) + 0.45), (a[0], a[1], z_dach(a[0]) + 0.45)], "R_Rahmen")
+        xs = [q[0] for q in feld]; x = min(xs)
+        while x < max(xs):
+            s = schnitt(schnitt(feld, -1.0, 0.0, -x), 1.0, 0.0, x + 3.3)       # eine Modulreihe, 3,3 m breit
+            if len(s) >= 3 and abs(flaeche2(s)) > 4.0:
+                s = ccw(s)
+                F(bm, [(u, v, z_dach(u) + 0.55) for u, v in s], "R_Solar")
+                for i in range(len(s)):
+                    a, b = s[i], s[(i + 1) % len(s)]
+                    F(bm, [(a[0], a[1], z_dach(a[0]) + 0.05), (b[0], b[1], z_dach(b[0]) + 0.05), (b[0], b[1], z_dach(b[0]) + 0.55), (a[0], a[1], z_dach(a[0]) + 0.55)], "R_Rahmen")
+            x += 4.3
 
 def kasten(bm, x0, y0, x1, y1, z0, z1, mat):
     p = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -251,7 +284,7 @@ def etagen(coll, mats):
                 if name == "Ost": kasten(bm, 29.5, -17.5, 36.0, -11.0, z_dach(36.0), z_dach(29.5) + 2.4, "R_Technik")
                 if name == "West": kasten(bm, -33.5, -6.0, -30.5, -3.0, z_dach(-30.5), z_dach(-33.5) + 1.5, "R_Technik")
         if i == 0: kasten(bm, -20.5, -39.2, -10.5, -36.3, 4.0, 4.5, "R_Rahmen")     # Vordach am Eingang (Sued)
-        ob = objekt(f"Etage_{i:02d}", bm, coll, mats)
+        ob = objekt(f"Etage_{i:02d}", bm, coll, mats, fase=FASE)
         ob["ebene"] = i; ob["z_unten"] = z0; ob["z_oben"] = z1; ob["teile"] = ",".join(da.keys())
 
 # ----------------------------------------------------------------------------- Atrium
@@ -266,7 +299,7 @@ def balken(bm, a, b, n, t, mat):
         F(bm, [c[i], c[j], e[j], e[i]], mat)
     F(bm, list(reversed(c)), mat); F(bm, e, mat)
 
-def glasflaeche(name, pts, coll, mats, raster_u=3.6, raster_v=3.6, dicke=0.20, rand=0.35):
+def glasflaeche(name, pts, coll, mats, raster_u=7.2, raster_v=7.2, dicke=0.42, rand=0.75):
     """Ebene, konvexe Glasflaeche mit Sprossen. raster_u: Abstand der Sprossen quer zur ersten Kante."""
     P = [Vector(p) for p in pts]
     u = (P[1] - P[0]).normalized(); n = (P[1] - P[0]).cross(P[2] - P[0]).normalized(); v = n.cross(u)
@@ -308,11 +341,11 @@ def glasflaeche(name, pts, coll, mats, raster_u=3.6, raster_v=3.6, dicke=0.20, r
 
 def atrium(coll, mats):
     A = (NW[0], NW[1], z_glas(NW[0])); B = (NE[0], NE[1], z_glas(NE[0])); C = (C_FUSS[0], C_FUSS[1], ANBAU_H)
-    glasflaeche("Atrium_Glasdach", [A, (D[0], D[1], z_glas(D[0])), (22.0, -20.0, z_glas(22.0)), (22.0, 10.8, z_glas(22.0))], coll, mats, 3.2, 3.2)
-    glasflaeche("Atrium_Nordglas_schraeg", [A, B, C], coll, mats, 3.6, 1.8)       # schraeges Dreieck, dichte Querlinien
-    glasflaeche("Atrium_Nordglas_Wand", [(C_FUSS[0], C_FUSS[1], 0.0), (NW[0], NW[1], 0.0), A, C], coll, mats, 3.6, 3.6)
-    o = NE[0] + 0.08                                                                  # knapp vor der Ostwand der Etagen
-    glasflaeche("Atrium_Ostglas", [(o, NE[1], 0.0), (o, C_FUSS[1], 0.0), (o, C_FUSS[1], ANBAU_H), (o, NE[1], z_glas(NE[0]))], coll, mats, 3.6, 3.6)
+    glasflaeche("Atrium_Glasdach", [A, (D[0], D[1], z_glas(D[0])), (22.0, -20.0, z_glas(22.0)), (22.0, 10.8, z_glas(22.0))], coll, mats, 6.4, 6.4)
+    glasflaeche("Atrium_Nordglas_schraeg", [A, B, C], coll, mats, 7.2, 3.68)       # schraeges Dreieck, dichte Querlinien
+    glasflaeche("Atrium_Nordglas_Wand", [(C_FUSS[0], C_FUSS[1], 0.0), (NW[0], NW[1], 0.0), A, C], coll, mats, 7.2, 7.36)
+    o = NE[0] + VOR + 0.08                                                                  # knapp vor der Ostwand der Etagen
+    glasflaeche("Atrium_Ostglas", [(o, NE[1], 0.0), (o, C_FUSS[1], 0.0), (o, C_FUSS[1], ANBAU_H), (o, NE[1], z_glas(NE[0]))], coll, mats, 7.2, 7.36)
     bm = bmesh.new()
     F(bm, [(x, y, 0.16) for x, y in ccw(ATRIUM)], "R_Atriumboden")
     objekt("Atrium_Boden", bm, coll, mats)
@@ -549,17 +582,50 @@ def band(bm, pts, breite, z, mat):
 
 BREITE = {"motorway": 15.0, "motorway_link": 7.5, "trunk": 12.0, "primary": 10.0, "secondary": 8.5, "tertiary": 7.0,
           "residential": 6.0, "unclassified": 6.0, "service": 4.0, "busway": 6.5, "living_street": 5.5}
+def wellen(bm, z):
+    """Wasserflaeche fein unterteilen und leicht wellig machen, damit sie Licht spiegelt."""
+    if not bm.faces: return
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.01)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for _ in range(3):
+        lang = [e for e in bm.edges if e.calc_length() > 4.0]
+        if lang: bmesh.ops.subdivide_edges(bm, edges=lang, cuts=1)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for v in bm.verts: v.co.z = z + 0.09 * math.sin(v.co.x * 0.55) + 0.07 * math.cos(v.co.y * 0.65 + v.co.x * 0.25)
+    for f in bm.faces: f.smooth = True
+
 def umfeld(coll, mats):
-    bm = bmesh.new()
-    kasten(bm, -RAND, -RAND, RAND, RAND, -3.0, 0.0, "R_Boden")
-    objekt("Gelaende", bm, coll, mats)
+    """Insel mit Sockel: nur der Ausschnitt +-RAND um das Gebaeude, alles andere entfaellt."""
+    R = RAND
+    bm = bmesh.new(); q = [(-R, -R), (R, -R), (R, R), (-R, R)]
+    F(bm, [(x, y, 0.0) for x, y in q], "R_Boden"); F(bm, [(x, y, -2.2) for x, y in reversed(q)], "R_Erde")
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        F(bm, [(a[0], a[1], -2.2), (b[0], b[1], -2.2), (b[0], b[1], 0.0), (a[0], a[1], 0.0)], "R_Erde")
+    objekt("Gelaende", bm, coll, mats, fase=0.5)
+    bm = bmesh.new(); kasten(bm, -R + 3.5, -R + 3.5, R - 3.5, R - 3.5, -12.0, -2.2, "R_Fels")
+    objekt("Insel_Sockel", bm, coll, mats, fase=0.9)
     pfad = os.path.join(ORDNER, "Daten", "osm_umfeld.json")
-    baeume = []
+    baeume = []; rnd = random.Random(7)
+    um = [tuple(p) for p in json.load(open(os.path.join(ORDNER, "Daten", "the_edge_grundriss.json"), encoding="utf-8"))["umriss"]]
+    um_weit = einruecken(ccw(um), -5.0)
+    um_baum = einruecken(ccw(um), -13.0)                          # Baeume halten Abstand, das Gebaeude bleibt frei sichtbar
+    nachbar_d = json.load(open(os.path.join(ORDNER, "Daten", "umfeld_nachbarn.json"), encoding="utf-8"))["nachbarn"]
+    sperr_l = []                                                  # Linien mit halber Breite: hier stehen keine Baeume
+    sperr_f = [einruecken(ccw([tuple(p) for p in nb["umriss"]]), -3.0) for nb in nachbar_d] + [um_weit]
+    def frei(x, y, luft=2.4):
+        c = Vector((x, y))
+        for pts, hb in sperr_l:
+            for i in range(len(pts) - 1):
+                a, q = Vector(pts[i]), Vector(pts[i + 1]); d = q - a; l2 = d.length_squared
+                t = 0.0 if l2 < 1e-9 else max(0.0, min(1.0, (c - a).dot(d) / l2))
+                if (c - (a + d * t)).length < hb + luft: return False
+        return not any(drin((x, y), f) for f in sperr_f)
+    def auf_insel(x, y, rand=5.0): return abs(x) < R - rand and abs(y) < R - rand
     if os.path.exists(pfad):
         d = json.load(open(pfad, encoding="utf-8"))
         b_gras, b_wasser, b_str, b_rad, b_geh, b_gleis = (bmesh.new() for _ in range(6))
-        rnd = random.Random(7)
-        um = [tuple(p) for p in json.load(open(os.path.join(ORDNER, "Daten", "the_edge_grundriss.json"), encoding="utf-8"))["umriss"]]
+        fahrbahnen = []
         def flaeche(bmx, pts, z, mat):
             if len(pts) > 3 and pts[0] == pts[-1]: pts = pts[:-1]
             if len(pts) >= 3: F(bmx, [(x, y, z) for x, y in ccw(pts)], mat)
@@ -575,18 +641,23 @@ def umfeld(coll, mats):
             elif e["type"] == "relation":
                 ringe = [[lokal(g["lat"], g["lon"]) for g in m["geometry"]] for m in e.get("members", []) if m.get("role") == "outer" and "geometry" in m]
             for pts in ringe:
+                if not any(abs(x) < R + 30 and abs(y) < R + 30 for x, y in pts): continue
                 zu = len(pts) > 3 and pts[0] == pts[-1]
                 hw = t.get("highway"); rw = t.get("railway")
-                if t.get("natural") == "water" and zu: flaeche(b_wasser, pts, 0.05, "R_Wasser")
-                elif t.get("waterway") in ("ditch", "stream", "canal", "drain"): band(b_wasser, pts, 3.5, 0.05, "R_Wasser")
+                if t.get("natural") == "water" and zu: flaeche(b_wasser, pts, 0.2, "R_Wasser"); sperr_f.append(pts[:-1])
+                elif t.get("waterway") in ("ditch", "stream", "canal", "drain"): band(b_wasser, pts, 4.5, 0.2, "R_Wasser"); sperr_l.append((pts, 2.25))
                 elif (t.get("landuse") in ("grass", "forest", "meadow", "flowerbed", "village_green") or t.get("natural") in ("scrub", "wood", "grassland")
                       or t.get("leisure") in ("park", "garden", "pitch")) and zu:
-                    flaeche(b_gras, pts, 0.02 + rnd.random() * 0.01, "R_Gras")
-                    if t.get("landuse") == "forest" or t.get("natural") in ("scrub", "wood"):
-                        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
-                        for _ in range(int(min(40, abs(flaeche2(pts)) / 90))):
-                            c = (rnd.uniform(min(xs), max(xs)), rnd.uniform(min(ys), max(ys)))
-                            if drin(c, pts): baeume.append(c)
+                    flaeche(b_gras, pts, 0.03 + rnd.random() * 0.01, "R_Gras")
+                    wald = t.get("landuse") == "forest" or t.get("natural") in ("scrub", "wood")
+                    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+                    x0, x1 = max(min(xs), -R), min(max(xs), R); y0, y1 = max(min(ys), -R), min(max(ys), R)
+                    if x1 > x0 and y1 > y0:                                    # nur im Inselausschnitt der Flaeche suchen
+                        soll = int(min(26 if wald else 10, (x1 - x0) * (y1 - y0) / (60 if wald else 150) + 1)); ok = 0
+                        for _ in range(soll * 8):
+                            c = (rnd.uniform(x0, x1), rnd.uniform(y0, y1))
+                            if drin(c, pts): baeume.append(c); ok += 1
+                            if ok >= soll: break
                 elif t.get("natural") == "tree_row":
                     for i in range(len(pts) - 1):
                         a, b = Vector(pts[i]), Vector(pts[i + 1]); k = max(1, int((b - a).length / 9))
@@ -596,54 +667,71 @@ def umfeld(coll, mats):
                     if hw == "motorway":
                         try: br = max(8.0, 3.7 * float(t.get("lanes", 3)) + 2)
                         except ValueError: pass
-                    band(b_str, pts, br, 0.10, "R_Strasse")
-                elif hw == "cycleway": band(b_rad, pts, 2.8, 0.08, "R_Radweg")
+                    band(b_str, pts, br, 0.10, "R_Strasse"); sperr_l.append((pts, br / 2))
+                    if hw not in ("motorway", "motorway_link"): fahrbahnen.append((pts, br))
+                elif hw == "cycleway": band(b_rad, pts, 3.0, 0.08, "R_Radweg"); sperr_l.append((pts, 1.5))
                 elif hw in ("footway", "path", "steps", "pedestrian", "platform"):
-                    if zu and (t.get("area") == "yes" or hw in ("pedestrian", "platform")): flaeche(b_geh, pts, 0.06, "R_Gehweg")
-                    else: band(b_geh, pts, 2.2, 0.06, "R_Gehweg")
+                    if zu and (t.get("area") == "yes" or hw in ("pedestrian", "platform")): flaeche(b_geh, pts, 0.06, "R_Gehweg"); sperr_f.append(pts[:-1])
+                    else: band(b_geh, pts, 2.6, 0.06, "R_Gehweg"); sperr_l.append((pts, 1.3))
                 elif rw in ("rail", "tram", "light_rail", "subway"):
-                    band(b_gleis, pts, 3.4, 0.07, "R_Schotter")
-                    for off in (-0.72, 0.72):
-                        vers = []
-                        for i in range(len(pts)):
-                            a = Vector(pts[max(i - 1, 0)]); b = Vector(pts[min(i + 1, len(pts) - 1)]); dd = (b - a)
-                            if dd.length < 1e-6: dd = Vector((1, 0))
-                            dd.normalize(); vers.append((pts[i][0] - dd.y * off, pts[i][1] + dd.x * off))
-                        band(b_gleis, vers, 0.16, 0.16, "R_Schiene")
+                    band(b_gleis, pts, 3.4, 0.07, "R_Schotter"); sperr_l.append((pts, 1.7))
+                    band(b_gleis, pts, 1.6, 0.14, "R_Schiene")                 # Gleis als ein kraeftiges Band statt zwei Haarlinien
                 elif rw == "platform" and zu: flaeche(b_geh, pts, 0.30, "R_Gehweg")
+        wellen(b_wasser, 0.2)
         for nm, bmx in (("Gruen", b_gras), ("Wasser", b_wasser), ("Strassen", b_str), ("Radwege", b_rad), ("Gehwege", b_geh), ("Gleise", b_gleis)):
             objekt(nm, bmx, coll, mats, zuschnitt=True)
-        # Baeume (ein gemeinsames Mesh, viele Platzierungen)
+        # Laternen: Mast mit leuchtendem Kopf, alle ~32 m entlang der Fahrbahnen, abwechselnd links und rechts
+        bm = bmesh.new(); orte = []; seite = 1
+        for pts, br in fahrbahnen:
+            weg = 16.0
+            for i in range(len(pts) - 1):
+                a, b = Vector(pts[i]), Vector(pts[i + 1]); L = (b - a).length
+                if L < 1e-6: continue
+                r = (b - a) / L; n = Vector((-r.y, r.x))
+                while weg < L:
+                    c = a + r * weg + n * seite * (br / 2 + 1.6); weg += 32.0; seite = -seite
+                    if not auf_insel(c.x, c.y, 4.0) or drin((c.x, c.y), um_weit) or any((c - o).length < 14.0 for o in orte) or len(orte) >= 70: continue
+                    orte.append(c); k = c - n * seite * -1.0 * 1.3                # Kopf zeigt zur Fahrbahn
+                    kasten(bm, c.x - 0.16, c.y - 0.16, c.x + 0.16, c.y + 0.16, 0.0, 6.4, "R_Mast")
+                    kasten(bm, min(c.x, k.x) - 0.3, min(c.y, k.y) - 0.3, max(c.x, k.x) + 0.3, max(c.y, k.y) + 0.3, 6.25, 6.6, "R_Mast")
+                    kasten(bm, k.x - 0.45, k.y - 0.45, k.x + 0.45, k.y + 0.45, 5.95, 6.25, "R_Laterne")
+                weg -= L
+        lat = objekt("Laternen", bm, coll, mats); lat["anzahl"] = len(orte)
+        lat["orte"] = [round(v, 2) for o in orte for v in (o.x, o.y)]
+        # Baeume: Stamm und rundliche Krone aus drei Kugeln (ein gemeinsames Mesh, viele Platzierungen)
         bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.28, radius2=0.2, depth=3.0)
-        for v in bm.verts: v.co.z += 1.5
-        for f in bm.faces: f.material_index = MI["R_Stamm"]
-        alt = set(bm.verts)
-        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=2.6)
-        for v in bm.verts:
-            if v not in alt: v.co.z = v.co.z * 1.15 + 5.2
-        for f in bm.faces:
-            if not all(v in alt for v in f.verts): f.material_index = MI["R_Baum"]
+        for v in bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=0.42, radius2=0.28, depth=3.4)["verts"]: v.co.z += 1.7
+        n_stamm = len(bm.faces)
+        for rad, dx, dy, dz, fz in ((3.0, 0.0, 0.0, 5.6, 0.9), (2.1, 1.7, 0.5, 7.0, 1.0), (1.8, -1.5, -1.0, 4.7, 1.0)):
+            for v in bmesh.ops.create_icosphere(bm, subdivisions=2, radius=rad)["verts"]:
+                v.co.x += dx; v.co.y += dy; v.co.z = v.co.z * fz + dz
+        for i, f in enumerate(bm.faces):
+            f.material_index = MI["R_Stamm"] if i < n_stamm else MI["R_Baum"]; f.smooth = i >= n_stamm
         me = bpy.data.meshes.new("Baum"); bm.to_mesh(me); bm.free()
         for m in mats: me.materials.append(m)
-        c_b = sammlung("Baeume", coll); k = 0
+        c_b = sammlung("Baeume", coll); k = 0; gesetzt = []
+        for _ in range(260): baeume.append((rnd.uniform(-R, R), rnd.uniform(-R, R)))   # frei gesetzte Baeume auf unbebautem Grund (Dekoration)
         for (x, y) in baeume:
-            if abs(x) > RAND - 4 or abs(y) > RAND - 4 or drin((x, y), um): continue
+            if len(gesetzt) >= 95: break
+            if not auf_insel(x, y, 6.0) or not frei(x, y) or drin((x, y), um_baum) or any((x - u) ** 2 + (y - v) ** 2 < 49 for u, v in gesetzt): continue
+            gesetzt.append((x, y))
             ob = bpy.data.objects.new(f"Baum_{k:03d}", me); c_b.objects.link(ob); k += 1
-            ob.location = (x, y, 0.0); s = rnd.uniform(0.8, 1.35); ob.scale = (s, s, s * rnd.uniform(0.9, 1.2)); ob.rotation_euler.z = rnd.uniform(0, 6.28)
+            ob.location = (x, y, 0.0); s = rnd.uniform(0.75, 1.3); ob.scale = (s, s, s * rnd.uniform(0.9, 1.25)); ob.rotation_euler.z = rnd.uniform(0, 6.28)
     if NACHBARN == "aus": return
-    d = json.load(open(os.path.join(ORDNER, "Daten", "umfeld_nachbarn.json"), encoding="utf-8"))
-    for nb in d["nachbarn"]:
-        um2 = ccw([tuple(p) for p in nb["umriss"]])
-        if len(um2) < 3: continue
-        h = 0.6 if NACHBARN == "flach" else max(3.0, nb["hoehe_70p_m"])
+    for nb in nachbar_d:
+        um2 = [tuple(p) for p in nb["umriss"]]
+        for nx, ny in ((1, 0), (-1, 0), (0, 1), (0, -1)): um2 = schnitt(um2, nx, ny, R - 0.6)
+        if len(um2) < 3 or abs(flaeche2(um2)) < 25: continue
+        um2 = ccw(um2)
+        h = max(3.0, nb["hoehe_70p_m"])
+        h = 0.6 if NACHBARN == "flach" else (min(h, NACHBAR_MAX) if NACHBARN == "niedrig" else h)
         bm = bmesh.new()
         F(bm, [(x, y, h) for x, y in um2], "R_Nachbar")
         for i in range(len(um2)):
             a, b = um2[i], um2[(i + 1) % len(um2)]
             F(bm, [(a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], h), (a[0], a[1], h)], "R_Nachbar")
-        ob = objekt("Nachbar_" + nb["bag_pand_id"].split(".")[-1], bm, coll, mats, zuschnitt=True)
-        ob["hoehe_m"] = nb["hoehe_70p_m"]
+        ob = objekt("Nachbar_" + nb["bag_pand_id"].split(".")[-1], bm, coll, mats, fase=0.35)
+        ob["hoehe_m"] = nb["hoehe_70p_m"]; ob["gekappt"] = NACHBARN == "niedrig" and nb["hoehe_70p_m"] > NACHBAR_MAX
 
 def referenz(coll):
     """Luftbild als Ebene (nur zum Abgleich, wird nicht gerendert)."""
@@ -685,6 +773,8 @@ def licht_und_kameras(coll):
     kamera("Kamera_Oben", (-2.0, -4.01, 800), 170)
     kamera("Kamera_Weit", (-520, 560, 560), 620)
     kamera("Kamera_Etage", (-150, 190, 330), 125)
+    z3 = bpy.data.objects.new("Fokus_Insel", None); coll.objects.link(z3); z3.location = (0.0, 0.0, 14.0)
+    kd = kamera("Kamera_Diorama", (-330, 370, 340), 330); kd.constraints[0].target = z3
     z2 = bpy.data.objects.new("Fokus_Atrium", None); coll.objects.link(z2); z2.location = (-2.0, 12.0, 15.0)
     ci = bpy.data.cameras.new("Kamera_Atrium"); ci.lens = 17.0; ci.clip_start = 0.2; ci.clip_end = 2000.0
     oi = bpy.data.objects.new("Kamera_Atrium", ci); coll.objects.link(oi); oi.location = (14.0, -17.0, 1.7)

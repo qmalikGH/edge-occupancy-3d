@@ -46,9 +46,12 @@ Done when: every number on screen can be traced to a rule written in the app.
 
 - ✅ Night mode, built as a day–night cycle: real sun position for Amsterdam (`src/viewer/sun.ts`), warm light at
   sunset, dark sky, windows lit per floor by use or cleaning, time-lapse button.
+- ✅ Night diorama look (model v6 on an island base): whole island framed, gradient backdrop, moonlight with soft
+  shadows, pink rim light, warm atrium light, lamp light pools, reflective water, ambient occlusion and bloom
+  (`src/viewer/look.ts`). Opens at 21:30.
+- ✅ Phones: legend and time panel sit below the 3D view.
 - Hover highlight, smoother camera, floor labels, loading progress.
-- Phones: legend and time panel cover the lower half of the 3D view.
-- Check frame rate on a laptop without a dedicated GPU.
+- Check frame rate on a laptop without a dedicated GPU (automatic fallback exists, not yet tried on such a machine).
 
 ## Step 5 – Questions in plain language
 

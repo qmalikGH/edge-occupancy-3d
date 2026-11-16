@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { DeskState, Manifest, Place, View } from '../data/types';
+import { Backdrop, createPost, lanternPools, MOON, nightEnvironmentScene, type Post, RIM, WARM } from './look';
 import type { Daylight } from './sun';
 
 /**
@@ -38,18 +39,40 @@ const GAP = 7; // metres between floors in the exploded view
 const VIEW_SIZE = 185; // metres of scene height visible at zoom 1
 const CAM_DIR = new THREE.Vector3(-0.62, 0.6, -0.68).normalize(); // looking from north-west, at the glass front
 const DESK_H = 0.76;
+/** Orbit pivot in the building view: inside the building, low enough that the island sits centred in the view. */
+const BUILDING_TARGET = new THREE.Vector3(-2, 6, 8);
+/** The island the model stands on (three.js frame): ±125 m square, base down to −12 m, ground at about 0. */
+const ISLAND = { half: 125, bottom: -12, ground: 3 };
+/** Box around the building itself (three.js frame), the only tall thing on the island. */
+const TOWER = { x: [-50, 16], z: [-14, 40], top: 62 };
+const MAX_PIXEL_RATIO = 1.5; // the post-processing chain is fill-rate heavy
 
 // Day and night. Colours are mixed by Daylight.night (0 day … 1 night) and Daylight.warmth.
-const SKY_DAY = new THREE.Color('#e9eef4');
-const SKY_WARM = new THREE.Color('#f1d8c0');
-const SKY_DUSK = new THREE.Color('#6f7fa3');
-const SKY_NIGHT = new THREE.Color('#0b1322');
 const SUN_DAY = new THREE.Color('#fff3e0');
 const SUN_WARM = new THREE.Color('#ffaa62');
-const HEMI_SKY = [new THREE.Color('#ffffff'), new THREE.Color('#6d80aa')] as const;
-const HEMI_GROUND = [new THREE.Color('#aeb8c6'), new THREE.Color('#161d2c')] as const;
-const WINDOW_LIGHT = new THREE.Color('#ffc477');
-const SUN_TARGET = new THREE.Vector3(0, 20, 0);
+const MOON_COLOR = new THREE.Color(MOON);
+const HEMI_SKY = [new THREE.Color('#ffffff'), new THREE.Color('#33408a')] as const;
+const HEMI_GROUND = [new THREE.Color('#aeb8c6'), new THREE.Color('#0d0f1f')] as const;
+const WINDOW_LIGHT = new THREE.Color(WARM);
+const SUN_TARGET = new THREE.Vector3(0, 10, 0);
+/** Moonlight from the west-south-west (lights the façades seen from the default camera), rim light from the opposite side. */
+const MOON_DIR = new THREE.Vector3(-0.56, 0.77, 0.32).normalize(); // three.js frame
+const RIM_DIR = new THREE.Vector3(0.85, 0.16, -0.5).normalize(); // low, so it grazes edges more than the ground
+const WATER_NIGHT = new THREE.Color('#0d3a66');
+/** Warm light from the atrium, model frame (2, 0, 9) and (−12, 4, 26) → three.js. */
+const ATRIUM_LIGHTS = [new THREE.Vector3(2, 9, 0), new THREE.Vector3(-12, 26, -4)];
+const LIGHT = {
+  sun: 2.7, // directional light by day
+  moon: 0.55,
+  rim: 0.35,
+  atrium: 1400, // point lights, candela
+  hemiDay: 0.9,
+  hemiNight: 0.55,
+  /** Window glow at night: every floor at least WINDOW_BASE of the full glow, busy floors up to 1. */
+  window: 2.6,
+  windowBase: 0.35,
+  laternPool: 0.85,
+};
 const INTERIOR_MATERIALS = ['R_Parkett', 'R_Raumboden', 'R_Wand', 'R_Kern', 'R_Atriumboden', 'R_Holz'];
 const LAMP_MATERIALS = ['R_Leuchtdecke', 'R_Lampe'];
 const GLASS_MATERIALS = ['R_Glas', 'R_Glas_Innen'];
@@ -100,13 +123,29 @@ export class EdgeScene {
   private places = new Map<string, Place>();
   private marker: THREE.LineSegments;
   private sun: THREE.DirectionalLight;
+  private rim: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
+  private atrium: THREE.PointLight[];
+  private pools: THREE.InstancedMesh | null = null;
+  private backdrop = new Backdrop();
+  private dayEnv: THREE.Texture;
+  private nightEnv: THREE.Texture;
+  private post: Post;
   private placeMaterials: THREE.MeshStandardMaterial[] = [];
   private interiorMaterials: THREE.MeshStandardMaterial[] = [];
-  private lampMaterials: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
+  private lampMaterials: { mat: THREE.MeshStandardMaterial; base: number; dayShare: number }[] = [];
   private daylight: Daylight = { dir: [-0.6, 0.3, 0.75], sun: 1, warmth: 0, night: 0 };
   private floorLights = new Map<number, number>();
   private view: View = { mode: 'building' };
+  /** Zoom at which the whole island fits the view (depends on the aspect ratio). */
+  private islandZoom = 1;
+  /** Height in CSS pixels covered by UI at the bottom of the view; the picture is centred above it. */
+  private insetBottom = 0;
+  private water: { mat: THREE.MeshStandardMaterial; day: THREE.Color } | null = null;
+  /** Frames still to render; the scene only renders while something changes. */
+  private dirty = 2;
+  private probe: { frames: number; start: number } | null = null;
+  private aoMode: 'auto' | 'on' | 'off';
   private raf = 0;
   private disposed = false;
   private resizeObs: ResizeObserver;
@@ -119,41 +158,62 @@ export class EdgeScene {
   } = null;
 
   constructor(private container: HTMLElement, private cb: SceneCallbacks) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // The composer does the anti-aliasing (multisampled render target), so the canvas itself does not need it.
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color('#e9eef4');
+    this.scene.background = this.backdrop.texture;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.dayEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.nightEnv = pmrem.fromScene(nightEnvironmentScene(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environment = this.dayEnv;
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.maxPolarAngle = THREE.MathUtils.degToRad(82);
-    this.controls.minZoom = 0.35;
+    this.controls.enablePan = false; // the pivot stays on the building
+    this.controls.maxPolarAngle = THREE.MathUtils.degToRad(76); // never look from below the base
     this.controls.maxZoom = 6;
-    this.controls.target.set(-2, 24, 8);
+    this.controls.target.copy(BUILDING_TARGET);
     this.camera.position.copy(this.controls.target).addScaledVector(CAM_DIR, 900);
+    this.controls.addEventListener('change', this.invalidate);
 
-    this.hemi = new THREE.HemisphereLight('#ffffff', '#aeb8c6', 0.9);
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#aeb8c6', LIGHT.hemiDay);
     this.scene.add(this.hemi);
-    const sun = new THREE.DirectionalLight('#fff3e0', 2.7);
+    // One shadow-casting light that is the sun by day and the moon by night.
+    const sun = new THREE.DirectionalLight('#fff3e0', LIGHT.sun);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     const sc = sun.shadow.camera;
-    sc.left = -170; sc.right = 170; sc.top = 170; sc.bottom = -170; sc.near = 10; sc.far = 900;
+    const reach = ISLAND.half * Math.SQRT2 + 8; // the whole island, whatever the light direction
+    sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 10; sc.far = 1000;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.35;
     sun.target.position.copy(SUN_TARGET);
     this.sun = sun;
     this.scene.add(sun, sun.target);
+    this.rim = new THREE.DirectionalLight(RIM, 0);
+    this.rim.position.copy(SUN_TARGET).addScaledVector(RIM_DIR, 300);
+    this.rim.target.position.copy(SUN_TARGET);
+    this.scene.add(this.rim, this.rim.target);
+    this.atrium = ATRIUM_LIGHTS.map((p) => {
+      const light = new THREE.PointLight(WARM, 0, 160, 2);
+      light.position.copy(p);
+      this.scene.add(light);
+      return light;
+    });
+
+    const ao = new URLSearchParams(window.location.search).get('ao');
+    this.aoMode = ao === '0' ? 'off' : ao === '1' ? 'on' : 'auto';
+    this.post = createPost(this.renderer, this.scene, this.camera);
+    this.post.gtao.enabled = this.aoMode !== 'off';
     this.applyDaylight();
 
     const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
@@ -165,6 +225,9 @@ export class EdgeScene {
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
+
+    // Development only: lets the browser console grab a full-resolution image (window.__edge.capture()).
+    if (import.meta.env.DEV) (window as unknown as { __edge?: EdgeScene }).__edge = this;
 
     const el = this.renderer.domElement;
     el.addEventListener('pointerdown', this.onDown);
@@ -199,9 +262,26 @@ export class EdgeScene {
         seen.add(mat);
         const std = mat as THREE.MeshStandardMaterial;
         if (INTERIOR_MATERIALS.includes(std.name)) this.interiorMaterials.push(std);
-        if (LAMP_MATERIALS.includes(std.name)) this.lampMaterials.push({ mat: std, base: std.emissiveIntensity });
+        if (LAMP_MATERIALS.includes(std.name)) this.lampMaterials.push({ mat: std, base: std.emissiveIntensity, dayShare: 0.4 });
+        if (std.name === 'R_Laterne') this.lampMaterials.push({ mat: std, base: std.emissiveIntensity, dayShare: 0.05 });
+        if (std.name === 'R_Wasser') {
+          std.roughness = 0.08;
+          std.envMapIntensity = 3.5;
+          this.water = { mat: std, day: std.color.clone() };
+        }
+        if (GLASS_MATERIALS.includes(std.name)) std.envMapIntensity = 1.2;
       }
     });
+
+    // Street lamps: their positions come with the model (extras "orte": flat x, y list in model metres).
+    const lamps = root.getObjectByName('Laternen');
+    const spots = lamps?.userData.orte as number[] | undefined;
+    if (spots && spots.length >= 2) {
+      const positions: THREE.Vector3[] = [];
+      for (let i = 0; i + 1 < spots.length; i += 2) positions.push(toThree(spots[i] as number, spots[i + 1] as number, 0.12));
+      this.pools = lanternPools(positions, 9);
+      this.scene.add(this.pools);
+    }
 
     for (const f of manifest.floors) {
       const group = new THREE.Group();
@@ -277,6 +357,8 @@ export class EdgeScene {
     }
     this.applyView(this.view, false);
     this.applyDaylight();
+    // Measure the frame rate for a moment; ambient occlusion goes off if the machine struggles.
+    if (this.aoMode === 'auto') this.probe = { frames: 0, start: 0 };
   }
 
   /** Sun, sky and lamps for a moment of the day (see sun.ts). */
@@ -293,20 +375,40 @@ export class EdgeScene {
 
   private applyDaylight(): void {
     const d = this.daylight;
-    const [e, n, u] = d.dir;
-    this.sun.position.copy(SUN_TARGET).addScaledVector(toThree(e, n, u), 450);
-    this.sun.intensity = 2.7 * d.sun;
-    this.sun.color.copy(SUN_DAY).lerp(SUN_WARM, d.warmth);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.9, 0.16, d.night);
-    this.hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], d.night);
-    this.hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], d.night);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.35, 0.06, d.night);
-    const sky = this.scene.background as THREE.Color;
-    if (d.night <= 0.5) sky.copy(SKY_DAY).lerp(SKY_WARM, d.warmth * 0.7).lerp(SKY_DUSK, d.night * 2);
-    else sky.copy(SKY_DUSK).lerp(SKY_NIGHT, (d.night - 0.5) * 2);
-    for (const m of this.placeMaterials) m.emissiveIntensity = 0.55 * d.night;
-    for (const m of this.interiorMaterials) { m.emissive.copy(m.color); m.emissiveIntensity = 0.28 * d.night; }
-    for (const { mat, base } of this.lampMaterials) mat.emissiveIntensity = base * (0.4 + 0.6 * d.night);
+    const n = d.night;
+    // Sun by day, moon by night: one light, direction and colour blend over the twilight.
+    const [de, dn, du] = d.dir;
+    const dir = toThree(de, dn, du).lerp(MOON_DIR, n).normalize();
+    this.sun.position.copy(SUN_TARGET).addScaledVector(dir, 450);
+    this.sun.intensity = LIGHT.sun * d.sun + LIGHT.moon * n;
+    this.sun.color.copy(SUN_DAY).lerp(SUN_WARM, d.warmth).lerp(MOON_COLOR, n);
+    this.sun.shadow.radius = THREE.MathUtils.lerp(2, 7, n); // softer shadows by night
+    this.rim.intensity = LIGHT.rim * n;
+    // With a floor open the desks are the point: keep the atrium light and the glow low so they stay readable.
+    const focus = this.view.mode === 'floor';
+    for (const l of this.atrium) l.intensity = LIGHT.atrium * n * (focus ? 0.12 : 1);
+    this.hemi.intensity = THREE.MathUtils.lerp(LIGHT.hemiDay, LIGHT.hemiNight, n);
+    this.hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], n);
+    this.hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], n);
+    // Reflections: the bright studio fades out over dusk, the coloured night room fades in.
+    if (n < 0.5) {
+      this.scene.environment = this.dayEnv;
+      this.scene.environmentIntensity = 0.35 * (1 - 2 * n);
+    } else {
+      this.scene.environment = this.nightEnv;
+      this.scene.environmentIntensity = 0.3 * (2 * n - 1); // water and glass have a higher envMapIntensity
+    }
+    this.backdrop.paint(d);
+    for (const m of this.placeMaterials) m.emissiveIntensity = 0.55 * n;
+    for (const m of this.interiorMaterials) { m.emissive.copy(m.color); m.emissiveIntensity = 0.28 * n; }
+    for (const { mat, base, dayShare } of this.lampMaterials) mat.emissiveIntensity = base * (dayShare + (1 - dayShare) * n);
+    if (this.pools) (this.pools.material as THREE.MeshBasicMaterial).opacity = LIGHT.laternPool * n;
+    // Dark water at night, so the reflections of the coloured lights read.
+    if (this.water) {
+      this.water.mat.color.copy(this.water.day).lerp(WATER_NIGHT, n);
+      this.water.mat.envMapIntensity = THREE.MathUtils.lerp(1.2, 2.2, n);
+    }
+    this.post?.setMood(d, focus);
     this.applyFloorLights();
   }
 
@@ -314,11 +416,23 @@ export class EdgeScene {
     const night = this.daylight.night;
     for (const f of this.floors) {
       if (!f) continue;
-      const lit = this.floorLights.get(f.level) ?? 0;
-      const glow = night * (lit > 0 ? 0.2 + 1.5 * lit : 0);
+      const lit = Math.min(1, this.floorLights.get(f.level) ?? 0);
+      const glow = night * LIGHT.window * (LIGHT.windowBase + (1 - LIGHT.windowBase) * lit);
       for (const m of f.glass) m.emissiveIntensity = glow;
     }
+    this.invalidate();
   }
+
+  /** Renders one frame now and returns it as a PNG data URL. */
+  capture(): string {
+    this.post.render();
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
+  /** Ask for a few more frames (damping and post-processing settle over a couple of frames). */
+  private invalidate = (): void => {
+    this.dirty = Math.max(this.dirty, 3);
+  };
 
   /** Box that covers a place: unit cube scaled to the outline, standing on the floor. */
   private placeMatrix(p: Place, height: number, lift: number, grow = 0): THREE.Matrix4 {
@@ -347,9 +461,11 @@ export class EdgeScene {
       paint(f.desks, f.deskIds, 0);
       paint(f.rooms, f.roomIds, 0.35);
     }
+    this.invalidate();
   }
 
   setSelected(id: string | null): void {
+    this.invalidate();
     const p = id ? this.places.get(id) : undefined;
     if (!p) { this.marker.visible = false; return; }
     const h = p.kind === 'desk' ? DESK_H : 1.5;
@@ -384,10 +500,11 @@ export class EdgeScene {
     const toOff = this.floors.map((f) => (view.mode === 'exploded' && f ? f.level * GAP : 0));
     const top = this.floors.length;
     const toTarget =
-      view.mode === 'building' ? new THREE.Vector3(-2, 24, 8)
+      view.mode === 'building' ? BUILDING_TARGET.clone()
       : view.mode === 'exploded' ? new THREE.Vector3(-2, (58 + top * GAP) / 2, 8)
       : new THREE.Vector3(-2, zOpen, 10);
-    const toZoom = view.mode === 'building' ? 1 : view.mode === 'exploded' ? 0.62 : 1.5;
+    const toZoom = view.mode === 'building' ? this.islandZoom : view.mode === 'exploded' ? Math.max(0.62, this.islandZoom) : 1.5;
+    this.applyDaylight(); // light depends on the view (see focus)
     if (!animate) {
       this.floors.forEach((f, i) => f && (f.group.position.y = toOff[i] ?? 0));
       this.moveTarget(toTarget);
@@ -410,30 +527,106 @@ export class EdgeScene {
     this.camera.position.add(delta);
   }
 
-  private loop = (): void => {
+  private loop = (now: number = performance.now()): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const a = this.anim;
     if (a) {
-      const k = Math.min(1, (performance.now() - a.t0) / a.dur);
+      const k = Math.min(1, (now - a.t0) / a.dur);
       const e = ease(k);
       this.moveTarget(a.fromTarget.clone().lerp(a.toTarget, e));
       this.camera.zoom = a.fromZoom + (a.toZoom - a.fromZoom) * e;
       this.camera.updateProjectionMatrix();
       this.floors.forEach((f, i) => f && (f.group.position.y = (a.fromOff[i] ?? 0) + ((a.toOff[i] ?? 0) - (a.fromOff[i] ?? 0)) * e));
       if (k >= 1) this.anim = null;
+      this.invalidate();
     }
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.controls.update()) this.invalidate();
+    if (this.probe) this.measure(now);
+    if (this.dirty <= 0) return;
+    this.dirty--;
+    this.post.render();
   };
+
+  /**
+   * Right after loading, render 60 frames in a row and time them. If they come slower than about 35 per
+   * second, ambient occlusion (the most expensive effect) is switched off and the test runs again; if it is
+   * still slow, the scene renders at pixel ratio 1. ?ao=0 / ?ao=1 in the URL force ambient occlusion off / on.
+   */
+  private measure(now: number): void {
+    const p = this.probe;
+    if (!p || document.visibilityState !== 'visible') return;
+    if (p.frames === 0) p.start = now;
+    p.frames++;
+    this.invalidate();
+    if (p.frames < 61) return;
+    const msPerFrame = (now - p.start) / 60;
+    this.probe = null;
+    if (msPerFrame <= 28) return;
+    if (this.post.gtao.enabled) {
+      this.post.gtao.enabled = false;
+      this.probe = { frames: 0, start: 0 };
+      console.info(`Ambient occlusion switched off to keep the frame rate (${Math.round(1000 / msPerFrame)} fps).`);
+    } else if (this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.resize();
+      console.info(`Rendering at pixel ratio 1 to keep the frame rate (${Math.round(1000 / msPerFrame)} fps).`);
+    }
+  }
+
+  /** Tell the scene how much of the view is covered by UI at the bottom (CSS pixels). */
+  setInsets(bottom: number): void {
+    if (Math.abs(bottom - this.insetBottom) < 1) return;
+    this.insetBottom = bottom;
+    this.resize();
+  }
 
   private resize(): void {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h);
+    this.post.setSize(w, h, this.renderer.getPixelRatio());
     const aspect = w / h;
     this.camera.top = VIEW_SIZE / 2; this.camera.bottom = -VIEW_SIZE / 2;
     this.camera.left = (-VIEW_SIZE / 2) * aspect; this.camera.right = (VIEW_SIZE / 2) * aspect;
+    // Centre the picture in the free area above the UI at the bottom.
+    const covered = Math.min(this.insetBottom, h * 0.6);
+    if (covered > 0) this.camera.setViewOffset(w, h, 0, covered / 2, w, h);
+    else this.camera.clearViewOffset();
+    // Zoom at which the island (with a margin) fits, for any turn around the building.
+    const zoomBefore = this.islandZoom;
+    this.islandZoom = this.fitIsland(aspect, (h - covered) / h);
+    this.controls.minZoom = this.islandZoom * 0.9;
+    if (this.view.mode === 'building' && !this.anim && Math.abs(this.camera.zoom - zoomBefore) < 1e-6) this.camera.zoom = this.islandZoom;
+    this.camera.zoom = Math.max(this.camera.zoom, this.controls.minZoom);
     this.camera.updateProjectionMatrix();
+    this.invalidate();
+  }
+
+  /**
+   * Largest zoom at which all corners of the island stay in view, checked for every 10° of rotation.
+   * `free` is the share of the view height not covered by UI.
+   */
+  private fitIsland(aspect: number, free: number): number {
+    const up = new THREE.Vector3(0, 1, 0);
+    const elevation = Math.asin(CAM_DIR.y);
+    const corners: THREE.Vector3[] = [];
+    for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [ISLAND.bottom, ISLAND.ground]) {
+      corners.push(new THREE.Vector3(x * ISLAND.half, y, z * ISLAND.half).sub(BUILDING_TARGET));
+    }
+    for (const x of TOWER.x) for (const z of TOWER.z) corners.push(new THREE.Vector3(x, TOWER.top, z).sub(BUILDING_TARGET));
+    let halfW = 0, halfH = 0;
+    for (let deg = 0; deg < 360; deg += 10) {
+      const az = THREE.MathUtils.degToRad(deg);
+      const back = new THREE.Vector3(Math.cos(elevation) * Math.sin(az), Math.sin(elevation), Math.cos(elevation) * Math.cos(az));
+      const right = up.clone().cross(back).normalize();
+      const camUp = back.clone().cross(right);
+      for (const c of corners) {
+        halfW = Math.max(halfW, Math.abs(c.dot(right)));
+        halfH = Math.max(halfH, Math.abs(c.dot(camUp)));
+      }
+    }
+    const margin = 1.06;
+    return Math.min((VIEW_SIZE * free) / (2 * halfH), (VIEW_SIZE * aspect) / (2 * halfW)) / margin;
   }
 
   private onDown = (e: PointerEvent): void => { this.down = { x: e.clientX, y: e.clientY }; };
@@ -469,7 +662,12 @@ export class EdgeScene {
     const el = this.renderer.domElement;
     el.removeEventListener('pointerdown', this.onDown);
     el.removeEventListener('pointerup', this.onUp);
+    this.controls.removeEventListener('change', this.invalidate);
     this.controls.dispose();
+    this.post.dispose();
+    this.backdrop.texture.dispose();
+    this.dayEnv.dispose();
+    this.nightEnv.dispose();
     this.renderer.dispose();
     el.remove();
   }

@@ -9,5 +9,6 @@ model/Referenz
 *.blend1
 # one-time handover note, not part of the published project
 UEBERGABE_PROMPT.md
+UEBERGABE_LOOK.md
 # local Claude Code settings (dev server launcher etc.)
 .claude/

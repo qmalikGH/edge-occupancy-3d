@@ -19,12 +19,17 @@ Files in `public/` drive the app. `edge.glb` and `manifest.json` come from the m
 | `Atrium_Boden` | Atrium floor, always visible | – |
 | `Atrium_Terrasse_N`, `Atrium_Treppe`, `Atrium_Kernturm`, `Atrium_Bruecke_NN`, `Atrium_Moebel`, `Atrium_Baum_NN`, `Atrium_Leuchten` | Atrium interior | `z_max` = highest point; hide when it is above the open floor |
 | `Anbau_*`, `Sockelplatte` | Low annex and paving at the foot of the building | – |
-| `Gelaende`, `Strassen`, `Radwege`, `Gehwege`, `Gleise`, `Wasser`, `Gruen`, `Baum_NNN`, `Nachbar_*` | Surroundings | `hoehe_m` on neighbours |
+| `Gelaende`, `Strassen`, `Radwege`, `Gehwege`, `Gleise`, `Wasser`, `Gruen`, `Baum_NNN`, `Nachbar_*` | Surroundings on the island (ground from −125 to +125 m in x and y, top at z = 0) | `hoehe_m` on neighbours |
+| `Insel_Sockel` | Rock base under the island, down to z = −12 m | – |
+| `Laternen` | Street lamps (one mesh); lamp heads at z = 6 m | `anzahl` (25), `orte`: flat list x, y in model metres |
 
-Desks are **not** in the glb. The viewer draws them from the catalogue so it can colour them.
+Desks are **not** in the glb. The viewer draws them from the catalogue so it can colour them. It also adds a warm
+light pool on the ground at each place in `Laternen.orte`.
 
-Materials are named `R_*` (e.g. `R_Fassade`, `R_Glas`, `R_Glas_Atrium`, `R_Solar`, `R_Holz`). `R_Glas_Atrium`
-is the only transparent one; `R_Leuchtdecke` and `R_Lampe` are emissive.
+Materials are named `R_*` (e.g. `R_Fassade`, `R_Glas`, `R_Glas_Atrium`, `R_Solar`, `R_Holz`, `R_Erde`, `R_Fels`).
+`R_Glas_Atrium` is the only transparent one; `R_Leuchtdecke`, `R_Lampe` and `R_Laterne` are emissive. The viewer
+tunes some of them at runtime: `R_Glas`/`R_Glas_Innen` (per-floor copies that glow at night), `R_Wasser`
+(roughness 0.08, darker and more reflective at night), the lamp materials (dimmed by day).
 
 Names are German because the model scripts are. `src/data/manifest.ts` and `src/viewer/EdgeScene.ts` are the
 only places that depend on them.
