@@ -2,6 +2,25 @@
 
 How the 3D view is put together, so changes do not have to rediscover it. Code: `src/viewer/`.
 
+## Scene structure
+
+- Model frame (x east, y north, z up) → three.js `(x, z, −y)`. The glb already is Y-up; only catalogue data is
+  converted (`toThree`).
+- `EdgeScene.load` sorts glb nodes by name: `Etage_NN` shells and `Etage_NN_Innen` interiors go into one group
+  per floor; `Atrium_*` nodes are split into glazing and interior pieces. The viewer depends on these names and
+  on the extra `z_max`, and on the materials `R_Glas`, `R_Glas_Innen`, `R_Glas_Atrium`, `R_Leuchtdecke`,
+  `R_Lampe`, `R_Parkett`, `R_Raumboden`, `R_Wand`, `R_Kern`, `R_Atriumboden`, `R_Holz`.
+- Desks and rooms are `InstancedMesh`es built from the catalogue, one pair per floor, coloured per state via
+  `setStates`. Interior materials are shared across floors; that is fine because only one interior is visible
+  at a time.
+- Views: `building` (everything), `exploded` (floor groups offset by `GAP`, atrium hidden), `floor n` (shells
+  below n, interior and desks of n, atrium pieces with `z_max` below the open floor).
+- Orthographic camera, `OrbitControls`, `NeutralToneMapping` (AgX washed out the state colours).
+- `PCFSoftShadowMap` no longer exists in three 0.187 – use `PCFShadowMap`.
+- Picking: a pointer-up closer than 5 px to the pointer-down counts as a click.
+- The real sun comes from the south, so a north-west camera sees shaded façades by day; that is intended
+  (realistic), the hemisphere light keeps them readable.
+
 ## Day and night
 
 - The app keeps the clock in minutes (data slot = minute ÷ 30). `sun.ts` gives the real sun position over the
