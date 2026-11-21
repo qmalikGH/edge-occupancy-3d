@@ -74,4 +74,4 @@ Never commit keys. Answers must cite the numbers they used.
 ## Later / optional
 
 - A note on running the same app as a Microsoft Fabric app.
-- Model improvements are requested in `docs/MODEL_REQUESTS.md` (the model is maintained outside this repo's code).
+- Model improvements are requested in `docs/MODEL_REQUESTS.md`; the model sources live in `model/` and are built in a Blender session (see `model/README.md`).
