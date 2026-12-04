@@ -134,4 +134,8 @@ KPIs (desks only, rooms are never mixed in), see `src/data/occupancy.ts`:
 - no-show rate = no-shows / booked desks
 - peak = highest utilisation of the day
 
+The side panel shows them for the selected half hour. When no desk in the whole building is booked or used in it
+(nights, early mornings), it shows them for the day's busiest half hour instead and says so
+(`reportSlot` in `src/data/occupancy.ts`); the 3D view keeps showing the selected time.
+
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

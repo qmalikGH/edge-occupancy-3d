@@ -1,10 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DeskState, Manifest, View } from '../data/types';
 import { EdgeScene } from './EdgeScene';
 import type { Daylight } from './sun';
 
+/** Why the 3D view is not there: no WebGL in this browser, or the context was lost while running. */
+export type ViewerProblem = 'unsupported' | 'lost';
+
 interface Props {
   modelUrl: string;
+  /** Picture of the model shown in place of the 3D view when it cannot run. */
+  stillUrl: string;
   manifest: Manifest;
   view: View;
   states: Record<string, DeskState>;
@@ -18,21 +23,52 @@ interface Props {
   onSelect: (id: string | null) => void;
   onReady?: () => void;
   onError?: (message: string) => void;
+  onUnavailable?: (problem: ViewerProblem) => void;
 }
 
-/** Thin React wrapper around EdgeScene. The scene is created once; props are pushed into it. */
-export function EdgeViewer({ modelUrl, manifest, view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError }: Props) {
+const MESSAGE: Record<ViewerProblem, { title: string; text: string }> = {
+  unsupported: {
+    title: 'The 3D view cannot start in this browser.',
+    text: 'It needs WebGL 2, which is switched off or not available here. Turning on hardware acceleration in the browser settings, or another browser or device, usually helps.',
+  },
+  lost: {
+    title: 'The 3D view stopped.',
+    text: 'The browser took the 3D graphics away, for example after the computer slept or with many 3D pages open.',
+  },
+};
+
+/**
+ * Thin React wrapper around EdgeScene. The scene is created once; props are pushed into it.
+ * Without WebGL (or after the context is lost) it shows a still picture and a short message instead.
+ */
+export function EdgeViewer({ modelUrl, stillUrl, manifest, view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<EdgeScene | null>(null);
-  const latest = useRef({ view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError });
-  latest.current = { view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError };
+  const [problem, setProblem] = useState<ViewerProblem | null>(null);
+  const latest = useRef({ view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable });
+  latest.current = { view, states, selected, daylight, floorLights, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable };
 
   useEffect(() => {
-    if (!host.current) return;
-    const s = new EdgeScene(host.current, {
-      onViewRequest: (v) => latest.current.onViewRequest(v),
-      onSelect: (id) => latest.current.onSelect(id),
-    });
+    const el = host.current;
+    if (!el) return;
+    const report = (p: ViewerProblem) => {
+      setProblem(p);
+      latest.current.onUnavailable?.(p);
+    };
+    let s: EdgeScene;
+    try {
+      s = new EdgeScene(el, {
+        onViewRequest: (v) => latest.current.onViewRequest(v),
+        onSelect: (id) => latest.current.onSelect(id),
+        onContextLost: () => report('lost'),
+      });
+    } catch (e) {
+      // three.js throws when it cannot get a WebGL 2 context. Keep the rest of the app running.
+      console.warn('3D view unavailable:', e instanceof Error ? e.message : e);
+      el.replaceChildren();
+      report('unsupported');
+      return;
+    }
     scene.current = s;
     let alive = true;
     s.setDaylight(latest.current.daylight);
@@ -58,5 +94,20 @@ export function EdgeViewer({ modelUrl, manifest, view, states, selected, dayligh
   useEffect(() => { scene.current?.setFloorLights(floorLights); }, [floorLights]);
   useEffect(() => { scene.current?.setInsets(insetBottom); }, [insetBottom]);
 
-  return <div ref={host} className="viewer" />;
+  const message = problem ? MESSAGE[problem] : null;
+  return (
+    <div className="viewer">
+      <div ref={host} className="viewer-canvas" />
+      {message && (
+        <div className="viewer-fallback" style={{ paddingBottom: Math.max(24, insetBottom + 16) }}>
+          <img src={stillUrl} alt="The 3D model at night: the building on its island with lit windows and street lamps" />
+          <div className="viewer-message" role="status">
+            <b>{message.title}</b>
+            <span>{message.text} The figures in the panel still follow the selected day and time.</span>
+            <button onClick={() => window.location.reload()}>Reload the page</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

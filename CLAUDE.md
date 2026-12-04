@@ -3,7 +3,7 @@
 ## What this is
 
 A portfolio project by Q: an interactive 3D view of **simulated** desk occupancy in a model of The Edge
-(Amsterdam). Static web app (Vite, React 19, TypeScript, three.js), meant for GitHub Pages.
+(Amsterdam). Static web app (Vite, React 19, TypeScript, three.js), hosted on Vercel (`vercel.json`).
 
 Status and next steps live in `docs/ROADMAP.md` only. Read it first; do not repeat status here.
 Also read `docs/DATA_CONTRACT.md` before touching data, `docs/VIEWER.md` before touching `src/viewer/`,
@@ -55,24 +55,26 @@ npm run generate    # writes the Parquet tables + meta.json to public/data/ (git
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 ```
 
-Node 22.18+ (scripts in `tools/` are TypeScript run directly by Node: use `.ts` import extensions,
+Node 22.18 to 26 (Vercel and CI build with 26; scripts in `tools/` are TypeScript run directly by Node: use `.ts` import extensions,
 `import type` for types, no enums/namespaces). TypeScript is strict with `noUncheckedIndexedAccess`.
 No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every pull request.
 
 ## Layout
 
 ```
-public/            edge.glb, manifest.json (written by model/), data/*.parquet + meta.json (from tools/, git-ignored)
+public/            edge.glb, manifest.json (written by model/), data/*.parquet + meta.json (from tools/, git-ignored),
+                   og-image.jpg (link preview and no-WebGL picture, see docs/VIEWER.md)
 tools/             generate.ts (CLI) · simulate.ts (the simulation → tables, pure) · assumptions.ts (all invented numbers)
                    parquet.ts (writer) · calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json
 src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
                    states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
                    types.ts · manifest.ts (parser, knows the German keys)
-src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper) · sun.ts (sun position,
-                   daylight) · look.ts (backdrop, lamp pools, post-processing)
+src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
+                   (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
 src/App.tsx        state, UI, wiring · src/styles.css
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
+vercel.json        hosting: install/build commands, output folder, caching; vite.config.ts adds the link-preview URLs
 .claude/           settings.json (hooks) · hooks/ · skills/ (spec, implement, review-branch, open-pr) · agents/reviewer.md
 ```
 
@@ -99,4 +101,6 @@ model/             Blender/Python sources and open input data for the 3D model (
 - The data is ~0.7 MB of Parquet (snappy); the server cannot compress it further. A stronger codec would need
   `hyparquet-compressors` in the app.
 - Very few people stay after 19:00 (calibrated curve ends at 18:30); evenings are lit mainly by cleaning.
-- Frame rate on a laptop without a dedicated GPU is untested (automatic fallback exists).
+- Frame rate on a laptop without a dedicated GPU is untested; the automatic fallback decides within about two
+  seconds (software rendering: done 4.7 s after the model appears).
+- Vercel's CDN most likely does not compress `edge.glb` (1.7 MB per first visit); request in MODEL_REQUESTS.

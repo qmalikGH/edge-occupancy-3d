@@ -55,9 +55,25 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 
 - The scene renders only while something changes. `invalidate()` asks for a few frames; orbit controls,
   animations and every public setter call it. Anything new that changes the picture must call it too.
-- After loading, 60 frames are timed. Slower than 28 ms per frame → ambient occlusion off and test again; still
-  slow → pixel ratio 1. `?ao=0` / `?ao=1` force ambient occlusion off / on. Measured on a desktop GPU:
-  about 3 ms per frame with AO, 2 ms without. Not yet tried on a laptop without a dedicated GPU.
+- After loading, frames are timed (`quality.ts › FrameProbe`, pure and unit-tested): the first three are skipped
+  (shader compilation), the verdict comes after 60 frames or 2 seconds, whichever is first. Slower than 28 ms
+  per frame → ambient occlusion off and test again; still slow → pixel ratio 1. Slower than 100 ms (under
+  10 fps) → both at once. A hidden tab restarts the test. `?ao=0` / `?ao=1` force ambient occlusion off / on
+  (no test then). Measured on a desktop GPU: about 3 ms per frame with AO, 2 ms without. With software
+  rendering (headless Chromium, no GPU) the fallback is done 4.7 s after the model appears; before it took
+  112 s. Not yet tried on a laptop without a dedicated GPU.
+
+## When WebGL is missing or lost
+
+- three.js throws when it cannot get a WebGL 2 context. `EdgeViewer` catches that, shows
+  `public/og-image.jpg` with a short message and a reload button inside `.viewer`, and reports
+  `onUnavailable('unsupported')`; the app then hides the loading text, the view buttons, the hint and the legend.
+  Header, side panel, time controls and footer keep working. Try it with Chromium started with
+  `--disable-gpu --disable-3d-apis`.
+- A context lost at runtime (`webglcontextlost`, e.g. after sleep or a driver reset) shows the same picture with
+  "The 3D view stopped" (`onUnavailable('lost')`). three.js could restore the context, but the environment maps
+  would be gone, so the message offers a reload instead. Try it with
+  `canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`.
 
 ## Framing
 
@@ -71,3 +87,9 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 
 In `npm run dev` only, `window.__edge.capture()` renders one frame and returns it as a PNG data URL. The README
 images were made with it (canvas only, cropped to the area above the time panel).
+
+`public/og-image.jpg` (link preview and the picture shown without WebGL, 1200×630) was made the same way: start
+view at 21:30 with `?ao=1`, `setInsets(0)`, camera zoom 1.2 × the island fit, captured at a 1520×796 view and
+pixel ratio 1.5, scaled down, with one line of text at the bottom ("Simulated data · not affiliated …" and the
+3DBAG / OpenStreetMap credits, Inter). Redo it when the look of the night view changes; keep it under 300 kB so
+messengers show it.

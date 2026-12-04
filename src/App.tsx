@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cleaningAt, slotLabel } from './data/derive';
 import { loadManifest } from './data/manifest';
 import { loadOccupancy } from './data/load';
-import { activityByFloor, kpis, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
+import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
-import { EdgeViewer } from './viewer/EdgeViewer';
+import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
 import { daylight, sunPosition } from './viewer/sun';
 
@@ -55,6 +55,8 @@ export function App() {
   const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  /** Set when the 3D view cannot run; the rest of the app keeps working. */
+  const [viewerProblem, setViewerProblem] = useState<ViewerProblem | null>(null);
   const [view, setView] = useState<View>({ mode: 'building' });
   const [day, setDay] = useState(0);
   const [minute, setMinute] = useState(START_MINUTE);
@@ -124,9 +126,11 @@ export function App() {
   const weeks = useMemo(() => (occupancy ? groupWeeks(occupancy) : []), [occupancy]);
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
-  const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, slot]);
+  // The side panel reports on the selected half hour, or on the day's busiest one while nobody is in (see reportSlot).
+  const report = useMemo(() => (manifest && occupancy ? reportSlot(occupancy, day, slot, manifest) : { slot, busiest: false }), [manifest, occupancy, day, slot]);
+  const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, report.slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, report.slot]);
   const openLevel = view.mode === 'floor' ? view.level : undefined;
-  const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, slot, manifest, openLevel) : null), [manifest, occupancy, day, slot, openLevel]);
+  const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
   const go = useCallback((v: View) => { setView(v); if (v.mode !== 'floor') setSelected(null); }, []);
   const back = useCallback(() => {
@@ -169,6 +173,11 @@ export function App() {
     const next = same !== undefined && !occupancy.days[same]?.closed ? same : open.sort((a, b) => Math.abs(target.indexOf(a) - pos) - Math.abs(target.indexOf(b) - pos))[0];
     if (next !== undefined) setDay(next);
   };
+  const reportLabel = occupancy.slots[report.slot] ?? '';
+  const showReportSlot = () => {
+    setPlaying(false);
+    setMinute(occupancy.slotStarts[report.slot] ?? minute);
+  };
   const firstDay = occupancy.days[week[0] ?? 0];
   const lastDay = occupancy.days[week[week.length - 1] ?? 0];
   const hint =
@@ -191,6 +200,7 @@ export function App() {
       <main className="stage">
         <EdgeViewer
           modelUrl={`${BASE}edge.glb`}
+          stillUrl={`${BASE}og-image.jpg`}
           manifest={manifest}
           view={view}
           states={states}
@@ -202,22 +212,29 @@ export function App() {
           onSelect={setSelected}
           onReady={() => setReady(true)}
           onError={setError}
+          onUnavailable={setViewerProblem}
         />
-        {!ready && <div className="loading">Loading 3D model…</div>}
+        {!ready && !viewerProblem && <div className="loading">Loading 3D model…</div>}
 
-        <div className="crumbs">
-          <button className={view.mode === 'building' ? 'on' : ''} onClick={() => go({ mode: 'building' })}>Building</button>
-          <button className={view.mode === 'exploded' ? 'on' : ''} onClick={() => go({ mode: 'exploded' })}>Floors</button>
-          {floorInfo && <span className="here">{floorInfo.name}</span>}
-        </div>
-        <div className="hint">{hint}</div>
+        {!viewerProblem && (
+          <>
+            <div className="crumbs">
+              <button className={view.mode === 'building' ? 'on' : ''} onClick={() => go({ mode: 'building' })}>Building</button>
+              <button className={view.mode === 'exploded' ? 'on' : ''} onClick={() => go({ mode: 'exploded' })}>Floors</button>
+              {floorInfo && <span className="here">{floorInfo.name}</span>}
+            </div>
+            <div className="hint">{hint}</div>
+          </>
+        )}
 
         <div className="dock" ref={dockRef}>
-          <div className="legend">
-            {LEGEND.map((s) => (
-              <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
-            ))}
-          </div>
+          {!viewerProblem && (
+            <div className="legend">
+              {LEGEND.map((s) => (
+                <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
+              ))}
+            </div>
+          )}
 
           <div className="time">
             <div className="row">
@@ -276,6 +293,12 @@ export function App() {
         <section>
           <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
           <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
+          {report.busiest && (
+            <p className="note">
+              No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, the busiest half hour
+              of the day. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
+            </p>
+          )}
           <div className="kpis">
             <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
             <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
@@ -310,7 +333,7 @@ export function App() {
           </section>
         ) : (
           <section className="grow">
-            <h2>Floors</h2>
+            <h2>{report.busiest ? `Floors at ${reportLabel}` : 'Floors'}</h2>
             <ul className="floors">
               {[...manifest.floors].reverse().map((f) => {
                 const u = byFloor.get(f.level);
