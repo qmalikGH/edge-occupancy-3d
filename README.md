@@ -63,7 +63,8 @@ referrers, countries and devices, without cookies (visitors are told apart by a 
 It is switched on per project in the Vercel dashboard (Analytics › Enable); the page loads its script through
 `<Analytics />` from `@vercel/analytics` in `src/main.tsx`. In `npm run dev` it loads Vercel's debug script,
 which only logs page views to the console and sends nothing. On any other host, and in `npm run preview`, the
-script is missing: the browser console shows one failed request (404) and a note, and the app works as usual.
+script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
+the app works as usual.
 
 ## The data model
 

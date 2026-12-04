@@ -97,7 +97,7 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.
-- Bundle is ~950 kB (three.js, hyparquet). Fine for now; lazy-load the viewer if it matters.
+- Bundle is ~1 MB (three.js, hyparquet). Fine for now; lazy-load the viewer if it matters.
 - The data is ~0.7 MB of Parquet (snappy); the server cannot compress it further. A stronger codec would need
   `hyparquet-compressors` in the app.
 - Very few people stay after 19:00 (calibrated curve ends at 18:30); evenings are lit mainly by cleaning.
