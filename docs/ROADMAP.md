@@ -77,7 +77,9 @@ Never commit keys. Answers must cite the numbers they used.
 - ✅ Link preview: Open Graph / X card with `public/og-image.jpg`; absolute URLs from the site's address at build time.
 - ✅ Credit line in the footer: "Built by qmalikGH", linked to the GitHub profile (Q's choice).
 - Licence file, final README with a short clip.
-- Q decides repository name, visibility, licence, domain, and whether an imprint or privacy page is needed.
+- ✅ Visitor counts: Vercel Web Analytics (cookie-free), switched on by Q in the dashboard (see README › Put it online).
+- Q decides repository name, visibility, licence, domain, and whether an imprint or privacy page is needed (with
+  visitor counts on, a short privacy note that names Vercel Web Analytics is advisable).
 
 ## Later / optional
 
