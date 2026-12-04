@@ -58,6 +58,14 @@ deployment. Elsewhere set it when building: `SITE_URL=https://example.org npm ru
 build has no preview image tag. The image is [`public/og-image.jpg`](public/og-image.jpg) (see
 [docs/VIEWER.md](docs/VIEWER.md)).
 
+**Visitor counts** come from [Vercel Web Analytics](https://vercel.com/docs/analytics): page views, visitors,
+referrers, countries and devices, without cookies (visitors are told apart by a hash that changes every day).
+It is switched on per project in the Vercel dashboard (Analytics › Enable); the page loads its script through
+`<Analytics />` from `@vercel/analytics` in `src/main.tsx`. In `npm run dev` it loads Vercel's debug script,
+which only logs page views to the console and sends nothing. On any other host, and in `npm run preview`, the
+script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
+the app works as usual.
+
 ## The data model
 
 The occupancy data is a small **star schema**: six dimension tables (date, half hour, floor, place, team,
@@ -131,7 +139,7 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
 | UI | `src/App.tsx`, `src/styles.css` | Plain React and CSS |
-| Hosting | `vercel.json`, `vite.config.ts` | Vercel settings; link-preview tags with the site's address |
+| Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 
 Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (data and model), [docs/VIEWER.md](docs/VIEWER.md)
 (light, look and rendering).

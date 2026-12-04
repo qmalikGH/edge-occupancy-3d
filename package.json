@@ -18,6 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "hyparquet": "^1.33.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
