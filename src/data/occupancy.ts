@@ -23,6 +23,7 @@ export interface Kpis {
   noShowRate: number; // no-shows / booked desks
   peak: number; // highest utilisation of the day
   peakSlot: string;
+  peakIndex: number; // slot of the peak (the first one if several are equal)
 }
 
 function count(occ: Occupancy, day: number, slot: number, desks: Place[]) {
@@ -42,11 +43,11 @@ function count(occ: Occupancy, day: number, slot: number, desks: Place[]) {
 export function kpis(occ: Occupancy, day: number, slot: number, manifest: Manifest, floor?: number): Kpis {
   const desks = manifest.places.filter((p) => p.kind === 'desk' && (floor === undefined || p.floor === floor));
   const c = count(occ, day, slot, desks);
-  let peak = 0, peakSlot = occ.slots[0] ?? '';
-  occ.slots.forEach((label, i) => {
+  let peak = 0, peakIndex = 0;
+  occ.slots.forEach((_, i) => {
     const x = count(occ, day, i, desks);
     const u = x.known ? x.used / x.known : 0;
-    if (u > peak) { peak = u; peakSlot = label; }
+    if (u > peak) { peak = u; peakIndex = i; }
   });
   return {
     desks: desks.length,
@@ -54,8 +55,20 @@ export function kpis(occ: Occupancy, day: number, slot: number, manifest: Manife
     utilisation: c.known ? c.used / c.known : 0,
     noShowRate: c.booked ? c.noshow / c.booked : 0,
     peak,
-    peakSlot,
+    peakSlot: occ.slots[peakIndex] ?? '',
+    peakIndex,
   };
+}
+
+/**
+ * The half hour the side panel reports on. Normally the selected one. When no desk in the whole building is
+ * booked or used in it (nights, early mornings), the building's busiest half hour of the day instead, so the panel
+ * does not show a row of zeros; `busiest` tells the app to say so. Always the building's, also with a floor open.
+ */
+export function reportSlot(occ: Occupancy, day: number, slot: number, manifest: Manifest): { slot: number; busiest: boolean } {
+  const now = kpis(occ, day, slot, manifest);
+  if (now.bookingRate > 0 || now.utilisation > 0 || now.peak === 0) return { slot, busiest: false };
+  return { slot: now.peakIndex, busiest: true };
 }
 
 /** Share of all places (desks and rooms) in use per floor – drives the window light at night. */

@@ -17,6 +17,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   used without booking.
 - Browse eight weeks of working days and move through the whole day, 00:00 to 24:00; KPIs (utilisation,
   booking rate, no-show rate, peak) follow the current view. Public holidays are greyed out, special days marked.
+  When no desk is booked or used (nights, early mornings), the panel shows the building's busiest half hour of
+  the day instead, says so, and offers a button to go there.
 - **Day and night:** the sun stands where it really stood over Amsterdam at that date and time, so shadows move
   and the light turns warm at sunset. After dark the model looks like a lit miniature on its base: cool
   moonlight with soft shadows, warm light from the atrium on the forecourt and terraces, pools of light under the
@@ -24,12 +26,12 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   The app opens at 21:30; ▶ plays the day as a time-lapse (about 30 seconds a day).
 - Click a desk or room to see its day at a glance, and for a desk its team and team days.
 
-Status: steps 1 and 2 of the roadmap (viewer, occupancy generator) and the night mode of step 4.
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 and 2 of the roadmap (viewer, occupancy generator), the night mode of step 4, and hosting on
+Vercel with link previews (step 6). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
-Requires Node.js 22.18 or newer (the generator scripts are TypeScript run directly by Node).
+Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript run directly by Node).
 
 ```bash
 npm install
@@ -38,6 +40,23 @@ npm test           # checks the KPI maths, the data model, the sun position and 
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
+
+## Put it online
+
+The build is a plain static site in `dist/` and runs from any host and any sub-path.
+
+**Vercel** (where the live site runs): import the GitHub repository as a new project and keep the defaults.
+[`vercel.json`](vercel.json) sets the install and build commands (`npm ci`, then `npm run build`, which creates the
+data first), the output folder `dist/`, and long browser caching for the hashed files in `assets/`. A push to
+`main` updates the live site; other branches get a preview deployment. Vercel builds with the highest Node.js
+major that `engines.node` in `package.json` allows (26); the upper bound keeps it from moving to a new major
+on its own, so raise it on purpose (and the version in `.github/workflows/ci.yml` with it).
+
+**Link previews** (the card shown when the address is shared) need the site's absolute address. On Vercel it
+comes from `VERCEL_PROJECT_PRODUCTION_URL` during the build, so a custom domain is picked up with the next
+deployment. Elsewhere set it when building: `SITE_URL=https://example.org npm run build`. Without either, the
+build has no preview image tag. The image is [`public/og-image.jpg`](public/og-image.jpg) (see
+[docs/VIEWER.md](docs/VIEWER.md)).
 
 ## The data model
 
@@ -112,13 +131,16 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
 | UI | `src/App.tsx`, `src/styles.css` | Plain React and CSS |
+| Hosting | `vercel.json`, `vite.config.ts` | Vercel settings; link-preview tags with the site's address |
 
 Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (data and model), [docs/VIEWER.md](docs/VIEWER.md)
 (light, look and rendering).
 
-The scene only renders while something changes, so it costs nothing when idle. On slow graphics it first turns
-off ambient occlusion and, if needed, renders at a lower pixel density. `?ao=0` in the URL turns ambient
-occlusion off, `?ao=1` keeps it on.
+The scene only renders while something changes, so it costs nothing when idle. Right after loading it times a
+few frames (about two seconds; a few seconds on very slow machines): on slow graphics it turns off ambient occlusion and, if needed, renders at a
+lower pixel density; below 10 frames per second it does both at once. `?ao=0` in the URL turns ambient
+occlusion off, `?ao=1` keeps it on. A browser without WebGL 2 sees a picture of the model and a short
+explanation instead of the 3D view; the figures and the time controls keep working.
 
 ## Data sources and licences
 

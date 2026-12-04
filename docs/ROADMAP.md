@@ -50,26 +50,34 @@ Done when: every number on screen can be traced to a rule written in the app.
   shadows, pink rim light, warm atrium light, lamp light pools, reflective water, ambient occlusion and bloom
   (`src/viewer/look.ts`). Opens at 21:30.
 - ✅ Phones: legend and time panel sit below the 3D view.
+- ✅ At night (nobody in) the side panel shows the building's busiest half hour of the day instead of zeros, with a button to go there.
+- ✅ Without WebGL, or when it is lost: a picture of the model and a short message instead of a white page.
 - Hover highlight, smoother camera, floor labels, loading progress.
-- Check frame rate on a laptop without a dedicated GPU (automatic fallback exists, not yet tried on such a machine).
+- Check frame rate on a laptop without a dedicated GPU (the automatic fallback now decides within about two
+  seconds; with software rendering it is done after 4.7 s; not yet tried on such a machine).
 
 ## Step 5 – Questions in plain language
 
-"Which floor is emptiest on Mondays?" The site is static (GitHub Pages), so there is no place for a secret key.
+"Which floor is emptiest on Mondays?" The site is static (hosted on Vercel), so there is no place for a secret key in the page.
 The Parquet tables in `public/data/` can be queried with SQL in the browser (e.g. DuckDB-WASM, loaded only when
 needed), which suits all three options below.
 Options to put in front of Q before building anything:
 
 1. Rule-based: recognise a set of question patterns and answer from the data. Works offline, limited.
 2. Bring your own key: the visitor pastes an API key that stays in their browser. Flexible, but a hurdle.
-3. A small proxy (serverless function) that holds the key. Best experience, needs hosting and a spending cap.
+3. A small proxy (serverless function, e.g. on Vercel next to the site) that holds the key. Best experience,
+   needs a spending cap.
 
 Never commit keys. Answers must cite the numbers they used.
 
 ## Step 6 – Publish
 
-- GitHub Actions workflow for GitHub Pages, licence file, final README with a short clip.
-- Q decides repository name, visibility and licence.
+- ✅ Hosting on Vercel: `vercel.json` (install and build commands, output folder, caching of hashed assets); Node
+  major capped in `engines.node`; CI builds with the same Node version (see README › Put it online).
+- ✅ Link preview: Open Graph / X card with `public/og-image.jpg`; absolute URLs from the site's address at build time.
+- ✅ Credit line in the footer: "Built by qmalikGH", linked to the GitHub profile (Q's choice).
+- Licence file, final README with a short clip.
+- Q decides repository name, visibility, licence, domain, and whether an imprint or privacy page is needed.
 
 ## Later / optional
 

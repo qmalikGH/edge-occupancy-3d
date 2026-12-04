@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kpis, stateAt, utilisationByFloor } from './occupancy';
+import { kpis, reportSlot, stateAt, utilisationByFloor } from './occupancy';
 import type { Manifest, Occupancy, Place } from './types';
 
 const place = (id: string, kind: Place['kind'], floor: number): Place => ({
@@ -39,12 +39,29 @@ describe('KPIs', () => {
     const k = kpis(occ, 1, 0, manifest);
     expect(k.peak).toBe(3 / 4);
     expect(k.peakSlot).toBe('09:30');
+    expect(k.peakIndex).toBe(1);
   });
 
   it('can be limited to one floor', () => {
     expect(kpis(occ, 1, 0, manifest, 3).utilisation).toBe(0);
     expect(kpis(occ, 1, 1, manifest, 3).utilisation).toBe(1);
     expect(utilisationByFloor(occ, 1, 1, manifest)).toEqual(new Map([[2, 2 / 3], [3, 1]]));
+  });
+
+  it('reports on the selected half hour while anybody is booked or in', () => {
+    expect(reportSlot(occ, 1, 0, manifest)).toEqual({ slot: 0, busiest: false });
+  });
+
+  it('reports on the busiest half hour when no desk is booked or used', () => {
+    // Slot 0: nobody (D4 has no data, the busy room does not count). Slot 1: D1 used. Slot 2: D1, D2 used.
+    const quiet: Occupancy = { ...occ, slots: ['08:00', '08:30', '09:00'], slotStarts: [480, 510, 540],
+      days: [{ date: '2026-04-07', label: 'Tue', states: ['011', '001', '000', '---', '100', '000'] }] };
+    expect(reportSlot(quiet, 0, 0, manifest)).toEqual({ slot: 2, busiest: true });
+    expect(reportSlot(quiet, 0, 1, manifest)).toEqual({ slot: 1, busiest: false });
+  });
+
+  it('keeps the selected half hour on a day nobody comes', () => {
+    expect(reportSlot(occ, 0, 0, manifest)).toEqual({ slot: 0, busiest: false });
   });
 
   it('treats closed days and unknown places as no data', () => {

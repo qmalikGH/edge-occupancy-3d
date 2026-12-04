@@ -17,7 +17,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .stage { position: relative; min-height: 0; overflow: hidden; }
 .viewer { position: absolute; inset: 0; }
+.viewer-canvas { position: absolute; inset: 0; }
 .viewer canvas { display: block; }
+/* Shown instead of the 3D view when the browser has no WebGL or lost it. */
+.viewer-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 24px; background: radial-gradient(circle at 50% 40%, #0b1030, #04050d 75%); }
+.viewer-fallback img { display: block; max-width: min(100%, 760px); min-height: 0; flex: 0 1 auto; object-fit: contain; border-radius: 10px; }
+.viewer-message { flex: none; max-width: 540px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  background: var(--panel); border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.45; }
+.viewer-message b { font-size: 14px; }
+.viewer-message button { margin-top: 4px; border: 1px solid var(--ink); background: var(--ink); color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
 .loading, .splash { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; background: var(--bg); }
 .splash { position: fixed; }
 
@@ -59,6 +68,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .side section.grow { flex: 1; min-height: 0; overflow: auto; }
 .side h2 { margin: 0 0 2px; font-size: 15px; }
 .muted { margin: 0; font-size: 12px; color: var(--muted); }
+/* The panel reports on another half hour than the clock shows (nobody in); see reportSlot. */
+.note { margin: 10px 0 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; background: #f3f5f8; border-radius: 8px; color: var(--ink); }
+.note .link { margin: 0; font-size: 12px; font-weight: 600; }
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .kpis div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .kpis b { display: block; font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -81,6 +93,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .link { margin-top: 12px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; }
 
 .side footer { padding: 12px 18px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.side footer .credit { display: block; margin-top: 6px; }
+.side footer a { color: var(--accent); }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100%; }

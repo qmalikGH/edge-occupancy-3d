@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { DeskState, Manifest, Place, View } from '../data/types';
 import { Backdrop, createPost, lanternPools, MOON, nightEnvironmentScene, type Post, RIM, WARM } from './look';
+import { FrameProbe } from './quality';
 import type { Daylight } from './sun';
 
 /**
@@ -106,6 +107,8 @@ function glowInInstanceColour(mat: THREE.MeshStandardMaterial): void {
 export interface SceneCallbacks {
   onViewRequest: (view: View) => void;
   onSelect: (id: string | null) => void;
+  /** The browser took the WebGL context away (driver reset, too many 3D pages open); the view stays blank. */
+  onContextLost?: () => void;
 }
 
 const toThree = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
@@ -144,7 +147,7 @@ export class EdgeScene {
   private water: { mat: THREE.MeshStandardMaterial; day: THREE.Color } | null = null;
   /** Frames still to render; the scene only renders while something changes. */
   private dirty = 2;
-  private probe: { frames: number; start: number } | null = null;
+  private probe: FrameProbe | null = null;
   private aoMode: 'auto' | 'on' | 'off';
   private raf = 0;
   private disposed = false;
@@ -232,6 +235,8 @@ export class EdgeScene {
     const el = this.renderer.domElement;
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointerup', this.onUp);
+    el.addEventListener('webglcontextlost', this.onContextLost);
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.loop();
   }
 
@@ -358,7 +363,7 @@ export class EdgeScene {
     this.applyView(this.view, false);
     this.applyDaylight();
     // Measure the frame rate for a moment; ambient occlusion goes off if the machine struggles.
-    if (this.aoMode === 'auto') this.probe = { frames: 0, start: 0 };
+    if (this.aoMode === 'auto') this.probe = new FrameProbe();
   }
 
   /** Sun, sky and lamps for a moment of the day (see sun.ts). */
@@ -549,30 +554,51 @@ export class EdgeScene {
   };
 
   /**
-   * Right after loading, render 60 frames in a row and time them. If they come slower than about 35 per
-   * second, ambient occlusion (the most expensive effect) is switched off and the test runs again; if it is
-   * still slow, the scene renders at pixel ratio 1. ?ao=0 / ?ao=1 in the URL force ambient occlusion off / on.
+   * Right after loading, render frames in a row and time them (quality.ts: the first three are not timed, the
+   * verdict comes after 60 frames or 2 seconds). Slower than about 35 per second: ambient occlusion (the most
+   * expensive effect) goes off and the test runs again; if it is still slow, the scene renders at pixel ratio 1.
+   * Under 10 per second both happen at once. ?ao=0 / ?ao=1 in the URL force ambient occlusion off / on.
    */
   private measure(now: number): void {
-    const p = this.probe;
-    if (!p || document.visibilityState !== 'visible') return;
-    if (p.frames === 0) p.start = now;
-    p.frames++;
+    const probe = this.probe;
+    if (!probe || document.visibilityState !== 'visible') return;
     this.invalidate();
-    if (p.frames < 61) return;
-    const msPerFrame = (now - p.start) / 60;
+    const result = probe.tick(now);
+    if (!result) return;
     this.probe = null;
-    if (msPerFrame <= 28) return;
-    if (this.post.gtao.enabled) {
+    if (result.verdict === 'fast') return;
+    const fps = Math.round(1000 / result.msPerFrame);
+    const sharp = this.renderer.getPixelRatio() > 1;
+    let lowerRatio = false;
+    if (result.verdict === 'very-slow') {
       this.post.gtao.enabled = false;
-      this.probe = { frames: 0, start: 0 };
-      console.info(`Ambient occlusion switched off to keep the frame rate (${Math.round(1000 / msPerFrame)} fps).`);
-    } else if (this.renderer.getPixelRatio() > 1) {
+      lowerRatio = sharp;
+      console.info(`Ambient occlusion switched off${sharp ? ' and rendering at pixel ratio 1' : ''} to keep the frame rate (${fps} fps).`);
+    } else if (this.post.gtao.enabled) {
+      this.post.gtao.enabled = false;
+      this.probe = new FrameProbe();
+      console.info(`Ambient occlusion switched off to keep the frame rate (${fps} fps).`);
+    } else if (sharp) {
+      lowerRatio = true;
+      console.info(`Rendering at pixel ratio 1 to keep the frame rate (${fps} fps).`);
+    }
+    if (lowerRatio) {
       this.renderer.setPixelRatio(1);
       this.resize();
-      console.info(`Rendering at pixel ratio 1 to keep the frame rate (${Math.round(1000 / msPerFrame)} fps).`);
     }
+    this.invalidate();
   }
+
+  /** A hidden tab pauses the frames; time spent hidden must not count as a slow frame. */
+  private onVisibility = (): void => {
+    if (this.probe) this.probe = new FrameProbe();
+  };
+
+  /** three.js keeps the context restorable; the app tells the visitor and offers a reload. */
+  private onContextLost = (): void => {
+    this.probe = null;
+    this.cb.onContextLost?.();
+  };
 
   /** Tell the scene how much of the view is covered by UI at the bottom (CSS pixels). */
   setInsets(bottom: number): void {
@@ -662,6 +688,8 @@ export class EdgeScene {
     const el = this.renderer.domElement;
     el.removeEventListener('pointerdown', this.onDown);
     el.removeEventListener('pointerup', this.onUp);
+    el.removeEventListener('webglcontextlost', this.onContextLost);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.controls.removeEventListener('change', this.invalidate);
     this.controls.dispose();
     this.post.dispose();
