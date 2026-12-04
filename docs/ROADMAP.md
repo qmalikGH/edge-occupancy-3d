@@ -50,7 +50,7 @@ Done when: every number on screen can be traced to a rule written in the app.
   shadows, pink rim light, warm atrium light, lamp light pools, reflective water, ambient occlusion and bloom
   (`src/viewer/look.ts`). Opens at 21:30.
 - ✅ Phones: legend and time panel sit below the 3D view.
-- ✅ At night (nobody in) the side panel shows the day's busiest half hour instead of zeros, with a button to go there.
+- ✅ At night (nobody in) the side panel shows the building's busiest half hour of the day instead of zeros, with a button to go there.
 - ✅ Without WebGL, or when it is lost: a picture of the model and a short message instead of a white page.
 - Hover highlight, smoother camera, floor labels, loading progress.
 - Check frame rate on a laptop without a dedicated GPU (the automatic fallback now decides within about two
@@ -75,7 +75,7 @@ Never commit keys. Answers must cite the numbers they used.
 - ✅ Hosting on Vercel: `vercel.json` (install and build commands, output folder, caching of hashed assets); Node
   major capped in `engines.node`; CI builds with the same Node version (see README › Put it online).
 - ✅ Link preview: Open Graph / X card with `public/og-image.jpg`; absolute URLs from the site's address at build time.
-- Credit line for the author in the footer (text is Q's).
+- ✅ Credit line in the footer: "Built by qmalikGH", linked to the GitHub profile (Q's choice).
 - Licence file, final README with a short clip.
 - Q decides repository name, visibility, licence, domain, and whether an imprint or privacy page is needed.
 

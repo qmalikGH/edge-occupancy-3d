@@ -126,7 +126,8 @@ export function App() {
   const weeks = useMemo(() => (occupancy ? groupWeeks(occupancy) : []), [occupancy]);
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
-  // The side panel reports on the selected half hour, or on the day's busiest one while nobody is in (see reportSlot).
+  // The side panel reports on the selected half hour, or on the building's busiest one of the day while nobody is in
+  // (see reportSlot). With a floor open, "Peak today" is that floor's peak and can fall on another half hour.
   const report = useMemo(() => (manifest && occupancy ? reportSlot(occupancy, day, slot, manifest) : { slot, busiest: false }), [manifest, occupancy, day, slot]);
   const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, report.slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, report.slot]);
   const openLevel = view.mode === 'floor' ? view.level : undefined;
@@ -295,8 +296,8 @@ export function App() {
           <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
           {report.busiest && (
             <p className="note">
-              No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, the busiest half hour
-              of the day. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
+              No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
+              busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
             </p>
           )}
           <div className="kpis">
@@ -354,6 +355,7 @@ export function App() {
         <footer>
           Building outline: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Surroundings: © OpenStreetMap contributors (ODbL).
           Interior layout, desk numbers and all occupancy values are invented.
+          <span className="credit">Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a></span>
         </footer>
       </aside>
     </div>

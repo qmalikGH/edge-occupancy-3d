@@ -62,8 +62,8 @@ export function kpis(occ: Occupancy, day: number, slot: number, manifest: Manife
 
 /**
  * The half hour the side panel reports on. Normally the selected one. When no desk in the whole building is
- * booked or used in it (nights, early mornings), the day's busiest half hour instead, so the panel does not show
- * a row of zeros; `busiest` tells the app to say so.
+ * booked or used in it (nights, early mornings), the building's busiest half hour of the day instead, so the panel
+ * does not show a row of zeros; `busiest` tells the app to say so. Always the building's, also with a floor open.
  */
 export function reportSlot(occ: Occupancy, day: number, slot: number, manifest: Manifest): { slot: number; busiest: boolean } {
   const now = kpis(occ, day, slot, manifest);

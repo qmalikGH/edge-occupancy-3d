@@ -17,8 +17,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   used without booking.
 - Browse eight weeks of working days and move through the whole day, 00:00 to 24:00; KPIs (utilisation,
   booking rate, no-show rate, peak) follow the current view. Public holidays are greyed out, special days marked.
-  When no desk is booked or used (nights, early mornings), the panel shows the day's busiest half hour instead,
-  says so, and offers a button to go there.
+  When no desk is booked or used (nights, early mornings), the panel shows the building's busiest half hour of
+  the day instead, says so, and offers a button to go there.
 - **Day and night:** the sun stands where it really stood over Amsterdam at that date and time, so shadows move
   and the light turns warm at sunset. After dark the model looks like a lit miniature on its base: cool
   moonlight with soft shadows, warm light from the atrium on the forecourt and terraces, pools of light under the
@@ -137,7 +137,7 @@ Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (data and model), [docs/
 (light, look and rendering).
 
 The scene only renders while something changes, so it costs nothing when idle. Right after loading it times a
-few frames (two seconds at most): on slow graphics it turns off ambient occlusion and, if needed, renders at a
+few frames (about two seconds; a few seconds on very slow machines): on slow graphics it turns off ambient occlusion and, if needed, renders at a
 lower pixel density; below 10 frames per second it does both at once. `?ao=0` in the URL turns ambient
 occlusion off, `?ao=1` keeps it on. A browser without WebGL 2 sees a picture of the model and a short
 explanation instead of the 3D view; the figures and the time controls keep working.
