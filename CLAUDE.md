@@ -49,7 +49,7 @@ Every change goes through the same four steps. One task per session; start a fre
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, legal page
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables + meta.json to public/data/ (git-ignored, deterministic)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download

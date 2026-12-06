@@ -29,6 +29,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .viewer-message button { margin-top: 4px; border: 1px solid var(--ink); background: var(--ink); color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
 .loading, .splash { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; background: var(--bg); }
 .splash { position: fixed; }
+.splash p { margin: 0; }
+.splash-legal { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 12px; }
+.splash-legal a { color: var(--accent); }
 
 .crumbs { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 6px; }
 .crumbs button, .days button { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; font-size: 13px; }

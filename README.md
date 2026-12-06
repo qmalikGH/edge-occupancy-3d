@@ -36,7 +36,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position and the patterns in the data
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -71,7 +71,8 @@ and email come from the environment variables `IMPRINT_NAME`, `IMPRINT_ADDRESS` 
 or `|`) and `IMPRINT_EMAIL`, so they never enter the repository. On Vercel, set them under Settings ›
 Environment Variables for Production, and for Preview if previews should show them. A production build
 (`VERCEL_ENV=production`) stops with a clear message while one is missing, so the previous deployment stays
-online; every other build shows "[not set: …]" in their place. For local builds, put them in `.env.local`
+online; every other build shows "[not set: …]" in their place. An `IMPRINT_EMAIL` that is not an email address
+stops every build. For local builds, put them in `.env.local`
 (git-ignored). The page tells search engines not to index it (`noindex`).
 
 ## The data model

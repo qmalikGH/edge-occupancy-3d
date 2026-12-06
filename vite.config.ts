@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { imprintFrom, renderLegal, type Imprint } from './src/legal/imprint';
+import { imprintFrom, renderLegal, type Imprint } from './src/legal/imprint.ts';
 
 /**
  * The address the site is served at, for link previews (Open Graph needs absolute image URLs).

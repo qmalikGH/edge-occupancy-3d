@@ -50,6 +50,15 @@ function defaultDay(occ: Occupancy): number {
   return i >= 0 ? i : Math.max(0, occ.days.findIndex((d) => !d.closed));
 }
 
+/** Links to legal.html; on every screen, including loading and errors, so they are always reachable. */
+function LegalLinks() {
+  return (
+    <>
+      <a href="legal.html#imprint">Legal notice</a> · <a href="legal.html#privacy">Privacy</a>
+    </>
+  );
+}
+
 export function App() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
@@ -155,8 +164,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [view, back, manifest]);
 
-  if (error) return <div className="splash">Could not start: {error}</div>;
-  if (!manifest || !occupancy || !k) return <div className="splash">Loading…</div>;
+  if (error) return <div className="splash"><p>Could not start: {error}</p><nav className="splash-legal"><LegalLinks /></nav></div>;
+  if (!manifest || !occupancy || !k) return <div className="splash"><p>Loading…</p><nav className="splash-legal"><LegalLinks /></nav></div>;
 
   const place = selected ? manifest.places.find((p) => p.id === selected) : undefined;
   const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
@@ -356,8 +365,7 @@ export function App() {
           Building outline: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Surroundings: © OpenStreetMap contributors (ODbL).
           Interior layout, desk numbers and all occupancy values are invented.
           <span className="credit">
-            Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <a href="legal.html#imprint">Legal notice</a> ·{' '}
-            <a href="legal.html#privacy">Privacy</a>
+            Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <LegalLinks />
           </span>
         </footer>
       </aside>

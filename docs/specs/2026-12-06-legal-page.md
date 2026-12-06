@@ -37,7 +37,8 @@ visitors. The repository is public, so an address committed once would stay in i
      (what is stored, the daily hash, how to avoid being counted); the GitHub link; the rights under
      Art. 15–18, 20, 21 and 77 GDPR; date of the last update.
   4. **Footer:** "Built by qmalikGH · Legal notice · Privacy", the last two linking to the page's sections. Also
-     visible when WebGL is missing (the footer is part of the side panel).
+     visible when WebGL is missing (the footer is part of the side panel), and at the bottom of the loading and
+     error screens.
   5. **Build:** `vite.config.ts` builds both pages and fills in the data; the link-preview tags (canonical,
      `og:url`, images) stay on `index.html` only.
   6. `.gitignore` gets `.env`, so a local file with real values cannot be committed by mistake (`*.local`, the
@@ -55,7 +56,7 @@ visitors. The repository is public, so an address committed once would stay in i
 - `src/legal/imprint.ts` (new, pure): `imprintFrom(env)` reads and checks the variables, `renderLegal(html,
   imprint)` fills in the placeholders and fails if one is missing from the page. `src/legal/imprint.test.ts`.
 - `vite.config.ts`: second build input; plugin `edge-legal-page`; `linkPreview` skips `legal.html`.
-- `src/App.tsx`, `src/styles.css`: footer links.
+- `src/App.tsx`, `src/styles.css`: footer links; links on the loading and error screens.
 - `.gitignore`, `README.md`, `docs/ROADMAP.md`, `CLAUDE.md`.
 - Vercel project (Q): environment variables `IMPRINT_NAME`, `IMPRINT_ADDRESS`, `IMPRINT_EMAIL` for Production
   (and Preview, if previews should show them).
@@ -84,6 +85,7 @@ Checks Claude can run itself, each with a pass/fail result:
       other hosts and sets no cookies
 - [x] With WebGL switched off the footer links are still there
 - [x] A git-ignored `.env.local` feeds local builds
+- [x] The loading screen and the "Could not start" screen show the two links; the link opens the legal notice
 
 What Q looks at in the browser:
 
@@ -108,3 +110,24 @@ What Q looks at in the browser:
 - § 5 DDG may also ask for a second quick contact channel besides email; not added (Q's decision if wanted).
 
 ## Review notes
+
+Reviewer subagent on `git diff origin/main...HEAD` (commit 25d4c56), 2026-12-06. It built every variant in a
+scratch copy (plain, production with and without values, made-up values with `<>&"`, invalid email, `SITE_URL`)
+and ran the 53 tests; no browser. No must-fix findings.
+
+Applied anyway (small, inside this change):
+
+- `vite.config.ts` imported `./src/legal/imprint` without an extension, which made every Vite and Vitest run
+  print a warning about the next major's config loader. Now `./src/legal/imprint.ts`, with
+  `allowImportingTsExtensions` in `tsconfig.json`; the warning is gone.
+- "stores nothing in your browser" was not backed for Vercel's live analytics script (only checked locally,
+  where the script is missing). Removed; the page still says that no cookies are set, which Vercel documents.
+- The loading and error screens had no footer, so no legal links. Both now show them.
+- `.gitignore` also ignores `.env.*` (Vite reads `.env.production` and the like).
+- Tests: address lines are escaped; the real `legal.html` keeps every placeholder, `noindex` and no link-preview
+  tags (55 tests).
+- README and CLAUDE.md: the test descriptions mention the legal page; README says an invalid email stops every
+  build.
+
+Not checked: the live analytics script's use of browser storage (Q can look in DevTools › Application on the
+deployed site).

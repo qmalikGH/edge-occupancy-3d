@@ -5,6 +5,7 @@ public/data/
 *.local
 # environment files may hold real values (the legal notice's name and address): never commit them
 .env
+.env.*
 .DS_Store
 
 # --- model/: only the scripts and the open input data are versioned ---
