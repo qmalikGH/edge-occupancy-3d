@@ -66,6 +66,14 @@ which only logs page views to the console and sends nothing. On any other host, 
 script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
 the app works as usual.
 
+**Legal notice and privacy** ([`legal.html`](legal.html), linked in the footer): the operator's name, address
+and email come from the environment variables `IMPRINT_NAME`, `IMPRINT_ADDRESS` (lines separated by a line break
+or `|`) and `IMPRINT_EMAIL`, so they never enter the repository. On Vercel, set them under Settings ›
+Environment Variables for Production, and for Preview if previews should show them. A production build
+(`VERCEL_ENV=production`) stops with a clear message while one is missing, so the previous deployment stays
+online; every other build shows "[not set: …]" in their place. For local builds, put them in `.env.local`
+(git-ignored). The page tells search engines not to index it (`noindex`).
+
 ## The data model
 
 The occupancy data is a small **star schema**: six dimension tables (date, half hour, floor, place, team,
@@ -140,6 +148,7 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
 | UI | `src/App.tsx`, `src/styles.css` | Plain React and CSS |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
+| Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 
 Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (data and model), [docs/VIEWER.md](docs/VIEWER.md)
 (light, look and rendering).

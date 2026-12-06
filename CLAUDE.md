@@ -72,6 +72,7 @@ src/data/          tables.ts (THE schema: table/column specs, row types, Parquet
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
 src/App.tsx        state, UI, wiring · src/styles.css
+legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
 vercel.json        hosting: install/build commands, output folder, caching; vite.config.ts adds the link-preview URLs
