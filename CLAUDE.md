@@ -49,7 +49,7 @@ Every change goes through the same four steps. One task per session; start a fre
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, legal page
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables + meta.json to public/data/ (git-ignored, deterministic)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
@@ -72,6 +72,7 @@ src/data/          tables.ts (THE schema: table/column specs, row types, Parquet
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
 src/App.tsx        state, UI, wiring · src/styles.css
+legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
 vercel.json        hosting: install/build commands, output folder, caching; vite.config.ts adds the link-preview URLs

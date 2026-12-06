@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { imprintFrom, renderLegal, type Imprint } from './src/legal/imprint.ts';
 
 /**
  * The address the site is served at, for link previews (Open Graph needs absolute image URLs).
@@ -19,12 +21,14 @@ function siteUrl(env: Record<string, string>): string | undefined {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-/** Adds the link-preview tags that need the site's absolute address (see index.html for the rest). */
+const isLegalPage = (path: string): boolean => path.endsWith('/legal.html');
+
+/** Adds the link-preview tags that need the site's absolute address (see index.html for the rest); not on legal.html. */
 function linkPreview(site: string | undefined): Plugin {
   return {
     name: 'edge-link-preview',
-    transformIndexHtml(): HtmlTagDescriptor[] {
-      if (!site) return [];
+    transformIndexHtml(_html, ctx): HtmlTagDescriptor[] {
+      if (!site || isLegalPage(ctx.path)) return [];
       const image = `${site}/og-image.jpg`;
       const meta = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: 'meta', attrs, injectTo: 'head' });
       return [
@@ -40,12 +44,27 @@ function linkPreview(site: string | undefined): Plugin {
   };
 }
 
+/** Fills the operator's name, address and email into legal.html (from IMPRINT_* variables, see src/legal/imprint.ts). */
+function legalPage(imprint: Imprint): Plugin {
+  return {
+    name: 'edge-legal-page',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html, ctx) => (isLegalPage(ctx.path) ? renderLegal(html, imprint) : html),
+    },
+  };
+}
+
 // base './' keeps all asset paths relative, so the build runs from any host or sub-path (Vercel, GitHub Pages, …).
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '.', ['SITE_URL', 'VERCEL_PROJECT_PRODUCTION_URL']);
+  const env = loadEnv(mode, '.', ['SITE_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_ENV', 'IMPRINT_']);
+  const page = (file: string) => fileURLToPath(new URL(file, import.meta.url));
   return {
     base: './',
-    plugins: [react(), linkPreview(siteUrl(env))],
-    build: { chunkSizeWarningLimit: 1200 },
+    plugins: [react(), linkPreview(siteUrl(env)), legalPage(imprintFrom(env))],
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rolldownOptions: { input: { main: page('./index.html'), legal: page('./legal.html') } },
+    },
   };
 });
