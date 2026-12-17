@@ -231,3 +231,39 @@ None. Calls made by Claude, approved by Q on 2026-12-17:
 - "Floors needed" keeps showing the plan of the unchanged day.
 
 ## Review notes
+
+Reviewed on 2026-12-17 in a fresh session (`/review-branch`, reviewer subagent), diff `origin/main...HEAD`.
+
+Checks: `npm run typecheck`, `npm test` (96 tests) and `npm run build` pass, before and after the fix. Parquet
+generated from `origin/main` and from the branch: all 10 files and `meta.json` have the same SHA-256 (checked by the
+reviewer and again by hand). The reviewer also ran 400 random action lists (1–6 close/open actions, random open
+days) against the simulation rules: no violations. Browser (`edge-dev`): Tue 21 Apr, Level 8 closed at 11:00 gives
+97 moved, 0 without a desk; Level 8 at 0%, other floors fuller; Reset restores the figures exactly; reload clears;
+switching days keeps a day's actions; reopening at 14:00 reads "closed 11:00–14:00"; Fri 24 Apr 26 moved; a close
+at 22:00 moves nobody; about 25–35 ms per change, the first one included; no console errors. The 3D colours were
+checked from a rendered frame (no blue or orange desks on Level 8 at 11:00), because the browser pane was hidden.
+
+Found and fixed:
+
+- **Must fix, fixed:** "Bookings nobody used all day" in "How this is calculated" was too high on a changed day. The
+  whole-day counts are per desk and a moved booking covers two desks (Tue 21 Apr, Level 8 at 11:00: 124 of 1,219
+  instead of 111 of 1,134). The figure now comes from the unchanged day, like "Floors needed", and says
+  "(unchanged day)" (`src/App.tsx`, `src/ui/CalculationPanel.tsx`, comments in `src/data/types.ts`,
+  DATA_CONTRACT). No unit test: the change is which day `App.tsx` reads, and the app has no component tests;
+  checked in the browser instead (111 of 1,134 before, after and on Level 8 its own unchanged 8 of 83).
+
+Left (optional, for Q to decide):
+
+- Closing at :20 or :50: the list, the label and the button say "closed from 11:20" at once, but the 11:00 half
+  hour is closed for only 10 of 30 minutes, so the desks stay coloured and Level 8 still shows 68% until the clock
+  reaches 11:30 (`src/App.tsx` `closedNow`/`closedFrom` use the clock minute, `src/data/derive.ts` the half rule).
+  Proposal: let close and reopen act at the start of the shown half hour.
+- `tools/simulate.test.ts` "same rows as the generator" compares `simulateDay` with `simulate()`, which now loops
+  over `simulateDay`, so it cannot catch a change in the rows; the guard is the manual Parquet hash check. A pinned
+  checksum of the fact tables in the test would make it automatic.
+- "How this is calculated" says desks without sensor data are left out; on a changed day desks on a closed floor
+  count as free even without data (DATA_CONTRACT says so, the panel does not).
+- Floor list on a changed day: a closed floor reads "Level 8, stays open, closed from 11:00", because the
+  floors-needed mark stays the unchanged plan (as the spec says); the screen-reader text reads a little odd.
+- Not checked here: phone size by eye (the layout has no overflow at 375 px; the "What if" line sits at the top of
+  the side panel, below the 3D view), the time-lapse across the closing time.
