@@ -49,6 +49,9 @@ Decisions (Q, 2026-12-17):
   possible later; it needs a spending cap and Q's decision.
 - **Not called a "digital twin".** Nothing is connected to the real building. Wording: "AI operator in a
   simulated building", with the simulated-data notice as before.
+- **A database only if a step needs one, then its own Supabase project.** Step 5 needs none (one day is
+  recalculated in the browser). If a later step has to store data (for example live AI runs), it gets a separate
+  Supabase project, never one shared with other work.
 
 Each step gets its own spec in `docs/specs/`, written just before it is built.
 
@@ -80,6 +83,8 @@ Done when: every number on screen can be traced to a rule written in the app.
 - Q decides repository name, visibility, licence and domain.
 
 ## Step 5 – The simulation reacts
+
+Spec: `docs/specs/2026-12-17-simulation-reacts.md`
 
 - Today a whole day is calculated in advance. New: the day runs in time steps and accepts actions in between;
   the first action is closing or opening a floor. People on a closed floor move to a free desk or find none.
