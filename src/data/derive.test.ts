@@ -14,12 +14,18 @@ const tables: AppTables = {
   ],
   dim_slot: slots,
   dim_team: [{ team_id: '5-W1', floor: 5, zone: 'W1', people: 3, desks: 2, team_days: 'Tue,Thu' }],
-  dim_place: [],
+  dim_place: [
+    ...['A', 'B', 'C', 'D'].map((id) => ({ place_id: id, kind: 'desk', floor: 5, wing: 'W', zone: 'W1', seats: null, team_id: '5-W1' })),
+    { place_id: 'E', kind: 'desk', floor: 6, wing: 'W', zone: 'W1', seats: null, team_id: null },
+    { place_id: 'R', kind: 'room', floor: 5, wing: 'W', zone: 'W1', seats: 6, team_id: null },
+  ],
   fact_booking: [
     { booking_id: 1, date: day, place_id: 'A', person_id: 'P1', start_min: at(8), end_min: at(17) },
     { booking_id: 2, date: day, place_id: 'C', person_id: 'P3', start_min: at(8), end_min: at(10) },
     { booking_id: 3, date: day, place_id: 'R', person_id: null, start_min: at(10), end_min: at(11) },
     { booking_id: 4, date: day, place_id: 'unknown', person_id: null, start_min: at(10), end_min: at(11) },
+    // D: booked for the morning, nobody comes (a whole-day no-show).
+    { booking_id: 5, date: day, place_id: 'D', person_id: 'P4', start_min: at(8), end_min: at(12) },
   ],
   fact_presence: [
     // A: in from 09:00, lunch 12:00–12:40, leaves 16:40.
@@ -31,7 +37,7 @@ const tables: AppTables = {
   fact_sensor_gap: [{ date: day, place_id: 'C', start_min: 0, end_min: 1440 }],
   fact_cleaning: [{ date: day, floor: 5, crew: 1, start_min: at(19), end_min: at(19, 45) }],
 };
-const occ = deriveOccupancy(tables, ['A', 'B', 'C', 'R'], 30);
+const occ = deriveOccupancy(tables, ['A', 'B', 'C', 'D', 'E', 'R'], 30);
 const state = (place: string, h: number, m = 0) => occ.days[1]?.states?.[occ.index.get(place) ?? -1]?.[(h * 60 + m) / 30];
 
 describe('deriveOccupancy', () => {
@@ -59,6 +65,20 @@ describe('deriveOccupancy', () => {
     expect(state('R', 10)).toBe('2');
     expect(state('R', 11)).toBe('0');
     expect(occ.days[1]?.states?.[occ.index.get('C') ?? -1]).toBe('-'.repeat(48));
+  });
+
+  it('counts desks per floor for the whole day from the events', () => {
+    expect(occ.days[1]?.floorCounts).toEqual([
+      // A booked and used, B used without booking, C booked with a sensor gap, D booked and never used; room R not counted.
+      { floor: 5, booked: 3, used: 2, bookedUnused: 1, bookedNoData: 1 },
+      { floor: 6, booked: 0, used: 0, bookedUnused: 0, bookedNoData: 0 },
+    ]);
+    expect(occ.days[0]?.floorCounts).toBeUndefined(); // closed day
+  });
+
+  it('counts a booked desk with a sensor gap as booked, although its half hours say "no data"', () => {
+    expect(occ.days[1]?.states?.[occ.index.get('C') ?? -1]).toBe('-'.repeat(48));
+    expect(occ.days[1]?.floorCounts?.[0]?.booked).toBe(3);
   });
 
   it('carries teams and cleaning rounds', () => {

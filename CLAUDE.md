@@ -68,10 +68,11 @@ tools/             generate.ts (CLI) · simulate.ts (the simulation → tables, 
                    parquet.ts (writer) · calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json
 src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
                    states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
-                   types.ts · manifest.ts (parser, knows the German keys)
+                   floorsNeeded.ts (how many floors would be enough) · types.ts · manifest.ts (parser, knows the German keys)
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
-src/App.tsx        state, UI, wiring · src/styles.css
+                   labels.ts (floor labels in the exploded view, pure geometry)
+src/App.tsx        state, UI, wiring · src/ui/ (FloorList, CalculationPanel, format) · src/styles.css
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
@@ -94,7 +95,7 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
 
 - Exploded view has no per-floor labels yet.
 - The per-slot no-show rate includes lunch breaks and late arrivals (sensor view); whole-day no-shows are
-  about 12% of desk bookings. Roadmap step 3 should explain the difference.
+  about 12% of desk bookings. "How this is calculated" shows both for the selected day.
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.

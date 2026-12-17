@@ -18,6 +18,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stage { position: relative; min-height: 0; overflow: hidden; }
 .viewer { position: absolute; inset: 0; }
 .viewer-canvas { position: absolute; inset: 0; }
+/* Floor labels in the exploded view (EdgeScene.placeLabels moves them). */
+.floor-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.floor-label { position: absolute; left: 0; top: 0; pointer-events: auto; display: inline-flex; align-items: center; gap: 5px;
+  border: 0; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.92); color: var(--ink);
+  font-size: 11px; line-height: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(15,23,42,.25); }
+.floor-label.closable { opacity: .6; }
+.floor-label:hover { opacity: 1; background: #fff; }
+.floor-label .leader { position: absolute; left: 100%; top: 50%; border-top: 1px solid rgba(148,163,184,.85); }
 .viewer canvas { display: block; }
 /* Shown instead of the 3D view when the browser has no WebGL or lost it. */
 .viewer-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -79,11 +88,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .kpis b { display: block; font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kpis span { font-size: 11px; color: var(--muted); }
 
-.floors { list-style: none; margin: 10px 0 0; padding: 0; }
-.floors button { width: 100%; display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 10px;
-  border: 0; background: none; padding: 6px 8px; border-radius: 6px; font-size: 13px; text-align: left; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.section-head .link { margin: 0; font-size: 12px; white-space: nowrap; }
+.section-head h2:focus { outline: none; }
+
+/* Floors needed: result of the day, the week, a mark per floor (src/ui/FloorList.tsx). */
+.verdict { margin: 8px 0 0; font-size: 13px; }
+.verdict b { font-size: 15px; letter-spacing: -0.01em; }
+.weekplan { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.weekplan button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 2px 8px; font-size: 12px;
+  color: var(--muted); }
+.weekplan button b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.weekplan button.on { background: var(--ink); border-color: var(--ink); color: #cbd5e1; }
+.weekplan button.on b { color: #fff; }
+.weekplan button:disabled { background: #f3f5f8; cursor: not-allowed; }
+.weekplan button:disabled b { color: var(--muted); }
+.marks { display: flex; gap: 12px; margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+.marks span { display: inline-flex; align-items: center; gap: 4px; }
+.mark { font-style: normal; font-size: 10px; line-height: 1; text-align: center; }
+.mark.open { color: var(--accent); }
+.mark.closable { color: #94a3b8; }
+
+.floors { list-style: none; margin: 4px 0 0; padding: 0; }
+.floors button { width: 100%; display: grid; grid-template-columns: 10px 84px 1fr 36px; align-items: center; gap: 8px;
+  border: 0; background: none; padding: 3px 8px; border-radius: 6px; font-size: 13px; line-height: 18px; text-align: left; }
 .floors button:hover { background: #f3f5f8; }
 .floors button.on { background: #e8efff; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* "How this is calculated" (src/ui/CalculationPanel.tsx). */
+.calc h3 { margin: 16px 0 6px; font-size: 13px; }
+.calc p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+.calc p.muted { font-size: 12px; }
+.calc .steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
+.calc .steps li + li { margin-top: 2px; }
+.calc .rules { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
+.calc .rules dt { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.calc .rules dd { margin: 2px 0 0; color: #374151; }
 .bar { height: 6px; background: #eef1f5; border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -111,4 +152,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .hint { display: none; }
   .dock { position: static; padding: 10px 12px 12px; }
   .legend { background: none; border: 0; padding: 0 2px; }
+  .floors button { padding: 6px 8px; } /* room for a finger */
 }

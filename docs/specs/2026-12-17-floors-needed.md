@@ -1,6 +1,6 @@
 # How many floors are needed
 
-Status: approved · Date: 2026-12-17 · Branch: `feat/floors-needed`
+Status: implemented · Date: 2026-12-17 · Branch: `feat/floors-needed`
 
 > Roadmap step 3. The rule written here is later the opponent of the AI operator (roadmap steps 6 and 7).
 
@@ -111,26 +111,61 @@ of bookings nobody used all day. One sentence says when the figures are those of
 
 ## Plan
 
-Filled in by the implementing session.
+Approved by Q on 2026-12-17 (plan mode, same session as the spec).
+
+1. Branch `feat/floors-needed` from `origin/main`.
+2. **The rule** – `src/data/floorsNeeded.ts` with tests first: `floorsNeeded(floors, buffer = 0.2)` takes desks and
+   bookings per floor and returns needed desks, open floors, open desks and moved bookings. It tries every
+   combination (at most 8,191, about 2 ms a day). Order: fewest floors, most bookings, more desks, lower floors.
+   Tests: no bookings, more needed than there are desks, a tie at every step.
+3. **Day counts per floor** – `derive.ts`, `types.ts`, `occupancy.ts`: every open `OccupancyDay` gets per floor the
+   booked desks, used desks, bookings nobody used and booked desks without sensor data, counted from
+   `fact_booking`, `fact_presence` and `fact_sensor_gap` with `dim_place` for floor and kind. Office floors are the
+   floors with teams (2–14), not a fixed list. `kpis()` also returns the counts behind the percentages.
+   Tests: a booked desk with a sensor gap still counts as booked; on the simulated data 24 April gives levels 3, 7,
+   12 with 393 needed and 428 open desks, and no open day has more used desks than the open floors hold.
+4. **Side panel** – `src/ui/FloorList.tsx`, `src/ui/CalculationPanel.tsx`, `App.tsx`, `styles.css`: the floor list
+   moves out of `App.tsx` and gets the result line, the week line (a click selects the day, closed days "–") and
+   the marks. Only the selected week is calculated. Rows 24 px high on desktop so all 15 floors fit by day; phones
+   keep the taller rows. The panel replaces the side panel's content (the footer with the credits stays), shows the
+   day's calculation and one rule with real counts for each KPI. Esc closes it first; focus moves in and back; a
+   click on a desk closes it.
+5. **Labels in the exploded view** – `src/viewer/labels.ts` (pure, tested): convex hull of each floor's footprint,
+   its left tip on screen (the leftmost points are blended, so the anchor glides when the view turns), the column
+   layout and the 14 px rule. `EdgeScene.setFloorLabels()` keeps small HTML labels over the canvas and moves them in
+   the render loop, only when a frame is drawn. Same values as the list; a click opens the floor; hidden in other
+   views and when the context is lost; hidden from screen readers (the list has the same content).
+6. Docs: README, ROADMAP, VIEWER, DATA_CONTRACT, `CLAUDE.md`; this spec to `implemented`.
+7. Commit on the branch, no push.
+
+Changes against the text above, agreed in the plan: the panel replaces the side panel's content instead of
+covering it, so the footer stays; bookings nobody used leave out desks without sensor data; when the view looks
+straight at one side, the labels glide to the new left edge instead of jumping, and are a little off their floor
+for a few degrees.
 
 ## Done when
 
 Checks Claude can run itself:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Unit tests of the rule: no bookings, more needed than there are desks, a tie between combinations
-- [ ] Test on the simulated data: 24 April gives levels 3, 7, 12 with 393 needed and 428 open desks; on none of the
+- [x] `npm run typecheck`, `npm test` (75 tests) and `npm run build` pass
+- [x] Unit tests of the rule: no bookings, more needed than there are desks, a tie at every step
+- [x] Test on the simulated data: 24 April gives levels 3, 7, 12 with 393 needed and 428 open desks; on none of the
       36 open days were more office desks used than the open floors have
-- [ ] Test: a booked desk with a sensor gap still counts as booked
-- [ ] At 1440 × 900: by day the floor list shows all 15 floors without scrolling; in the start view (21:30, with the
-      note about the busiest half hour) result, week line and the first floors are visible, the list may scroll as today
-- [ ] Labels stay beside the tower at four rotations, by day and by night; no console errors
+- [x] Test: a booked desk with a sensor gap still counts as booked
+- [x] At 1440 × 900: by day the floor list shows all 15 floors without scrolling (500 of 500 px on Fri 24 Apr and
+      Tue 7 Apr, 10:30); in the start view result, week line and floors down to Level 2 are visible, the list scrolls
+- [x] Labels stay beside the tower at four rotations (0°, 90°, 175°, 270°), by day and by night; no console errors.
+      Checked on images captured from the scene with the labels laid over them: the browser pane's screenshots show a
+      stale canvas.
+- [x] Also checked: a click on a label opens that floor; Esc closes the panel first and focus goes back to its
+      button; the labels follow the time-lapse; after a lost WebGL context the labels are gone and list and panel
+      keep working; at 375 × 812 the labels are hidden (floors closer than 14 px), no sideways scrolling
 
 What Q looks at in the browser:
 
 - [ ] Friday against Tuesday: number, marks and labels are understandable without explanation
 - [ ] The panel: every number on screen can be followed
-- [ ] Phone size: list and panel are usable
+- [ ] Phone size: list and panel are usable (the week buttons are 22 px high, small for a finger)
 
 ## Boundaries
 
@@ -145,3 +180,38 @@ None. Calls made by Claude, approved by Q on 2026-12-17: 20% buffer, bookings as
 moves, breakdown by wing and zone moved to "Later".
 
 ## Review notes
+
+Reviewed on 2026-12-17 in a separate session (`/review-branch`), against `origin/main`: two independent `reviewer`
+passes on the diff, every finding checked again by hand, and the app checked in the browser (Fri 24 Apr panel,
+Esc and focus, labels in the exploded view, 375 × 812 and 1024 × 640). `npm run typecheck`, `npm test` (75) and
+`npm run build` pass before and after the fixes. On the simulated data: Fri 24 Apr gives 327 → 393 → Levels 3, 7,
+12 (428 desks, 225 moved, 320 used); the weekday ranges match the table above; at most 91% of the open desks are
+used; whole-day no-shows are 12.3% of bookings.
+
+Fixed (`e670338`):
+
+- `CalculationPanel.tsx`: the busiest-half-hour sentence said "Nobody is booked or in". `reportSlot` only looks at
+  desks; rooms and cleaning crews can be in use then. Now "No desk is booked or used", as in the side panel.
+- `floorsNeeded.test.ts`: the "then the lower floors" test also passed with the tie-break removed (masks are tried
+  lowest first). Added a case where Levels 2 + 5 and 3 + 4 tie on bookings and desks; it fails without the tie-break.
+
+Not fixed, for Q:
+
+- `CLAUDE.md` › Known rough edges still says "Exploded view has no per-floor labels yet." Must go before the pull
+  request. A plugin hook ("ARS scope guard") refuses any edit of `CLAUDE.md` by an agent, so Q deletes the line.
+
+Left as they are (optional):
+
+- The plan above says "convex hull of each floor's footprint"; the code uses one outline of the whole tower
+  (`EdgeScene.ts`, described in `docs/VIEWER.md`), so the leader lines of Levels 13 and 14 end at the tower's
+  outline, not at those smaller floors.
+- Labels are 19 px high but hidden only below 14 px spacing: between 14 and 19 px they overlap by up to 5 px
+  (2 px at 1024 × 640). When zoomed into the exploded view the label column leaves the view on the left and is cut.
+- Panel: "Plus 20% …" does not say when `needed` is capped at all office desks; the week buttons' titles would read
+  "0 of 13" or "13 of 13" where the result line says "No office desk is booked" or "All 13 … are needed". Neither
+  happens on today's data (needed at most 1,407 of 1,596; 2 to 11 floors).
+- Panel: the heading "The figures at the top" points at the tiles the panel hides; with the Ground floor open the
+  rules read "0 ÷ 0" and the peak "at 00:00" (the tile showed that before); 13 reported half hours have no booked
+  desk, so the no-show rule reads "0 ÷ 0 booked desks".
+- Tests: the whole-day no-show share (`wholeDay` in `App.tsx`) and the helpers `verdict`, `floorMark`, `levelList`
+  and `andList` have no tests. The `npm test` line in `CLAUDE.md` does not mention the rule and the label geometry.

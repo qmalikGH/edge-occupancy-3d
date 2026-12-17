@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deriveOccupancy } from '../src/data/derive.ts';
+import { floorPlanForDay, officeFloors } from '../src/data/floorsNeeded.ts';
 import { parseManifest } from '../src/data/manifest.ts';
 import { kpis } from '../src/data/occupancy.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
@@ -177,5 +178,32 @@ describe('patterns', () => {
     expect(roomShare(['Tue'], '10:30')).toBeGreaterThan(roomShare(['Tue'], '12:30'));
     expect(roomShare(['Tue'], '10:30')).toBeGreaterThan(roomShare(['Fri'], '10:30'));
     expect(roomShare(['Tue'], '10:30')).toBeGreaterThan(0.3);
+  });
+});
+
+describe('floors needed', () => {
+  const dayOf = (date: string) => occ.days.findIndex((d) => d.date === date);
+
+  it('counts levels 2 to 14 as office floors', () => {
+    expect(officeFloors(occ)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  });
+
+  it('keeps three floors open on Friday 24 April', () => {
+    expect(floorPlanForDay(occ, dayOf('2026-04-24'), manifest)).toEqual({
+      booked: 327, needed: 393, open: [3, 7, 12], openDesks: 428, moved: 225, floors: 13, desks: 1596, used: 320,
+    });
+  });
+
+  it('never has more desks in use than the open floors hold', () => {
+    const open = occ.days.flatMap((d, i) => (d.closed ? [] : [i]));
+    expect(open).toHaveLength(36);
+    for (const i of open) {
+      const plan = floorPlanForDay(occ, i, manifest);
+      expect(plan && plan.used <= plan.openDesks).toBe(true);
+    }
+  });
+
+  it('has nothing to say about a closed day', () => {
+    expect(floorPlanForDay(occ, dayOf('2026-04-27'), manifest)).toBeNull();
   });
 });

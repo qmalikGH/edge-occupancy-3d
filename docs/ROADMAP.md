@@ -52,14 +52,16 @@ Decisions (Q, 2026-12-17):
 
 Each step gets its own spec in `docs/specs/`, written just before it is built.
 
-## Step 3 – Insights: how many floors are needed
+## Step 3 – Insights: how many floors are needed ✅ (done)
 
 Spec: `docs/specs/2026-12-17-floors-needed.md`
 
-- A recommendation with a visible rule: how many office floors would be enough on a day, and which ones.
-  This rule is later the opponent of the AI (steps 6 and 7).
-- A label next to each floor in the exploded view.
-- A short "How this is calculated" panel, including the two kinds of no-show.
+- ✅ The rule (`src/data/floorsNeeded.ts`): booked office desks + 20%, then the fewest floors with that many desks,
+  the one with the most bookings among equals. Uses only the bookings. Floor list with the result, the week and a
+  mark per floor. This rule is later the opponent of the AI (steps 6 and 7).
+- ✅ A label beside each floor in the exploded view (utilisation, stays open or could stay closed).
+- ✅ "How this is calculated": the day's calculation and the counts behind every figure, including the two kinds
+  of no-show.
 
 Done when: every number on screen can be traced to a rule written in the app.
 
