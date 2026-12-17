@@ -180,3 +180,38 @@ None. Calls made by Claude, approved by Q on 2026-12-17: 20% buffer, bookings as
 moves, breakdown by wing and zone moved to "Later".
 
 ## Review notes
+
+Reviewed on 2026-12-17 in a separate session (`/review-branch`), against `origin/main`: two independent `reviewer`
+passes on the diff, every finding checked again by hand, and the app checked in the browser (Fri 24 Apr panel,
+Esc and focus, labels in the exploded view, 375 × 812 and 1024 × 640). `npm run typecheck`, `npm test` (75) and
+`npm run build` pass before and after the fixes. On the simulated data: Fri 24 Apr gives 327 → 393 → Levels 3, 7,
+12 (428 desks, 225 moved, 320 used); the weekday ranges match the table above; at most 91% of the open desks are
+used; whole-day no-shows are 12.3% of bookings.
+
+Fixed (`e670338`):
+
+- `CalculationPanel.tsx`: the busiest-half-hour sentence said "Nobody is booked or in". `reportSlot` only looks at
+  desks; rooms and cleaning crews can be in use then. Now "No desk is booked or used", as in the side panel.
+- `floorsNeeded.test.ts`: the "then the lower floors" test also passed with the tie-break removed (masks are tried
+  lowest first). Added a case where Levels 2 + 5 and 3 + 4 tie on bookings and desks; it fails without the tie-break.
+
+Not fixed, for Q:
+
+- `CLAUDE.md` › Known rough edges still says "Exploded view has no per-floor labels yet." Must go before the pull
+  request. A plugin hook ("ARS scope guard") refuses any edit of `CLAUDE.md` by an agent, so Q deletes the line.
+
+Left as they are (optional):
+
+- The plan above says "convex hull of each floor's footprint"; the code uses one outline of the whole tower
+  (`EdgeScene.ts`, described in `docs/VIEWER.md`), so the leader lines of Levels 13 and 14 end at the tower's
+  outline, not at those smaller floors.
+- Labels are 19 px high but hidden only below 14 px spacing: between 14 and 19 px they overlap by up to 5 px
+  (2 px at 1024 × 640). When zoomed into the exploded view the label column leaves the view on the left and is cut.
+- Panel: "Plus 20% …" does not say when `needed` is capped at all office desks; the week buttons' titles would read
+  "0 of 13" or "13 of 13" where the result line says "No office desk is booked" or "All 13 … are needed". Neither
+  happens on today's data (needed at most 1,407 of 1,596; 2 to 11 floors).
+- Panel: the heading "The figures at the top" points at the tiles the panel hides; with the Ground floor open the
+  rules read "0 ÷ 0" and the peak "at 00:00" (the tile showed that before); 13 reported half hours have no booked
+  desk, so the no-show rule reads "0 ÷ 0 booked desks".
+- Tests: the whole-day no-show share (`wholeDay` in `App.tsx`) and the helpers `verdict`, `floorMark`, `levelList`
+  and `andList` have no tests. The `npm test` line in `CLAUDE.md` does not mention the rule and the label geometry.
