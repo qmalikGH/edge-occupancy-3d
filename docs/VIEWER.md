@@ -11,7 +11,7 @@ How the 3D view is put together, so changes do not have to rediscover it. Code: 
   on the extra `z_max`, and on the materials `R_Glas`, `R_Glas_Innen`, `R_Glas_Atrium`, `R_Leuchtdecke`,
   `R_Lampe`, `R_Parkett`, `R_Raumboden`, `R_Wand`, `R_Kern`, `R_Atriumboden`, `R_Holz`.
 - Desks and rooms are `InstancedMesh`es built from the catalogue, one pair per floor, coloured per state via
-  `setStates`. Interior materials are shared across floors; that is fine because only one interior is visible
+  `setStates` (`STATE_COLOR`; a closed floor's places are dark slate `#475569`, rooms a little lighter like all rooms). Interior materials are shared across floors; that is fine because only one interior is visible
   at a time.
 - Views: `building` (everything), `exploded` (floor groups offset by `GAP`, atrium hidden), `floor n` (shells
   below n, interior and desks of n, atrium pieces with `z_max` below the open floor).
@@ -31,7 +31,9 @@ How the 3D view is put together, so changes do not have to rediscover it. Code: 
   (2, 0, 9) and (−12, 4, 26)), and warm light pools on the ground under the 25 street lamps. The pools are
   additive discs (`look.ts › lanternPools`), not real lights, to keep the frame rate.
 - Windows: every floor shell has its own copies of `R_Glas`/`R_Glas_Innen`, so floors can glow on their own. At
-  night all windows glow at 35% of full strength, busy floors (people or cleaning) up to 100%.
+  night all windows glow at 35% of full strength, busy floors (people or cleaning) up to 100%. A floor closed by an
+  action (`setClosedFloors`, from the app's "What if") has no base glow: it stays dark, lit only while the cleaning
+  crew is there.
 - Desks and rooms glow in their state colour after dark (`glowInInstanceColour`, an `onBeforeCompile` patch).
 - With a floor open, atrium light and bloom go down so the desk colours stay readable.
 

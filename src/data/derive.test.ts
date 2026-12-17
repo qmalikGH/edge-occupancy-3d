@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleaningAt, deriveOccupancy } from './derive';
+import { cleaningAt, deriveOccupancy, makeDayDeriver } from './derive';
 import type { AppTables } from './tables';
 
 const at = (h: number, m = 0) => h * 60 + m;
@@ -85,5 +85,36 @@ describe('deriveOccupancy', () => {
     expect(occ.teams).toEqual([{ id: '5-W1', floor: 5, zone: 'W1', people: 3, desks: 2, anchorDays: ['Tue', 'Thu'] }]);
     expect(cleaningAt(occ.cleaning[1] ?? [], at(19, 30))).toEqual(new Set([5]));
     expect(cleaningAt(occ.cleaning[1] ?? [], at(20))).toEqual(new Set());
+  });
+});
+
+describe('a day with a closed floor', () => {
+  const deriveDay = makeDayDeriver(tables.dim_slot, tables.dim_place, ['A', 'B', 'C', 'D', 'E', 'R'], 30);
+  const events = {
+    bookings: tables.fact_booking.filter((r) => r.date === day),
+    presence: tables.fact_presence.filter((r) => r.date === day),
+    gaps: tables.fact_sensor_gap.filter((r) => r.date === day),
+  };
+  const of = (d: ReturnType<typeof deriveDay>, place: string) => d.states?.[['A', 'B', 'C', 'D', 'E', 'R'].indexOf(place)] ?? '';
+
+  it('gives the same day as deriveOccupancy without closures', () => {
+    expect(deriveDay({ date: day, label: 'Tue', note: 'Test day' }, events)).toEqual(occ.days[1]);
+  });
+
+  it('marks the half hours of the closed floor as closed, also over sensor gaps', () => {
+    const d = deriveDay({ date: day, label: 'Tue' }, events, [{ floor: 5, from: at(11), to: at(14) }]);
+    const base = occ.days[1]?.states ?? [];
+    for (const place of ['A', 'B', 'C', 'D', 'R']) {
+      const s = of(d, place), b = base[['A', 'B', 'C', 'D', 'E', 'R'].indexOf(place)] ?? '';
+      expect(s.slice(22, 28)).toBe('x'.repeat(6));
+      expect(s.slice(0, 22)).toBe(b.slice(0, 22));
+      expect(s.slice(28)).toBe(b.slice(28));
+    }
+    expect(of(d, 'E')).toBe('0'.repeat(48)); // level 6 stays open
+  });
+
+  it('uses the half rule: closed for at least half of the slot', () => {
+    expect(of(deriveDay({ date: day, label: 'Tue' }, events, [{ floor: 5, from: at(11, 10), to: 1440 }]), 'A')[22]).toBe('x');
+    expect(of(deriveDay({ date: day, label: 'Tue' }, events, [{ floor: 5, from: at(11, 20), to: 1440 }]), 'A')[22]).toBe('1');
   });
 });

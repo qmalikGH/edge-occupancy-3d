@@ -2,8 +2,13 @@
  * The occupancy simulation. It simulates people, not desks: every team gets a number of people, every person
  * has habits (favourite days, usual arrival, whether they book), and each day those habits turn into bookings,
  * no-shows, walk-ins and sensor readings. The result is the star schema of src/data/tables.ts, with exact
- * times in minutes. Pure function: same inputs → same output.
+ * times in minutes. Pure functions: same inputs → same output.
+ *
+ * buildWorld() makes the people once; simulateDay() runs one day, optionally with timed actions (close or open an
+ * office floor, roadmap step 5); simulate() runs every open day without actions and builds the tables. The app
+ * runs simulateDay() in the browser to recalculate a day after an action.
  */
+import { closuresOf, DAY_MINUTES, normalizeActions, type DayChanges, type FloorAction, type Move } from '../src/data/actions.ts';
 import type {
   BookingRow, CleaningRow, DateRow, FloorRow, GapRow, PersonRow, PlaceRow, PresenceRow, SlotRow, Tables, TeamRow,
 } from '../src/data/tables.ts';
@@ -44,137 +49,89 @@ interface Visit {
   lunch?: [number, number];
 }
 
-const DAY_END = 24 * 60;
+type Booking = Omit<BookingRow, 'booking_id'>;
 
-export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions = ASSUMPTIONS): Tables {
-  const seed = a.seed;
+/** Everything about the building and its people that does not change from day to day. Made once by buildWorld. */
+export interface World {
+  manifest: Manifest;
+  pattern: DayPattern;
+  a: Assumptions;
+  calendar: CalendarDay[];
+  teams: Team[];
+  people: Person[];
+  guestDesks: number[];
+  rooms: number[];
+  desksOnFloor: Map<number, number>;
+  officeDesks: number;
+  /** Desks on the office floors (the floors with teams), in catalogue order. */
+  officeDeskList: number[];
+  officeFloors: Set<number>;
+  teamOfDesk: Map<number, string>;
+  dailySd: number;
+  /** Place id → position in the catalogue, for sorting the rows. */
+  order: Map<string, number>;
+}
+
+/** The rows of one day, in the order the tables keep them. */
+export interface DayRows {
+  bookings: Booking[];
+  presence: PresenceRow[];
+  gaps: GapRow[];
+  cleaning: CleaningRow[];
+  /** What the actions did. Only set when actions were given. */
+  changes?: DayChanges;
+}
+
+const DAY_END = DAY_MINUTES;
+
+export function buildWorld(manifest: Manifest, pattern: DayPattern, a: Assumptions = ASSUMPTIONS): World {
   const places = manifest.places;
-  const slotFloor = (t: number) => clamp(Math.floor(t / a.slots.minutes) * a.slots.minutes, 0, DAY_END);
-  const slotCeil = (t: number) => clamp(Math.ceil(t / a.slots.minutes) * a.slots.minutes, 0, DAY_END);
-
-  const calendar = buildCalendar(a.calendar);
   const teams = buildTeams(places, a);
   const people = teams.flatMap((t) => buildPeople(t, pattern, a));
   people.forEach((p, i) => { p.id = `P${String(i + 1).padStart(4, '0')}`; });
-  const guestDesks = places.flatMap((p, i) => (p.kind === 'desk' && p.floor === a.guests.floor ? [i] : []));
-  const rooms = places.flatMap((p, i) => (p.kind === 'room' ? [i] : []));
   const desksOnFloor = new Map<number, number>();
   for (const p of places) if (p.kind === 'desk') desksOnFloor.set(p.floor, (desksOnFloor.get(p.floor) ?? 0) + 1);
-  const officeDesks = teams.reduce((s, t) => s + t.desks.length, 0);
   const teamOfDesk = new Map<number, string>();
   for (const t of teams) for (const d of t.desks) teamOfDesk.set(d, t.row.team_id);
-  const dailySd = Math.sqrt(1 - a.person.habitShare);
+  const officeFloors = new Set(teams.map((t) => t.row.floor));
+  return {
+    manifest,
+    pattern,
+    a,
+    calendar: buildCalendar(a.calendar),
+    teams,
+    people,
+    guestDesks: places.flatMap((p, i) => (p.kind === 'desk' && p.floor === a.guests.floor ? [i] : [])),
+    rooms: places.flatMap((p, i) => (p.kind === 'room' ? [i] : [])),
+    desksOnFloor,
+    officeDesks: teams.reduce((s, t) => s + t.desks.length, 0),
+    officeDeskList: places.flatMap((p, i) => (p.kind === 'desk' && officeFloors.has(p.floor) ? [i] : [])),
+    officeFloors,
+    teamOfDesk,
+    dailySd: Math.sqrt(1 - a.person.habitShare),
+    order: new Map(places.map((p, i) => [p.id, i])),
+  };
+}
 
-  const bookings: Omit<BookingRow, 'booking_id'>[] = [];
+export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions = ASSUMPTIONS): Tables {
+  const w = buildWorld(manifest, pattern, a);
+  const places = manifest.places;
+  const bookings: Booking[] = [];
   const presence: PresenceRow[] = [];
   const gaps: GapRow[] = [];
   const cleaning: CleaningRow[] = [];
 
-  for (const day of calendar) {
+  for (const day of w.calendar) {
     if (day.closed) continue;
-    const date = day.date;
-    const dayRng = stream(seed, 'day', date);
-    const dayBookings: Omit<BookingRow, 'booking_id'>[] = [];
-    const dayPresence: PresenceRow[] = [];
-    const sit = (place: number, visit: Visit, personId: string | null) => {
-      const id = (places[place] as Place).id;
-      const parts: [number, number][] = visit.lunch
-        ? [[visit.arrive, visit.lunch[0]], [visit.lunch[1], visit.leave]]
-        : [[visit.arrive, visit.leave]];
-      for (const [s, e] of parts) {
-        const start = Math.round(s), end = Math.round(e);
-        if (end > start) dayPresence.push({ date, place_id: id, person_id: personId, start_min: start, end_min: end });
-      }
-    };
-    const book = (place: number, from: number, to: number, personId: string | null) => {
-      const start = slotFloor(from), end = slotCeil(to);
-      if (end > start) dayBookings.push({ date, place_id: (places[place] as Place).id, person_id: personId, start_min: start, end_min: end });
-    };
-
-    // 1. Who plans to come today?
-    const mood = new Map(teams.map((t) => [t.row.team_id, Math.max(0.5, normal(stream(seed, 'mood', date, t.row.team_id), 1, a.teamDayNoise))]));
-    const planned = people.filter((p) => !onLeave(p, day) && stream(seed, 'plan', date, p.id)() < chanceToCome(p, day, mood.get(p.team.row.team_id) ?? 1, a));
-
-    // 2. Bookings are made in advance, in random order; a desk holds at most one booking per day.
-    const booked = new Set<number>();
-    const seated = new Set<number>();
-    const taken = (i: number) => booked.has(i) || seated.has(i);
-    const deskOf = new Map<Person, number>();
-    const wantsToBook = planned.filter((p) => p.books === 'always' || (p.books === 'sometimes' && stream(seed, 'books', date, p.id)() < 0.5));
-    for (const p of shuffle(dayRng, wantsToBook)) {
-      const desk = findDesk(p, taken, dayRng);
-      if (desk < 0) continue;
-      const from = p.wholeDay ? Math.min(a.booking.wholeDayFrom, p.habitArrival - 15) : p.habitArrival - 15;
-      const to = p.wholeDay ? Math.max(a.booking.wholeDayTo, p.habitDeparture + 15) : p.habitDeparture + 15;
-      booked.add(desk);
-      deskOf.set(p, desk);
-      book(desk, from, to, p.id);
-    }
-
-    // 3. On the day: some bookers do not turn up; everybody else gets a concrete arrival, departure and lunch.
-    const showsOnFloor = new Map<number, number>();
-    const walkIns: [Person, Visit][] = [];
-    for (const p of planned) {
-      const r = stream(seed, 'day', date, p.id);
-      const desk = deskOf.get(p);
-      if (desk !== undefined && r() < noShowChance(p, day, a)) continue;
-      const visit = drawVisit(r, p, pattern, dailySd, a);
-      const floor = p.team.row.floor;
-      showsOnFloor.set(floor, (showsOnFloor.get(floor) ?? 0) + 1);
-      if (desk !== undefined) {
-        seated.add(desk);
-        sit(desk, visit, p.id);
-      } else walkIns.push([p, visit]);
-    }
-    // Walk-ins take a desk nobody has booked (their usual one if possible).
-    for (const [p, visit] of shuffle(dayRng, walkIns)) {
-      const desk = findDesk(p, taken, dayRng);
-      if (desk < 0) continue;
-      seated.add(desk);
-      sit(desk, visit, p.id);
-    }
-
-    // 4. Guests on the conference floor.
-    const guestCount = clamp(
-      Math.round(guestDesks.length * a.guests.demand * (a.demand[day.label] / a.demand.Tue) * day.factor * Math.max(0, normal(dayRng, 1, 0.15))),
-      0, guestDesks.length,
-    );
-    for (const desk of shuffle(dayRng, guestDesks).slice(0, guestCount)) {
-      const arrive = clamp(normal(dayRng, a.guests.arrival.mean, a.guests.arrival.sd), 7.5 * 60, 16 * 60);
-      const leave = Math.min(arrive + uniform(dayRng, a.guests.stay.min, a.guests.stay.max), 19 * 60);
-      sit(desk, { arrive, leave }, null);
-      if (dayRng() < a.guests.booked) book(desk, arrive - 15, leave + 15, null);
-    }
-
-    // 5. Meeting rooms follow how busy their floor is today.
-    const buildingLevel = [...showsOnFloor.values()].reduce((s, n) => s + n, 0) / Math.max(1, officeDesks);
-    for (const i of rooms) {
-      const room = places[i] as Place;
-      const level = room.floor <= 1 ? buildingLevel : (showsOnFloor.get(room.floor) ?? 0) / Math.max(1, desksOnFloor.get(room.floor) ?? 0);
-      simulateRoom(room, level, stream(seed, 'room', date, room.id), a, dayBookings, dayPresence, date);
-    }
-
-    // 6. Now and then a sensor delivers nothing for a whole day: no presence is recorded for that place.
-    const blind = new Set<string>();
-    for (const p of places) {
-      if (stream(seed, 'outage', date, p.id)() < a.sensorOutage) {
-        blind.add(p.id);
-        gaps.push({ date, place_id: p.id, start_min: 0, end_min: DAY_END });
-      }
-    }
-
-    // 7. Evening cleaning.
-    cleaning.push(...cleanFloors(manifest, date, stream(seed, 'cleaning', date), a));
-
-    const order = new Map(places.map((p, i) => [p.id, i]));
-    const byPlaceThenTime = (x: { place_id: string; start_min: number }, y: { place_id: string; start_min: number }) =>
-      (order.get(x.place_id) ?? 0) - (order.get(y.place_id) ?? 0) || x.start_min - y.start_min;
-    bookings.push(...dayBookings.sort(byPlaceThenTime));
-    presence.push(...dayPresence.filter((r) => !blind.has(r.place_id)).sort(byPlaceThenTime));
+    const rows = simulateDay(w, day.date);
+    bookings.push(...rows.bookings);
+    presence.push(...rows.presence);
+    gaps.push(...rows.gaps);
+    cleaning.push(...rows.cleaning);
   }
 
   return {
-    dim_date: calendar.map((d): DateRow => ({
+    dim_date: w.calendar.map((d): DateRow => ({
       date: d.date, weekday: d.label, week: d.week + 1, is_open: !d.closed,
       holiday: d.closed ?? null, note: d.note ?? null, school_holiday: d.schoolHoliday,
     })),
@@ -185,10 +142,10 @@ export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions
     dim_floor: manifest.floors.map((f): FloorRow => ({ floor: f.level, name: f.name, use: f.use, desks: f.desks, rooms: f.rooms })),
     dim_place: places.map((p, i): PlaceRow => ({
       place_id: p.id, kind: p.kind, floor: p.floor, wing: p.wing, zone: p.zone,
-      seats: p.seats ?? null, team_id: teamOfDesk.get(i) ?? null,
+      seats: p.seats ?? null, team_id: w.teamOfDesk.get(i) ?? null,
     })),
-    dim_team: teams.map((t) => t.row),
-    dim_person: people.map((p): PersonRow => ({
+    dim_team: w.teams.map((t) => t.row),
+    dim_person: w.people.map((p): PersonRow => ({
       person_id: p.id, team_id: p.team.row.team_id, booking_habit: p.books,
       favourite_days: WEEKDAYS.filter((d) => p.favourites.has(d)).join(','),
       usual_arrival_min: Math.round(p.habitArrival), usual_departure_min: Math.round(p.habitDeparture),
@@ -197,6 +154,304 @@ export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions
     fact_presence: presence,
     fact_sensor_gap: gaps,
     fact_cleaning: cleaning,
+  };
+}
+
+/**
+ * One day of the simulation. Without actions these are exactly the day's rows in the tables. With actions (see
+ * src/data/actions.ts) the day is drawn the same way first; then the actions are applied in time order by a step
+ * that uses no random numbers (react), so nothing before an action changes.
+ */
+export function simulateDay(w: World, date: string, actions: readonly FloorAction[] = []): DayRows {
+  const day = w.calendar.find((d) => d.date === date);
+  if (!day) throw new Error(`${date} is not a day of the simulated period.`);
+  if (day.closed) return { bookings: [], presence: [], gaps: [], cleaning: [] };
+  const { a, pattern, people, teams, manifest } = w;
+  const seed = a.seed;
+  const places = manifest.places;
+  const slotFloor = (t: number) => clamp(Math.floor(t / a.slots.minutes) * a.slots.minutes, 0, DAY_END);
+  const slotCeil = (t: number) => clamp(Math.ceil(t / a.slots.minutes) * a.slots.minutes, 0, DAY_END);
+
+  const dayRng = stream(seed, 'day', date);
+  let dayBookings: Booking[] = [];
+  let dayPresence: PresenceRow[] = [];
+  const gaps: GapRow[] = [];
+  // Each person's desk, booking and presence rows today (for the actions).
+  const occupants = new Map<string, Occupant>();
+  const occupant = (personId: string, desk: number): Occupant => {
+    let o = occupants.get(personId);
+    if (!o) occupants.set(personId, (o = { person: personId, desk, booking: null, parts: [] }));
+    return o;
+  };
+  const sit = (place: number, visit: Visit, personId: string | null) => {
+    const id = (places[place] as Place).id;
+    const parts: [number, number][] = visit.lunch
+      ? [[visit.arrive, visit.lunch[0]], [visit.lunch[1], visit.leave]]
+      : [[visit.arrive, visit.leave]];
+    for (const [s, e] of parts) {
+      const start = Math.round(s), end = Math.round(e);
+      if (end <= start) continue;
+      const row: PresenceRow = { date, place_id: id, person_id: personId, start_min: start, end_min: end };
+      dayPresence.push(row);
+      if (personId) occupant(personId, place).parts.push(row);
+    }
+  };
+  const book = (place: number, from: number, to: number, personId: string | null) => {
+    const start = slotFloor(from), end = slotCeil(to);
+    if (end <= start) return;
+    const row: Booking = { date, place_id: (places[place] as Place).id, person_id: personId, start_min: start, end_min: end };
+    dayBookings.push(row);
+    if (personId) occupant(personId, place).booking = row;
+  };
+
+  // 1. Who plans to come today?
+  const mood = new Map(teams.map((t) => [t.row.team_id, Math.max(0.5, normal(stream(seed, 'mood', date, t.row.team_id), 1, a.teamDayNoise))]));
+  const planned = people.filter((p) => !onLeave(p, day) && stream(seed, 'plan', date, p.id)() < chanceToCome(p, day, mood.get(p.team.row.team_id) ?? 1, a));
+
+  // 2. Bookings are made in advance, in random order; a desk holds at most one booking per day.
+  const booked = new Set<number>();
+  const seated = new Set<number>();
+  const taken = (i: number) => booked.has(i) || seated.has(i);
+  const deskOf = new Map<Person, number>();
+  const wantsToBook = planned.filter((p) => p.books === 'always' || (p.books === 'sometimes' && stream(seed, 'books', date, p.id)() < 0.5));
+  for (const p of shuffle(dayRng, wantsToBook)) {
+    const desk = findDesk(p, taken, dayRng);
+    if (desk < 0) continue;
+    const from = p.wholeDay ? Math.min(a.booking.wholeDayFrom, p.habitArrival - 15) : p.habitArrival - 15;
+    const to = p.wholeDay ? Math.max(a.booking.wholeDayTo, p.habitDeparture + 15) : p.habitDeparture + 15;
+    booked.add(desk);
+    deskOf.set(p, desk);
+    book(desk, from, to, p.id);
+  }
+
+  // 3. On the day: some bookers do not turn up; everybody else gets a concrete arrival, departure and lunch.
+  const showsOnFloor = new Map<number, number>();
+  const walkIns: [Person, Visit][] = [];
+  for (const p of planned) {
+    const r = stream(seed, 'day', date, p.id);
+    const desk = deskOf.get(p);
+    if (desk !== undefined && r() < noShowChance(p, day, a)) continue;
+    const visit = drawVisit(r, p, pattern, w.dailySd, a);
+    const floor = p.team.row.floor;
+    showsOnFloor.set(floor, (showsOnFloor.get(floor) ?? 0) + 1);
+    if (desk !== undefined) {
+      seated.add(desk);
+      sit(desk, visit, p.id);
+    } else walkIns.push([p, visit]);
+  }
+  // Walk-ins take a desk nobody has booked (their usual one if possible).
+  for (const [p, visit] of shuffle(dayRng, walkIns)) {
+    const desk = findDesk(p, taken, dayRng);
+    if (desk < 0) continue;
+    seated.add(desk);
+    sit(desk, visit, p.id);
+  }
+
+  // 4. Guests on the conference floor.
+  const guestCount = clamp(
+    Math.round(w.guestDesks.length * a.guests.demand * (a.demand[day.label] / a.demand.Tue) * day.factor * Math.max(0, normal(dayRng, 1, 0.15))),
+    0, w.guestDesks.length,
+  );
+  for (const desk of shuffle(dayRng, w.guestDesks).slice(0, guestCount)) {
+    const arrive = clamp(normal(dayRng, a.guests.arrival.mean, a.guests.arrival.sd), 7.5 * 60, 16 * 60);
+    const leave = Math.min(arrive + uniform(dayRng, a.guests.stay.min, a.guests.stay.max), 19 * 60);
+    sit(desk, { arrive, leave }, null);
+    if (dayRng() < a.guests.booked) book(desk, arrive - 15, leave + 15, null);
+  }
+
+  // 5. Meeting rooms follow how busy their floor is today.
+  const buildingLevel = [...showsOnFloor.values()].reduce((s, n) => s + n, 0) / Math.max(1, w.officeDesks);
+  for (const i of w.rooms) {
+    const room = places[i] as Place;
+    const level = room.floor <= 1 ? buildingLevel : (showsOnFloor.get(room.floor) ?? 0) / Math.max(1, w.desksOnFloor.get(room.floor) ?? 0);
+    simulateRoom(room, level, stream(seed, 'room', date, room.id), a, dayBookings, dayPresence, date);
+  }
+
+  // The actions, if any: closed floors, people moving (no random numbers from here on).
+  let changes: DayChanges | undefined;
+  if (actions.length > 0) {
+    const reacted = react(w, date, dayBookings, dayPresence, [...occupants.values()], taken, actions);
+    dayBookings = reacted.bookings;
+    dayPresence = reacted.presence;
+    changes = reacted.changes;
+  }
+
+  // 6. Now and then a sensor delivers nothing for a whole day: no presence is recorded for that place.
+  const blind = new Set<string>();
+  for (const p of places) {
+    if (stream(seed, 'outage', date, p.id)() < a.sensorOutage) {
+      blind.add(p.id);
+      gaps.push({ date, place_id: p.id, start_min: 0, end_min: DAY_END });
+    }
+  }
+
+  // 7. Evening cleaning.
+  const cleaning = cleanFloors(manifest, date, stream(seed, 'cleaning', date), a);
+
+  const byPlaceThenTime = (x: { place_id: string; start_min: number }, y: { place_id: string; start_min: number }) =>
+    (w.order.get(x.place_id) ?? 0) - (w.order.get(y.place_id) ?? 0) || x.start_min - y.start_min;
+  const rows: DayRows = {
+    bookings: dayBookings.sort(byPlaceThenTime),
+    presence: dayPresence.filter((r) => !blind.has(r.place_id)).sort(byPlaceThenTime),
+    gaps,
+    cleaning,
+  };
+  if (changes) rows.changes = changes;
+  return rows;
+}
+
+// --- actions --------------------------------------------------------------------------------------------
+
+/** A person's desk today with their booking and presence rows (as drawn, before sensor gaps are applied). */
+interface Occupant {
+  person: string;
+  desk: number;
+  booking: Booking | null;
+  /** Presence rows in time order: one, or two around a lunch break; none for a no-show. */
+  parts: PresenceRow[];
+}
+
+/** Where a person's booking and presence go from a minute on. place null: no desk, gone home. */
+interface Step {
+  place: number | null;
+  from: number;
+  /** The presence running at `from` continues only after the walk to the new desk. */
+  walk: boolean;
+}
+
+/**
+ * Applies the actions to a drawn day (rules in docs/DATA_CONTRACT.md › Actions). Actions and arrivals are handled
+ * in time order; people are placed in the order of their desks, new desks are searched in a fixed order. Returns
+ * new booking and presence rows; rows that end before an action are the same as before.
+ */
+function react(
+  w: World, date: string, bookings: Booking[], presence: PresenceRow[], occupants: Occupant[],
+  taken: (i: number) => boolean, actions: readonly FloorAction[],
+): { bookings: Booking[]; presence: PresenceRow[]; changes: DayChanges } {
+  const places = w.manifest.places;
+  const place = (i: number) => places[i] as Place;
+  const normalized = normalizeActions(actions, (f) => w.officeFloors.has(f));
+  const closures = closuresOf(normalized);
+
+  // Free desks: nobody booked or used them today, on an office floor. A move takes one for the rest of the day.
+  const free = w.officeDeskList.filter((i) => !taken(i));
+  const claimed = new Set<number>();
+  const closed = new Set<number>();
+  const paths = new Map<Occupant, Step[]>(occupants.map((o) => [o, [{ place: o.desk, from: 0, walk: false }]]));
+  const moves: Move[] = [];
+  const now = (o: Occupant) => (paths.get(o)?.at(-1) as Step).place;
+  const arrives = (o: Occupant) => o.parts[0]?.start_min ?? Infinity;
+  const leaves = (o: Occupant) => o.parts.at(-1)?.end_min ?? -Infinity;
+
+  /** Same wing first, then the nearest floor (the lower one on a tie), then the lowest desk number. */
+  const freeDesk = (from: Place): number => {
+    let best = -1, bestWing = 2, bestDistance = Infinity;
+    for (const i of free) {
+      const p = place(i);
+      if (claimed.has(i) || closed.has(p.floor)) continue;
+      const wing = p.wing === from.wing ? 0 : 1;
+      const distance = Math.abs(p.floor - from.floor);
+      if (wing < bestWing || (wing === bestWing && distance < bestDistance)) {
+        best = i;
+        bestWing = wing;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  };
+  const relocate = (o: Occupant, minute: number, walk: boolean) => {
+    const from = now(o) as number;
+    const to = freeDesk(place(from));
+    if (to >= 0) claimed.add(to);
+    paths.get(o)?.push({ place: to >= 0 ? to : null, from: minute, walk: walk && to >= 0 });
+    moves.push({ person_id: o.person, from: place(from).id, to: to >= 0 ? place(to).id : null, minute });
+  };
+
+  // People who arrive while their floor is closed look for a desk when they arrive.
+  const arrivals = occupants.filter((o) => o.parts.length > 0).sort((x, y) => arrives(x) - arrives(y) || x.desk - y.desk);
+  let next = 0;
+  const arriveBefore = (minute: number) => {
+    for (; next < arrivals.length && arrives(arrivals[next] as Occupant) < minute; next++) {
+      const o = arrivals[next] as Occupant;
+      const at = now(o);
+      if (at !== null && closed.has(place(at).floor)) relocate(o, arrives(o), false);
+    }
+  };
+  for (let i = 0; i < normalized.length;) {
+    // Actions at the same minute take effect together, so nobody is sent to a floor that closes at the same time.
+    const t = (normalized[i] as FloorAction).minute;
+    arriveBefore(t);
+    const closing = new Set<number>();
+    for (; i < normalized.length && (normalized[i] as FloorAction).minute === t; i++) {
+      const act = normalized[i] as FloorAction;
+      if (act.kind === 'open') closed.delete(act.floor);
+      else {
+        closed.add(act.floor);
+        closing.add(act.floor);
+      }
+    }
+    // Bookings that have not ended move now, and so does everybody who is in (or at lunch) at t.
+    const affected = occupants.filter((o) => {
+      const at = now(o);
+      if (at === null || !closing.has(place(at).floor)) return false;
+      return (o.booking !== null && o.booking.end_min > t) || (arrives(o) < t && leaves(o) > t);
+    });
+    for (const o of affected.sort((x, y) => (now(x) as number) - (now(y) as number))) relocate(o, t, true);
+  }
+  arriveBefore(Infinity);
+
+  // Rewrite the rows of everybody who moved: each step of their path gets the part of the booking and presence
+  // from its minute to the next step's.
+  const walkMinutes = w.a.moves.walkMinutes;
+  const moved = occupants.filter((o) => (paths.get(o)?.length ?? 0) > 1);
+  const replaced = new Set<object>();
+  for (const o of moved) {
+    if (o.booking) replaced.add(o.booking);
+    for (const r of o.parts) replaced.add(r);
+  }
+  const newBookings = bookings.filter((r) => !replaced.has(r));
+  const newPresence = presence.filter((r) => !replaced.has(r));
+  for (const o of moved) {
+    const steps = paths.get(o) ?? [];
+    steps.forEach((s, k) => {
+      if (s.place === null) return;
+      const id = place(s.place).id;
+      const until = steps[k + 1]?.from ?? DAY_END;
+      if (o.booking) {
+        const start = Math.max(o.booking.start_min, s.from), end = Math.min(o.booking.end_min, until);
+        if (end > start) newBookings.push({ date, place_id: id, person_id: o.person, start_min: start, end_min: end });
+      }
+      for (const r of o.parts) {
+        const start = s.walk && r.start_min < s.from ? s.from + walkMinutes : Math.max(r.start_min, s.from);
+        const end = Math.min(r.end_min, until);
+        if (end > start) newPresence.push({ date, place_id: id, person_id: o.person, start_min: start, end_min: end });
+      }
+    });
+  }
+
+  // Meeting rooms on a closed floor are empty: a row running at the closing time ends then, rows that would start
+  // while the floor is closed are dropped.
+  const roomRows = <T extends { place_id: string; start_min: number; end_min: number }>(rows: T[]): T[] => {
+    if (closures.length === 0) return rows;
+    return rows.flatMap((r) => {
+      const i = w.order.get(r.place_id);
+      const p = i === undefined ? undefined : place(i);
+      if (!p || p.kind !== 'room') return [r];
+      let end = r.end_min;
+      for (const c of closures) {
+        if (c.floor !== p.floor) continue;
+        if (r.start_min >= c.from && r.start_min < c.to) return [];
+        if (r.start_min < c.from && c.from < end) end = c.from;
+      }
+      return end === r.end_min ? [r] : [{ ...r, end_min: end }];
+    });
+  };
+
+  const gone = moved.filter((o) => (paths.get(o)?.at(-1) as Step).place === null).length;
+  return {
+    bookings: roomRows(newBookings),
+    presence: roomRows(newPresence),
+    changes: { actions: normalized, closures, moves, moved: moved.length - gone, withoutDesk: gone },
   };
 }
 

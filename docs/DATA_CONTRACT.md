@@ -115,6 +115,8 @@ already compressed).
 - A slot is **booked** when a booking covers at least half of it.
 - A slot is **used** when sensor presence adds up to at least half of it.
 - Any sensor gap in a slot makes it **no data**.
+- A slot is **closed** when the place's floor is closed by an action for at least half of it (see Actions below);
+  this wins over everything else, also over "no data".
 
 | Code | State | Booked | Used |
 |---|---|---|---|
@@ -123,6 +125,7 @@ already compressed).
 | `2` | booked, not used (no-show) | yes | no |
 | `3` | used without booking | no | yes |
 | `-` | no data | – | – |
+| `x` | closed (only in a day recalculated with actions) | – | – |
 
 A booked desk whose owner is out for lunch therefore shows `2` for that half hour – that is what a desk sensor
 would report. A **whole-day no-show** is a desk booking without any presence at that desk on that day.
@@ -134,6 +137,8 @@ KPIs (desks only, rooms are never mixed in), see `src/data/occupancy.ts`:
 - no-show rate = no-shows / booked desks
 - peak = highest utilisation of the day
 
+A closed desk counts as a desk with data that is free.
+
 The side panel shows them for the selected half hour. When no desk in the whole building is booked or used in it
 (nights, early mornings), it shows them for the building's busiest half hour of the day instead and says so
 (`reportSlot` in `src/data/occupancy.ts`); the 3D view keeps showing the selected time. With a floor open the
@@ -143,7 +148,9 @@ figures are that floor's at the building's busiest half hour, so the floor's own
 
 `deriveOccupancy` also counts, for every open day and floor, from the events (not from the half-hour states, so a
 desk whose sensor delivered nothing still counts as booked): booked desks, used desks, booked desks nobody used all
-day (desks with a sensor gap left out) and booked desks with a sensor gap (`OccupancyDay.floorCounts`).
+day (desks with a sensor gap left out) and booked desks with a sensor gap (`OccupancyDay.floorCounts`). They count
+desks, not bookings: on a day recalculated with actions a moved booking covers two desks, so the app takes the
+share of bookings nobody used all day (in "How this is calculated") from the unchanged day, like "Floors needed".
 
 Floors needed (`src/data/floorsNeeded.ts`), for the office floors (the floors with teams, levels 2–14):
 
@@ -155,5 +162,41 @@ Floors needed (`src/data/floorsNeeded.ts`), for the office floors (the floors wi
 
 The rule uses only the bookings, which are known in the morning. The desks really used that day are shown next to
 it as a check afterwards. On the simulated data no open day has more used office desks than the open floors hold.
+
+## Actions: closing a floor during the day
+
+The tables are the day as it would run without anybody intervening. A day can be recalculated with **actions**
+(`src/data/actions.ts`): `{ kind: 'close' | 'open', floor, minute }`, office floors only (levels 2–14). The
+simulation (`tools/simulate.ts › simulateDay`) draws the day exactly as for the tables, then applies the actions in a
+step that uses no random numbers. The app does this in the browser for the selected day (`src/data/whatIf.ts`); the
+Parquet files never change and nothing is stored. The simulation takes any minute; the app's Close and Reopen buttons
+use the start of the half hour on the clock, so a closed floor's desks turn grey at once (the half rule above).
+
+Actions are taken in time order; actions at the same minute take effect together (nobody is sent to a floor that
+closes at that minute). Closing a closed floor, opening an open one, and a close and an open of the same floor at the
+same minute change nothing and are dropped. Rules, with a floor F closed at minute t:
+
+1. **People with a desk on F** who have a booking that has not ended, or who arrived before t and leave after t (also
+   when at lunch), move at t, in the order of their desks on F. Somebody at the desk at t gets up at t and sits down
+   at the new desk after a walk (`moves.walkMinutes` in `tools/assumptions.ts`, 10 minutes); lunch break and leaving
+   time stay as they were. A booking is split at t: the old desk until t, the new desk for the rest.
+2. **People without such a booking who arrive at or after t** while F is closed look for a desk when they arrive
+   (no walk).
+3. **The new desk** is an office desk nobody booked or used that day in the unchanged run and nobody has taken by a
+   move yet, on a floor that is open at that moment. Same wing first, then the nearest floor (the lower one on a
+   tie), then the lowest desk number (catalogue order). So there is still at most one person per desk and day.
+4. **No free desk:** the person goes home; their booking and presence end at t.
+5. **Meeting rooms on F:** a booking or presence running at t ends at t; rows that would start while F is closed do
+   not take place. Meetings that start after F is reopened take place as planned.
+6. **Reopening F at t2:** people without a booking who arrive at or after t2 sit on F again, at the desk they had in
+   the unchanged run. Nobody moves back.
+
+Not affected: everything before t, guests on level 1, sensor gaps (a desk without data shows no presence, also for
+somebody who moved there), cleaning rounds. The half-hour states mark F's slots as closed (`x`) from t on.
+
+Returned with the day's rows (`DayChanges`): the actions that took effect, the closures per floor, every move
+(person, old desk, new desk or none, minute), **moved** (people whose booking or seat moved and who kept a desk,
+including bookings of people who then do not come – the building cannot know that at t) and **without a desk**.
+Together they are everybody with a desk or booking on F after t.
 
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

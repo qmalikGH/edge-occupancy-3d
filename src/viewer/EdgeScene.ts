@@ -26,6 +26,7 @@ export const STATE_COLOR: Record<DeskState, string> = {
   used: '#2563eb',
   noshow: '#f97316',
   walkin: '#14b8a6',
+  closed: '#475569',
   unknown: '#7c8794',
 };
 
@@ -34,6 +35,7 @@ export const STATE_LABEL: Record<DeskState, string> = {
   used: 'Booked and used',
   noshow: 'Booked, not used',
   walkin: 'Used without booking',
+  closed: 'Closed',
   unknown: 'No data',
 };
 
@@ -70,7 +72,7 @@ const LIGHT = {
   atrium: 1400, // point lights, candela
   hemiDay: 0.9,
   hemiNight: 0.55,
-  /** Window glow at night: every floor at least WINDOW_BASE of the full glow, busy floors up to 1. */
+  /** Window glow at night: every open floor at least WINDOW_BASE of the full glow, busy floors up to 1. */
   window: 2.6,
   windowBase: 0.35,
   laternPool: 0.85,
@@ -150,6 +152,8 @@ export class EdgeScene {
   private lampMaterials: { mat: THREE.MeshStandardMaterial; base: number; dayShare: number }[] = [];
   private daylight: Daylight = { dir: [-0.6, 0.3, 0.75], sun: 1, warmth: 0, night: 0 };
   private floorLights = new Map<number, number>();
+  /** Floors closed by an action: no base glow at night, only the cleaning crew lights them. */
+  private closedFloors = new Set<number>();
   private view: View = { mode: 'building' };
   /** Zoom at which the whole island fits the view (depends on the aspect ratio). */
   private islandZoom = 1;
@@ -461,12 +465,19 @@ export class EdgeScene {
     this.applyFloorLights();
   }
 
+  /** Floors closed by an action at the shown time: their windows stay dark at night. */
+  setClosedFloors(floors: Set<number>): void {
+    this.closedFloors = floors;
+    this.applyFloorLights();
+  }
+
   private applyFloorLights(): void {
     const night = this.daylight.night;
     for (const f of this.floors) {
       if (!f) continue;
       const lit = Math.min(1, this.floorLights.get(f.level) ?? 0);
-      const glow = night * LIGHT.window * (LIGHT.windowBase + (1 - LIGHT.windowBase) * lit);
+      const base = this.closedFloors.has(f.level) ? 0 : LIGHT.windowBase;
+      const glow = night * LIGHT.window * (base + (1 - base) * lit);
       for (const m of f.glass) m.emissiveIntensity = glow;
     }
     this.invalidate();
