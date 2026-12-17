@@ -93,7 +93,6 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
 
 ## Known rough edges
 
-- Exploded view has no per-floor labels yet.
 - The per-slot no-show rate includes lunch breaks and late arrivals (sensor view); whole-day no-shows are
   about 12% of desk bookings. "How this is calculated" shows both for the selected day.
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
