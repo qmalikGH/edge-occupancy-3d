@@ -71,10 +71,13 @@ Mon 6 · Tue 10 · Wed 8 · Thu 9 · [Fri 3]
 - The week line follows the selected week; a click on a day selects it; closed days show "–".
 - Levels 0 and 1 have no mark. If all floors are needed: "All 13 office floors are needed".
 - The result belongs to the day. It does not change with the clock.
+- At night the list shows the building's busiest half hour (`reportSlot`), as today. Heading, bars and labels use the
+  same half hour, so the label of a floor never contradicts the list.
 
 Exploded view: a column of labels to the left of the tower, one per floor, e.g. `● Level 12 · 24%`. Floors that could
 stay closed are dimmed. The column stays beside the tower when the view is rotated. A click opens the floor. If the
-floors are closer together than 14 px (phones), the labels are hidden; the list below has the same numbers.
+floors are closer together than 14 px (phones), the labels are hidden; the list below has the same numbers. Without WebGL
+there are no labels; list and panel keep working.
 
 Panel "How this is calculated": covers the side panel, closes with a button or Esc. It uses the figures of the
 selected day, for example:
@@ -91,7 +94,7 @@ Not considered: teams sitting together, meeting rooms on the closed floors.
 
 Below it one short rule each for utilisation, booking rate, no-show rate and peak. No-show rate explains the
 difference: the KPI counts booked desks that are empty in this half hour (lunch, late arrivals); next to it the share
-of bookings nobody used all day.
+of bookings nobody used all day. One sentence says when the figures are those of the busiest half hour.
 
 ## Files and interfaces
 
@@ -100,10 +103,10 @@ of bookings nobody used all day.
 - `src/data/derive.ts`, `src/data/types.ts`: `OccupancyDay` gets, per floor, the number of booked desks, of used desks
   and of bookings nobody used. They must come from `fact_booking` and `fact_presence`, **not** from the half-hour
   states: a desk with a sensor gap has state "no data" all day and its booking would be lost.
-- `src/viewer/EdgeScene.ts`, `EdgeViewer.tsx`: labels as HTML elements over the canvas, moved in the render loop; a new
-  setter for text and mark per floor. Rendering stays on demand.
+- `src/viewer/EdgeScene.ts`, `EdgeViewer.tsx`: labels as HTML elements over the canvas (inside `.viewer`, not shown
+  with the no-WebGL picture), moved in the render loop; a new setter for text and mark per floor. Rendering stays on demand.
 - `src/App.tsx`, `src/styles.css`: floor list, week line, panel. New components go into their own files; `App.tsx` is
-  already 338 lines.
+  already 374 lines.
 - Docs: README, ROADMAP, VIEWER (labels), DATA_CONTRACT (the rule), the no-show line in `CLAUDE.md`.
 
 ## Plan
@@ -119,7 +122,8 @@ Checks Claude can run itself:
 - [ ] Test on the simulated data: 24 April gives levels 3, 7, 12 with 393 needed and 428 open desks; on none of the
       36 open days were more office desks used than the open floors have
 - [ ] Test: a booked desk with a sensor gap still counts as booked
-- [ ] At 1440 × 900 the floor list shows all 15 floors without scrolling
+- [ ] At 1440 × 900: by day the floor list shows all 15 floors without scrolling; in the start view (21:30, with the
+      note about the busiest half hour) result, week line and the first floors are visible, the list may scroll as today
 - [ ] Labels stay beside the tower at four rotations, by day and by night; no console errors
 
 What Q looks at in the browser:
