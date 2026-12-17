@@ -33,15 +33,19 @@ Rules 5 and 6 are enforced by `.claude/hooks/guard.mjs`. If it blocks you, do no
 
 ## How we work
 
-Every change goes through the same four steps. One task per session; start a fresh session for the next.
+Every change goes through the same four steps, all in one session: one roadmap step (or one change) per session,
+from spec to pull request. Start a fresh session for the next one. Do not start extra sessions for parts of the same
+change; use agents in this session for independent reading and reviewing.
 
 1. **Explore** – read the relevant code and docs, change nothing.
-2. **Spec and plan** – `/spec <idea>` interviews Q and writes `docs/specs/<date>-<slug>.md`. Wait for Q's OK.
-   Skip the spec only if the whole diff fits in one sentence; then state the plan in chat and wait.
-3. **Implement** – `/implement <spec>` on a branch `<type>/<slug>` (`feat`, `fix`, `chore`, `docs`, `model`).
+2. **Spec and plan** – `/spec <idea>` interviews Q, creates the branch `<type>/<slug>` (`feat`, `fix`, `chore`,
+   `docs`, `model`) from `origin/main` and commits `docs/specs/<date>-<slug>.md` there. Wait for Q's OK. Skip the
+   spec only if the whole diff fits in one sentence; then state the plan in chat and wait.
+3. **Implement** – `/implement <spec>` on the same branch; spec and code go into one pull request.
    The Stop hook runs typecheck and tests whenever code changed; a turn cannot end while they fail.
-4. **Review and pull request** – in a **new session**: `/review-branch <spec>` (a reviewer subagent checks
-   the diff against the spec and the hard rules). Then `/open-pr` when Q says so. Q merges on GitHub.
+4. **Review and pull request** – `/review-branch <spec>` in the same session: several agents that see only the
+   spec and the diff check it independently, and one more agent tries to refute each finding. Then `/open-pr` when
+   Q says so. Q merges on GitHub.
 
 ## Commands
 
