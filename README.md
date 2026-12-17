@@ -30,9 +30,15 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
+- **What if a floor closes:** open an office floor, set the clock and press "Close this floor from 11:00". The day
+  is calculated again in the browser: from 11:00 nobody sits there, the people from that floor walk to free desks on
+  other floors (same wing first, then the nearest floor), and those who find none go home. A line at the top of the
+  side panel says how many moved and how many found no desk; Reset brings the day back. Everything before 11:00 stays
+  as it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where
+  its user went. Several floors can be closed and reopened; the changes are kept per day until Reset or a reload.
 
-Status: steps 1 to 3 of the roadmap (viewer, occupancy generator, floors needed), the night look, and hosting
-on Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 to 3 and 5 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts),
+the night look, and hosting on Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
@@ -41,7 +47,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -121,6 +127,9 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 - **Sensor gaps.** About one desk-day in 300 has no data.
 - **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
   through the floors from the top, 35–55 minutes per floor.
+- **A closed floor** (only when a visitor closes one): people walk about 10 minutes to a free desk, one nobody has
+  booked or used that day. The search has no random draw, so the same actions always give the same day; the
+  rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
 
 What comes out (ordinary days, whole building): peak desk utilisation of about 68% on Tuesdays, 62% on
 Thursdays, 57% on Wednesdays, 40% on Mondays and 18% on Fridays.
@@ -149,8 +158,8 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 |---|---|---|
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
-| Occupancy generator | `tools/` | Simulation, assumptions, calibration; writes the Parquet tables to `public/data/` |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`) |
+| Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`) and the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
 | UI | `src/App.tsx`, `src/ui/`, `src/styles.css` | Plain React and CSS; floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |

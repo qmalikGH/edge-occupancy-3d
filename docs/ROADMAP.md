@@ -82,13 +82,18 @@ Done when: every number on screen can be traced to a rule written in the app.
   seconds; with software rendering it is done after 4.7 s; not yet tried on such a machine).
 - Q decides repository name, visibility, licence and domain.
 
-## Step 5 – The simulation reacts
+## Step 5 – The simulation reacts ✅ (done)
 
 Spec: `docs/specs/2026-12-17-simulation-reacts.md`
 
-- Today a whole day is calculated in advance. New: the day runs in time steps and accepts actions in between;
-  the first action is closing or opening a floor. People on a closed floor move to a free desk or find none.
-- The visitor can close a floor by hand.
+- ✅ The day simulation takes timed actions: close or open an office floor at a minute of the day
+  (`tools/simulate.ts › simulateDay`, `src/data/actions.ts`). People on a closed floor walk to a free desk elsewhere
+  or go home; bookings move with them; meetings there end. The step after the drawn day uses no random numbers, so an
+  action at 11:00 changes nothing before 11:00 and the same actions always give the same day. Without actions the
+  rows are exactly the generator's (the Parquet files did not change).
+- ✅ The visitor closes and reopens floors by hand; the selected day is recalculated in the browser in a few
+  milliseconds (`src/data/whatIf.ts`). A line in the side panel with the counts and Reset; closed floors grey in
+  3D, dark at night, marked in the floor list and on the labels. "Floors needed" stays the plan of the unchanged day.
 
 Done when: closing a floor in the app makes people move, the same actions always give the same day, and a day
 without actions gives the same data as today.

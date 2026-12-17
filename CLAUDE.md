@@ -49,7 +49,7 @@ Every change goes through the same four steps. One task per session; start a fre
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, legal page
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, legal page
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables + meta.json to public/data/ (git-ignored, deterministic)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
@@ -64,11 +64,13 @@ No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build o
 ```
 public/            edge.glb, manifest.json (written by model/), data/*.parquet + meta.json (from tools/, git-ignored),
                    og-image.jpg (link preview and no-WebGL picture, see docs/VIEWER.md)
-tools/             generate.ts (CLI) · simulate.ts (the simulation → tables, pure) · assumptions.ts (all invented numbers)
+tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at a time, optionally with actions → tables, pure)
+                   assumptions.ts (all invented numbers)
                    parquet.ts (writer) · calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json
 src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
                    states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
                    floorsNeeded.ts (how many floors would be enough) · types.ts · manifest.ts (parser, knows the German keys)
+                   actions.ts (close/open a floor) · whatIf.ts (a day recalculated in the browser with tools/simulate.ts)
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
                    labels.ts (floor labels in the exploded view, pure geometry)

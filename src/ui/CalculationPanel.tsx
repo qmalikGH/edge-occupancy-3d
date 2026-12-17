@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { DayChanges } from '../data/actions';
 import type { DayFloorPlan } from '../data/floorsNeeded';
 import type { Kpis } from '../data/occupancy';
 import { andList, levelList, num, pct } from './format';
@@ -20,11 +21,13 @@ interface Props {
   clockLabel: string;
   /** Booked desks nobody used all day, out of the booked desks with sensor data (same scope as the figures). */
   wholeDay: { unused: number; basis: number } | null;
+  /** The selected day's actions ("Level 8 closed from 11:00") and what they did; null without actions. */
+  whatIf: { title: string; changes: DayChanges; walkMinutes: number } | null;
   onClose: () => void;
 }
 
 /** "How this is calculated": every number on screen with the rule and the counts behind it, for the selected day. */
-export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, onClose }: Props) {
+export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, whatIf, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const c = k.counts;
@@ -64,6 +67,28 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
         floors, it takes the one with the most bookings on it, so the fewest people move. Not considered: teams sitting
         together, meeting rooms on the closed floors.
       </p>
+
+      {whatIf && (
+        <>
+          <h3>What if · {whatIf.title}</h3>
+          <ol className="steps">
+            <li>
+              People at a desk on a closed floor get up at the closing time and sit down at a free desk about{' '}
+              {whatIf.walkMinutes} minutes later. Free means nobody booked or used it that day, on an open office floor:
+              same wing first, then the nearest floor, then the lowest desk number.
+            </li>
+            <li>Bookings that have not ended move with them. People who arrive later go straight to their new desk; people without a booking look for one when they arrive.</li>
+            <li>If no desk is free, the person goes home and the booking ends.</li>
+            <li>Meetings on a closed floor end at the closing time; meetings that would start while it is closed do not take place.</li>
+            <li>A reopened floor takes people without a booking who arrive after that. Nobody moves back.</li>
+          </ol>
+          <p>
+            {num(whatIf.changes.moved)} {whatIf.changes.moved === 1 ? 'person' : 'people'} moved, {num(whatIf.changes.withoutDesk)} found
+            no desk (bookings of people who then do not come move too). The figures at the top and the 3D view show the
+            day with these changes; “Floors needed” above is the plan of the unchanged day.
+          </p>
+        </>
+      )}
 
       <h3>The figures at the top · {scope}, {reportLabel}</h3>
       {busiest && <p>No desk is booked or used at {clockLabel}, so these are the figures for {reportLabel}, the building’s busiest half hour of the day.</p>}

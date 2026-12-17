@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cleaningAt, slotLabel } from './data/derive';
+import { type Closure, closureAt, type FloorAction, normalizeActions, toggleAction } from './data/actions';
+import { cleaningAt, type DayDeriver, slotLabel } from './data/derive';
 import { FLOOR_BUFFER, floorPlanForDay, officeFloors } from './data/floorsNeeded';
 import { loadManifest } from './data/manifest';
 import { loadOccupancy } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
+import { createWhatIf, WALK_MINUTES } from './data/whatIf';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
-import { fmtDate, pct } from './ui/format';
+import { fmtDate, num, pct } from './ui/format';
 import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
 import type { FloorLabel } from './viewer/labels';
@@ -52,6 +54,16 @@ function defaultDay(occ: Occupancy): number {
   return i >= 0 ? i : Math.max(0, occ.days.findIndex((d) => !d.closed));
 }
 
+/** "Level 8 closed from 11:00 · Level 5 closed 11:40–14:00": closures per floor, the earliest first. */
+function closureText(closures: readonly Closure[], manifest: Manifest): string {
+  const floors = [...new Set([...closures].sort((a, b) => a.from - b.from || a.floor - b.floor).map((c) => c.floor))];
+  return floors.map((floor) => {
+    const spans = closures.filter((c) => c.floor === floor)
+      .map((c) => (c.to >= DAY_MINUTES ? `from ${slotLabel(c.from)}` : `${slotLabel(c.from)}–${slotLabel(c.to)}`));
+    return `${manifest.floors[floor]?.name ?? `Level ${floor}`} closed ${spans.join(' and ')}`;
+  }).join(' · ');
+}
+
 /** Links to legal.html; on every screen, including loading and errors, so they are always reachable. */
 function LegalLinks() {
   return (
@@ -63,7 +75,10 @@ function LegalLinks() {
 
 export function App() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
-  const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
+  /** The data as loaded, and a deriver for days recalculated with actions. */
+  const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
+  /** Actions per date ("What if"): kept in memory until Reset or a reload. */
+  const [actions, setActions] = useState<Map<string, FloorAction[]>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   /** Set when the 3D view cannot run; the rest of the app keeps working. */
@@ -100,11 +115,20 @@ export function App() {
       .then(async (m) => [m, await loadOccupancy(`${BASE}data/`, m)] as const)
       .then(([m, o]) => {
         setManifest(m);
-        setOccupancy(o);
-        setDay(defaultDay(o));
+        setLoaded(o);
+        setDay(defaultDay(o.occupancy));
       })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  // What the app shows: the loaded days, with the days that have actions recalculated (src/data/whatIf.ts).
+  // "Floors needed" keeps using the loaded data: it is the morning plan of the unchanged day.
+  const baseline = loaded?.occupancy ?? null;
+  const whatIf = useMemo(() => (manifest && loaded ? createWhatIf(manifest, loaded.deriveDay) : null), [manifest, loaded]);
+  const occupancy = useMemo(() => {
+    if (!baseline || !whatIf || actions.size === 0) return baseline;
+    return { ...baseline, days: baseline.days.map((d) => whatIf(d, actions.get(d.date) ?? [])) };
+  }, [baseline, whatIf, actions]);
 
   // The data has half-hour slots; the clock (and the sun) move in minutes.
   const slot = occupancy
@@ -138,7 +162,7 @@ export function App() {
     return lights;
   }, [manifest, occupancy, day, slot, minute]);
 
-  const weeks = useMemo(() => (occupancy ? groupWeeks(occupancy) : []), [occupancy]);
+  const weeks = useMemo(() => (baseline ? groupWeeks(baseline) : []), [baseline]);
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
   // The side panel reports on the selected half hour, or on the building's busiest one of the day while nobody is in
@@ -148,25 +172,51 @@ export function App() {
   const openLevel = view.mode === 'floor' ? view.level : undefined;
   const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
-  // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only.
-  const office = useMemo(() => (occupancy ? officeFloors(occupancy) : []), [occupancy]);
+  // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only, on the loaded data.
+  const office = useMemo(() => (baseline ? officeFloors(baseline) : []), [baseline]);
   const weekOf = useMemo(() => weeks.find((w) => w.includes(day)) ?? [], [weeks, day]);
   const weekPlans = useMemo((): WeekDayPlan[] => {
-    if (!manifest || !occupancy) return [];
+    if (!manifest || !baseline) return [];
     return weekOf.flatMap((i) => {
-      const d = occupancy.days[i];
+      const d = baseline.days[i];
       if (!d) return [];
-      const w: WeekDayPlan = { index: i, label: d.label, date: d.date, plan: floorPlanForDay(occupancy, i, manifest) };
+      const w: WeekDayPlan = { index: i, label: d.label, date: d.date, plan: floorPlanForDay(baseline, i, manifest) };
       if (d.closed) w.closed = d.closed;
       return [w];
     });
-  }, [manifest, occupancy, weekOf]);
+  }, [manifest, baseline, weekOf]);
   const plan = weekPlans.find((w) => w.index === day)?.plan ?? null;
+
+  // What if: the selected day's actions and what they did.
+  const changes = occupancy?.days[day]?.changes;
+  const closures = useMemo(() => changes?.closures ?? [], [changes]);
+  // Floors closed at the shown time (3D: dark windows) and at the time the floor list reports on.
+  const closedNow = useMemo(() => new Set(closures.filter((c) => c.from <= minute && minute < c.to).map((c) => c.floor)), [closures, minute]);
+  const listMinute = report.busiest && occupancy ? (occupancy.slotStarts[report.slot] ?? minute) : minute;
+  const closedFrom = useMemo(() => new Map(closures.filter((c) => c.from <= listMinute && listMinute < c.to).map((c) => [c.floor, c.from])), [closures, listMinute]);
+  const act = useCallback((kind: FloorAction['kind'], floor: number) => {
+    setActions((prev) => {
+      const list = normalizeActions(toggleAction(prev.get(date) ?? [], { kind, floor, minute }), (f) => office.includes(f));
+      const next = new Map(prev);
+      if (list.length > 0) next.set(date, list);
+      else next.delete(date);
+      return next;
+    });
+  }, [date, minute, office]);
+  const resetDay = useCallback(() => {
+    setActions((prev) => {
+      const next = new Map(prev);
+      next.delete(date);
+      return next;
+    });
+  }, [date]);
+
   // Labels in the exploded view: the same names, values and marks as the floor list.
   const floorLabels = useMemo((): FloorLabel[] => (manifest?.floors ?? []).map((f) => {
     const u = byFloor.get(f.level);
-    return { level: f.level, name: f.name, value: u !== undefined ? pct(u) : '–', mark: floorMark(f.level, plan, office) };
-  }), [manifest, byFloor, plan, office]);
+    const value = closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
+    return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
+  }), [manifest, byFloor, plan, office, closedFrom]);
   // Bookings nobody used all day, for the same desks as the figures at the top (whole building or the open floor).
   const wholeDay = useMemo(() => {
     const counts = occupancy?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);
@@ -221,6 +271,8 @@ export function App() {
 
   const place = selected ? manifest.places.find((p) => p.id === selected) : undefined;
   const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
+  // Moves from or to the selected desk (What if), in time order.
+  const deskMoves = place ? (changes?.moves ?? []).filter((m) => m.from === place.id || m.to === place.id) : [];
   const floorInfo = openLevel !== undefined ? manifest.floors[openLevel] : undefined;
   const dayInfo = occupancy.days[day];
   const weekIdx = Math.max(0, weeks.findIndex((w) => w.includes(day)));
@@ -269,6 +321,7 @@ export function App() {
           selected={selected}
           daylight={light}
           floorLights={floorLights}
+          closedFloors={closedNow}
           floorLabels={floorLabels}
           insetBottom={dockHeight}
           onViewRequest={go}
@@ -293,7 +346,7 @@ export function App() {
         <div className="dock" ref={dockRef}>
           {!viewerProblem && (
             <div className="legend">
-              {LEGEND.map((s) => (
+              {(closures.length > 0 ? [...LEGEND, 'closed' as const] : LEGEND).map((s) => (
                 <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
               ))}
             </div>
@@ -353,6 +406,17 @@ export function App() {
       </main>
 
       <aside className="side">
+        {changes && (
+          <section className="whatif" aria-live="polite">
+            <h2>What if · {closureText(closures, manifest)}</h2>
+            <div className="whatif-row">
+              <span>
+                {num(changes.moved)} {changes.moved === 1 ? 'person' : 'people'} moved · {num(changes.withoutDesk)} without a desk
+              </span>
+              <button className="link" onClick={resetDay}>Reset</button>
+            </div>
+          </section>
+        )}
         {explaining ? (
           <CalculationPanel
             dayLabel={dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''}
@@ -366,6 +430,7 @@ export function App() {
             busiest={report.busiest}
             clockLabel={slotLabel(minute)}
             wholeDay={wholeDay}
+            whatIf={changes ? { title: closureText(closures, manifest), changes, walkMinutes: WALK_MINUTES } : null}
             onClose={closeExplanation}
           />
         ) : (
@@ -373,6 +438,11 @@ export function App() {
             <section>
               <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
               <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
+              {floorInfo && office.includes(floorInfo.level) && (
+                closureAt(closures, floorInfo.level, minute)
+                  ? <button className="floor-action" onClick={() => act('open', floorInfo.level)}>Reopen from {slotLabel(minute)}</button>
+                  : <button className="floor-action" onClick={() => act('close', floorInfo.level)}>Close this floor from {slotLabel(minute)}</button>
+              )}
               {report.busiest && (
                 <p className="note">
                   No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
@@ -401,6 +471,13 @@ export function App() {
                       : 'Guest desk, no fixed team'}
                   </p>
                 )}
+                {deskMoves.map((m, i) => (
+                  <p key={i} className="muted move">
+                    {m.from === place.id
+                      ? (m.to ? `${slotLabel(m.minute)}: moved to ${m.to}` : `${slotLabel(m.minute)}: no free desk, went home`)
+                      : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
+                  </p>
+                ))}
                 <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
                 <div className="strip" aria-label="Day timeline">
                   {occupancy.slots.map((label, i) => {
@@ -415,6 +492,7 @@ export function App() {
               <FloorList
                 floors={manifest.floors}
                 byFloor={byFloor}
+                closedFrom={closedFrom}
                 heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
                 openLevel={openLevel}
                 day={day}

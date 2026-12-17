@@ -65,6 +65,14 @@ describe('KPIs', () => {
     expect(reportSlot(occ, 0, 0, manifest)).toEqual({ slot: 0, busiest: false });
   });
 
+  it('counts a desk on a closed floor as a free desk with data', () => {
+    // Level 2 closed in slot 1: D1–D4 and the room are 'x'.
+    const closed: Occupancy = { ...occ, days: [{ date: '2026-04-07', label: 'Tue', states: ['1x', '2x', '3x', '-x', '1x', '03'] }] };
+    expect(stateAt(closed, 0, 1, 'D4')).toBe('closed');
+    expect(kpis(closed, 0, 1, manifest).counts).toEqual({ known: 5, booked: 0, used: 1, noshow: 0 });
+    expect(utilisationByFloor(closed, 0, 1, manifest)).toEqual(new Map([[2, 0], [3, 1]]));
+  });
+
   it('treats closed days and unknown places as no data', () => {
     expect(stateAt(occ, 0, 0, 'D1')).toBe('unknown');
     expect(stateAt(occ, 1, 0, 'nope')).toBe('unknown');

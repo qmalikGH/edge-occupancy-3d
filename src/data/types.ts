@@ -1,6 +1,8 @@
 /** Shared types. Coordinates are metres in the model frame: x = east, y = north, z = up. */
+import type { DayChanges } from './actions';
 
-export type DeskState = 'free' | 'used' | 'noshow' | 'walkin' | 'unknown';
+/** 'closed': the place's floor is closed by an action (see actions.ts); it counts as free, with data. */
+export type DeskState = 'free' | 'used' | 'noshow' | 'walkin' | 'closed' | 'unknown';
 
 export type Wing = 'W' | 'S' | 'E';
 
@@ -43,6 +45,7 @@ export type View = { mode: 'building' } | { mode: 'exploded' } | { mode: 'floor'
  * The per-slot view of the data, derived in the app from the fact tables (src/data/derive.ts).
  * For every open day and place: one character per time slot.
  * '0' free · '1' booked and used · '2' booked, not used (no-show) · '3' used without booking · '-' no data
+ * 'x' closed (only in a day recalculated with actions)
  */
 export interface OccupancyDay {
   date: string; // ISO date
@@ -55,6 +58,8 @@ export interface OccupancyDay {
   states?: string[];
   /** Desk counts per floor for the whole day, lowest floor first (open days only). */
   floorCounts?: FloorDayCounts[];
+  /** Set when the day was recalculated with actions: what they did. */
+  changes?: DayChanges;
 }
 
 /**

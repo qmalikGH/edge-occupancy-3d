@@ -1,7 +1,7 @@
 // KPIs on the per-slot view. Type-only imports, so the generator in tools/ can run this file directly in Node.
 import type { DeskState, Manifest, Occupancy, Place } from './types';
 
-const CODE: Record<string, DeskState> = { '0': 'free', '1': 'used', '2': 'noshow', '3': 'walkin' };
+const CODE: Record<string, DeskState> = { '0': 'free', '1': 'used', '2': 'noshow', '3': 'walkin', x: 'closed' };
 
 export function stateAt(occ: Occupancy, day: number, slot: number, id: string): DeskState {
   const i = occ.index.get(id);

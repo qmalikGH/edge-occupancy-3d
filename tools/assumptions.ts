@@ -115,6 +115,11 @@ export const ASSUMPTIONS = {
     adHoc: 0.04, // used without booking, per free half hour (before time of day and demand)
   },
 
+  /** When a floor is closed during the day (roadmap step 5): people at a desk there walk to a free desk elsewhere. */
+  moves: {
+    walkMinutes: 10, // from leaving the old desk to sitting at the new one
+  },
+
   /** Evening cleaning on open days: crews work through the floors from the top, one floor after another. */
   cleaning: {
     crews: 3,
