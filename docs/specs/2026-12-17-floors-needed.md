@@ -1,6 +1,6 @@
 # How many floors are needed
 
-Status: draft · Date: 2026-12-17 · Branch: `feat/floors-needed`
+Status: approved · Date: 2026-12-17 · Branch: `feat/floors-needed`
 
 > Roadmap step 3. The rule written here is later the opponent of the AI operator (roadmap steps 6 and 7).
 
@@ -137,7 +137,7 @@ What Q looks at in the browser:
 
 ## Open questions
 
-None. Calls made by Claude for Q to check: 20% buffer, bookings as the only input, fewest floors before fewest
+None. Calls made by Claude, approved by Q on 2026-12-17: 20% buffer, bookings as the only input, fewest floors before fewest
 moves, breakdown by wing and zone moved to "Later".
 
 ## Review notes
