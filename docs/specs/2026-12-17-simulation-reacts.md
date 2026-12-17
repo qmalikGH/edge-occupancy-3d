@@ -1,6 +1,6 @@
 # The simulation reacts: close a floor, people move
 
-Status: draft · Date: 2026-12-17 · Branch: `feat/simulation-reacts`
+Status: approved · Date: 2026-12-17 · Branch: `feat/simulation-reacts`
 
 > Roadmap step 5. The mechanism the fixed rules (step 6) and the AI operator (step 7) will act through later.
 
@@ -154,7 +154,7 @@ What Q looks at in the browser:
 
 ## Open questions
 
-None. Calls made by Claude for Q to check:
+None. Calls made by Claude, approved by Q on 2026-12-17:
 
 - Office floors only; levels 0 and 1 cannot be closed.
 - Search order for a new desk (same wing, nearest floor) and no random draw in it.
