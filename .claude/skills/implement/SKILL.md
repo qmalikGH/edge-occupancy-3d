@@ -9,8 +9,9 @@ Implement: $ARGUMENTS
 The argument is the path of a spec in `docs/specs/`, or one sentence for a change small enough to need no spec.
 
 1. Read the spec (or the sentence), `CLAUDE.md`, and the files the spec names. Change nothing yet.
-2. Make sure the working tree is clean and `main` is up to date, then create the branch named in the spec:
-   `git switch -c <type>/<slug>`.
+2. The spec's status must be `approved`; if it is not, ask Q. If this session wrote the spec, you are already on
+   its branch: stay there. Otherwise make sure the working tree is clean, `git fetch` and create the branch named
+   in the spec from the current main: `git switch -c <type>/<slug> origin/main`.
 3. Write the numbered plan into the spec's "Plan" section (for a change without a spec: into the chat). Show it
    to Q in German and wait for his OK. If the spec is unclear or wrong, say so now instead of guessing.
 4. Implement step by step against the plan. Add or update tests for behaviour that changed. Run
