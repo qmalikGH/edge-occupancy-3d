@@ -194,15 +194,18 @@ export function App() {
   const closedNow = useMemo(() => new Set(closures.filter((c) => c.from <= minute && minute < c.to).map((c) => c.floor)), [closures, minute]);
   const listMinute = report.busiest && occupancy ? (occupancy.slotStarts[report.slot] ?? minute) : minute;
   const closedFrom = useMemo(() => new Map(closures.filter((c) => c.from <= listMinute && listMinute < c.to).map((c) => [c.floor, c.from])), [closures, listMinute]);
+  // Close and reopen act from the start of the shown half hour, so the desk colours (half-hour states), the floor list,
+  // the labels and the button always agree. The simulation itself takes any minute.
+  const actMinute = occupancy?.slotStarts[slot] ?? minute;
   const act = useCallback((kind: FloorAction['kind'], floor: number) => {
     setActions((prev) => {
-      const list = normalizeActions(toggleAction(prev.get(date) ?? [], { kind, floor, minute }), (f) => office.includes(f));
+      const list = normalizeActions(toggleAction(prev.get(date) ?? [], { kind, floor, minute: actMinute }), (f) => office.includes(f));
       const next = new Map(prev);
       if (list.length > 0) next.set(date, list);
       else next.delete(date);
       return next;
     });
-  }, [date, minute, office]);
+  }, [date, actMinute, office]);
   const resetDay = useCallback(() => {
     setActions((prev) => {
       const next = new Map(prev);
@@ -440,9 +443,9 @@ export function App() {
               <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
               <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
               {floorInfo && office.includes(floorInfo.level) && (
-                closureAt(closures, floorInfo.level, minute)
-                  ? <button className="floor-action" onClick={() => act('open', floorInfo.level)}>Reopen from {slotLabel(minute)}</button>
-                  : <button className="floor-action" onClick={() => act('close', floorInfo.level)}>Close this floor from {slotLabel(minute)}</button>
+                closureAt(closures, floorInfo.level, actMinute)
+                  ? <button className="floor-action" onClick={() => act('open', floorInfo.level)}>Reopen from {slotLabel(actMinute)}</button>
+                  : <button className="floor-action" onClick={() => act('close', floorInfo.level)}>Close this floor from {slotLabel(actMinute)}</button>
               )}
               {report.busiest && (
                 <p className="note">

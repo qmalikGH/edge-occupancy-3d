@@ -2,14 +2,17 @@
  * Checks that the generated tables are consistent and show the patterns the README promises. Runs the real
  * simulation on the real catalogue, so the pattern checks are statistical with generous margins.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deriveOccupancy, makeDayDeriver } from '../src/data/derive.ts';
 import { floorPlanForDay, officeFloors } from '../src/data/floorsNeeded.ts';
 import { parseManifest } from '../src/data/manifest.ts';
 import { kpis } from '../src/data/occupancy.ts';
+import { TABLE_NAMES, type TableName } from '../src/data/tables.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
+import { fileMetadata, tableToParquet } from './parquet.ts';
 import { buildWorld, type DayRows, simulate, simulateDay } from './simulate.ts';
 import type { FloorAction } from '../src/data/actions.ts';
 import { createWhatIf } from '../src/data/whatIf.ts';
@@ -32,7 +35,31 @@ const ordinary = (...labels: string[]) =>
 const util = (day: number, at: string) => kpis(occ, day, slot(at), manifest).utilisation;
 const booked = (day: number, at: string) => kpis(occ, day, slot(at), manifest).bookingRate;
 
+/**
+ * SHA-256 of every Parquet file as `npm run generate` writes it. A change here means the published data changes. If
+ * that is intended (new assumptions, a new column), update the hashes in the same commit and say so; otherwise the
+ * simulation changed by accident (e.g. a random draw moved).
+ */
+const PARQUET_SHA256: Record<TableName, string> = {
+  dim_date: 'd5d177fd4d558150e7208cd64cd3c4ca647b56050a6d2c86135c2a84975ded34',
+  dim_slot: '12286f679ab32fdb822039e4884c4e19e2bfdf91199ee52af190dbdff25fd92d',
+  dim_floor: '2eabe7cd9113de1e68dd0ddb555da5e589ec6b5f139a71ff8811833ab348bf24',
+  dim_place: '3fd6bbb0f86da33aa435a17c2b87f4d254febfdf4c4ef8a64767c9b6f972ea27',
+  dim_team: '031f1728af52b1964dd2817235261f63d9ad96badb0f07856b093dab7969a440',
+  dim_person: '888faca8a10505a37da4328f04cd61d2ca31025829455e048538d11ac019b78f',
+  fact_booking: 'c5381f83e473d75f11fe8ed3eb72e21b97828657b5f122e92fd8897e2ae16855',
+  fact_presence: '0712bc04742add86c078e8fbdf4a531459f37b6e977359707cf85252e24aa5c5',
+  fact_sensor_gap: '000c99e9ccb29caf1b7f6a9f1a02ba5bc6422dc6b3222cd3a18b61027c93d90e',
+  fact_cleaning: 'ad42ca6c97e9bc716baf784a09d3f207227589e3f7f2ca96678a15b2f258ba85',
+};
+
 describe('tables', () => {
+  it('give exactly the published Parquet files (pinned checksums)', () => {
+    const sha = (name: TableName) =>
+      createHash('sha256').update(new Uint8Array(tableToParquet(name, tables[name], fileMetadata(ASSUMPTIONS.seed)))).digest('hex');
+    expect(Object.fromEntries(TABLE_NAMES.map((n) => [n, sha(n)]))).toEqual(PARQUET_SHA256);
+  });
+
   it('are reproducible: same seed, same tables; other seed, other tables', () => {
     expect(JSON.stringify(simulate(manifest, calibration.dayPattern))).toBe(JSON.stringify(tables));
     const other = simulate(manifest, calibration.dayPattern, { ...ASSUMPTIONS, seed: ASSUMPTIONS.seed + 1 });

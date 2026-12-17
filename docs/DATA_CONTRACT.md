@@ -169,7 +169,8 @@ The tables are the day as it would run without anybody intervening. A day can be
 (`src/data/actions.ts`): `{ kind: 'close' | 'open', floor, minute }`, office floors only (levels 2–14). The
 simulation (`tools/simulate.ts › simulateDay`) draws the day exactly as for the tables, then applies the actions in a
 step that uses no random numbers. The app does this in the browser for the selected day (`src/data/whatIf.ts`); the
-Parquet files never change and nothing is stored.
+Parquet files never change and nothing is stored. The simulation takes any minute; the app's Close and Reopen buttons
+use the start of the half hour on the clock, so a closed floor's desks turn grey at once (the half rule above).
 
 Actions are taken in time order; actions at the same minute take effect together (nobody is sent to a floor that
 closes at that minute). Closing a closed floor, opening an open one, and a close and an open of the same floor at the

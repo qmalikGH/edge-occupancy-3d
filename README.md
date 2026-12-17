@@ -30,8 +30,9 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
-- **What if a floor closes:** open an office floor, set the clock and press "Close this floor from 11:00". The day
-  is calculated again in the browser: from 11:00 nobody sits there, the people from that floor walk to free desks on
+- **What if a floor closes:** open an office floor, set the clock and press "Close this floor from 11:00" (the
+  button acts from the start of the half hour on the clock, like the desk colours). The day is calculated again in
+  the browser: from 11:00 nobody sits there, the people from that floor walk to free desks on
   other floors (same wing first, then the nearest floor), and those who find none go home. A line at the top of the
   side panel says how many moved and how many found no desk; Reset brings the day back. Everything before 11:00 stays
   as it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where

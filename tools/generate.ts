@@ -11,7 +11,7 @@ import { kpis } from '../src/data/occupancy.ts';
 import { type DataMeta, DATA_VERSION, TABLE_NAMES, type TableName } from '../src/data/tables.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
-import { tableToParquet } from './parquet.ts';
+import { fileMetadata, tableToParquet } from './parquet.ts';
 import { simulate } from './simulate.ts';
 
 const out = process.argv[2] ?? 'public/data';
@@ -23,7 +23,7 @@ const tables = simulate(manifest, calibration.dayPattern, ASSUMPTIONS);
 mkdirSync(out, { recursive: true });
 for (const f of readdirSync(out)) if (f.endsWith('.parquet') || f === 'meta.json') rmSync(join(out, f));
 
-const metadata = { synthetic: 'true', version: String(DATA_VERSION), seed: String(ASSUMPTIONS.seed) };
+const metadata = fileMetadata(ASSUMPTIONS.seed);
 let bytes = 0;
 for (const name of TABLE_NAMES) {
   const buffer = tableToParquet(name, tables[name], metadata);

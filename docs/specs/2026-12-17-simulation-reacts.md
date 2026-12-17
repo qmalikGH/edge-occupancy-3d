@@ -267,3 +267,15 @@ Left (optional, for Q to decide):
   floors-needed mark stays the unchanged plan (as the spec says); the screen-reader text reads a little odd.
 - Not checked here: phone size by eye (the layout has no overflow at 375 px; the "What if" line sits at the top of
   the side panel, below the 3D view), the time-lapse across the closing time.
+
+Done after the review, at Q's request (2026-12-17, implementing session):
+
+- Closing at :20 or :50: the Close and Reopen buttons now act from the start of the half hour on the clock
+  (`src/App.tsx` `actMinute`), so desk colours, floor list, label, figures and button change together. Checked in the
+  browser: at 11:20 the button reads "Close this floor from 11:00"; after the click Level 8 is grey and at 0% at once;
+  reopening at 14:20 acts from 14:00. The simulation still takes any minute (documented in DATA_CONTRACT and README).
+- Pinned checksums: `tools/simulate.test.ts` now checks the SHA-256 of every Parquet file as `npm run generate`
+  writes it (the hashes of `main`), so an accidental change of the data fails the tests. `fileMetadata()` in
+  `tools/parquet.ts` is shared by the generator and the test.
+- Left as they are: the panel text on desks without sensor data, and the screen-reader text "stays open, closed
+  from 11:00".
