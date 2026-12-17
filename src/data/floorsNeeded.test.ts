@@ -42,6 +42,8 @@ describe('floorsNeeded', () => {
 
   it('then the lower floors, whatever the order of the input', () => {
     expect(floorsNeeded([floor(4, 100, 10), floor(3, 100, 30), floor(2, 100, 30)]).open).toEqual([2]);
+    // 60 booked → 72 needed. Levels 2 + 5 and 3 + 4 tie on floors, bookings (30) and desks (72); 3 + 4 is tried first.
+    expect(floorsNeeded([floor(5, 42, 10), floor(4, 36, 15), floor(3, 36, 15), floor(2, 30, 20)]).open).toEqual([2, 5]);
   });
 
   it('refuses more floors than it can try one by one', () => {

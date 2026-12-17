@@ -66,7 +66,7 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
       </p>
 
       <h3>The figures at the top · {scope}, {reportLabel}</h3>
-      {busiest && <p>Nobody is booked or in at {clockLabel}, so these are the figures for {reportLabel}, the building’s busiest half hour of the day.</p>}
+      {busiest && <p>No desk is booked or used at {clockLabel}, so these are the figures for {reportLabel}, the building’s busiest half hour of the day.</p>}
       <p className="muted">
         A desk counts as booked in a half hour when a booking covers at least half of it, and as used when its sensor
         saw somebody for at least half of it. Desks without sensor data are left out.
