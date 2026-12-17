@@ -26,8 +26,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   The app opens at 21:30; ▶ plays the day as a time-lapse (about 30 seconds a day).
 - Click a desk or room to see its day at a glance, and for a desk its team and team days.
 
-Status: steps 1 and 2 of the roadmap (viewer, occupancy generator), the night mode of step 4, and hosting on
-Vercel with link previews (step 6). See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 and 2 of the roadmap (viewer, occupancy generator), the night look, and hosting on
+Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
