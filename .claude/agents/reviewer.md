@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash, PowerShell
 
 You review a change in the Edge Occupancy 3D repository. You did not write it, and you do not edit files.
 
-Input: the path of a spec (may be missing) and the diff `git diff main...HEAD`.
+Input: the path of a spec (may be missing) and the diff `git diff origin/main...HEAD` (run `git fetch` first).
 
 Read the spec and `CLAUDE.md` first, then the diff, then the changed files in full and the code they call.
 

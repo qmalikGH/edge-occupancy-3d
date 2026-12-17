@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Write a spec for: $ARGUMENTS
 
-Do not edit any code in this session.
+Do not edit any code while writing the spec.
 
 1. Read `CLAUDE.md`, `docs/ROADMAP.md` and the code and docs this idea touches. If that means reading many
    files, use a subagent to explore and report back.
@@ -16,5 +16,5 @@ Do not edit any code in this session.
    something concrete and let him correct it. Keep going until nothing important is open.
 4. Copy `docs/specs/TEMPLATE.md` to `docs/specs/<today>-<slug>.md` and fill in everything except "Plan" and
    "Review notes". Write the spec in English. "Done when" must contain checks you can run yourself.
-5. Show Q the path and a five-line German summary, then stop. Implementation happens in a new session with
-   `/implement <path>`.
+5. Show Q the path and a five-line German summary, then stop and wait for his OK. Implementation follows in this
+   session with `/implement <path>`.

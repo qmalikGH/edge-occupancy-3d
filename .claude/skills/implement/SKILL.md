@@ -22,4 +22,6 @@ The argument is the path of a spec in `docs/specs/`, or one sentence for a chang
    Set the spec's status to `implemented`.
 7. Commit on the branch with a message that says what changed and why. Do not push.
 8. Report to Q in German: what was done, the evidence (command output, what you looked at), and what you did
-   not check. Tell him the next step is a **new session** with `/review-branch <spec path>`.
+   not check.
+9. Go straight on with the review in this session, as `.claude/skills/review-branch/SKILL.md` describes (Q can also
+   type `/review-branch <spec path>`). Do not start another session for it.

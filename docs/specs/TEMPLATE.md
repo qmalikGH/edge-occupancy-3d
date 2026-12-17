@@ -46,4 +46,4 @@ Hard rules from `CLAUDE.md` that matter for this change, files that must not be 
 
 ## Review notes
 
-Filled in by the fresh-session review: findings, what was fixed, what was left and why.
+Filled in by `/review-branch`: findings, what was refuted, fixed and left, and why.
