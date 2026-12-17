@@ -75,6 +75,20 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
   would be gone, so the message offers a reload instead. Try it with
   `canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`.
 
+## Floor labels
+
+- In the exploded view each floor gets a small HTML label beside it (`setFloorLabels`; text, value and mark come
+  from the app, the same as the floor list). They live in `.floor-labels` inside the viewer and are moved by
+  `placeLabels` whenever a frame is drawn, so rendering stays on demand.
+- Placement (`labels.ts`, pure and tested): at load the convex hull of all floor shells seen from above is taken
+  once (the tower outline). Each frame it is lifted to every floor's mid height plus its exploded offset and
+  projected; the label sits at the outline's left tip, in one column 10 px left of it. Using one outline keeps the
+  labels evenly spaced although the two top floors are smaller. When the view turns and another corner becomes the
+  leftmost, the points that are nearly as far left are blended, so the labels glide instead of jumping.
+- Labels are hidden in the other views, when two floors are closer than 14 px on screen (phones, while the floors
+  slide together) and when the WebGL context is lost. A click opens the floor. They are hidden from screen readers
+  and the keyboard; the floor list has the same content.
+
 ## Framing
 
 - The building view fits the whole island with a margin, for any rotation around the building (`fitIsland`).
@@ -86,7 +100,9 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 ## Development helper
 
 In `npm run dev` only, `window.__edge.capture()` renders one frame and returns it as a PNG data URL. The README
-images were made with it (canvas only, cropped to the area above the time panel).
+images were made with it (canvas only, cropped to the area above the time panel). In the Claude desktop app's
+browser pane, screenshots can show a stale canvas; to check the 3D view there, put the captured image (and a copy of
+`.floor-labels`) over the viewer and take the screenshot of that.
 
 `public/og-image.jpg` (link preview and the picture shown without WebGL, 1200×630) was made the same way: start
 view at 21:30 with `?ao=1`, `setInsets(0)`, camera zoom 1.2 × the island fit, captured at a 1520×796 view and

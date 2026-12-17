@@ -7,7 +7,7 @@
  * - Any sensor gap in a slot makes it "no data".
  */
 import type { CleaningRow, AppTables } from './tables';
-import type { Occupancy, OccupancyDay, TeamInfo } from './types';
+import type { FloorDayCounts, Occupancy, OccupancyDay, TeamInfo } from './types';
 
 export function slotLabel(startMin: number): string {
   return `${String(Math.floor(startMin / 60)).padStart(2, '0')}:${String(startMin % 60).padStart(2, '0')}`;
@@ -34,6 +34,11 @@ export function deriveOccupancy(t: AppTables, placeIds: string[], slotMinutes: n
   const gaps = groupByDate(t.fact_sensor_gap);
   const cleaning = groupByDate(t.fact_cleaning);
 
+  // Floor of every desk in the catalogue, for the whole-day counts per floor.
+  const deskFloor = new Map<string, number>();
+  for (const p of t.dim_place) if (p.kind === 'desk' && index.has(p.place_id)) deskFloor.set(p.place_id, p.floor);
+  const deskFloors = [...new Set(deskFloor.values())].sort((a, b) => a - b);
+
   const booked = new Float32Array(placeIds.length * n);
   const used = new Float32Array(placeIds.length * n);
   const missing = new Uint8Array(placeIds.length * n);
@@ -46,6 +51,27 @@ export function deriveOccupancy(t: AppTables, placeIds: string[], slotMinutes: n
       const overlap = Math.min(end, s0 + slotMinutes) - Math.max(start, s0);
       if (overlap > 0) target[place * n + k] = (target[place * n + k] ?? 0) + overlap;
     }
+  };
+
+  /** Whole-day desk counts per floor, straight from the events (see FloorDayCounts). */
+  const countFloors = (date: string): FloorDayCounts[] => {
+    const deskSet = (rows: { place_id: string }[] | undefined) => new Set((rows ?? []).map((r) => r.place_id).filter((id) => deskFloor.has(id)));
+    const isBooked = deskSet(bookings.get(date));
+    const isUsed = deskSet(presence.get(date));
+    const noData = deskSet(gaps.get(date));
+    const out = new Map<number, FloorDayCounts>(deskFloors.map((floor) => [floor, { floor, booked: 0, used: 0, bookedUnused: 0, bookedNoData: 0 }]));
+    for (const id of isBooked) {
+      const c = out.get(deskFloor.get(id) ?? -1);
+      if (!c) continue;
+      c.booked++;
+      if (noData.has(id)) c.bookedNoData++;
+      else if (!isUsed.has(id)) c.bookedUnused++;
+    }
+    for (const id of isUsed) {
+      const c = out.get(deskFloor.get(id) ?? -1);
+      if (c) c.used++;
+    }
+    return [...out.values()];
   };
 
   const days: OccupancyDay[] = [...t.dim_date].sort((a, b) => a.date.localeCompare(b.date)).map((d) => {
@@ -79,7 +105,7 @@ export function deriveOccupancy(t: AppTables, placeIds: string[], slotMinutes: n
       }
       return s;
     });
-    const day: OccupancyDay = { date: d.date, label: d.weekday, states };
+    const day: OccupancyDay = { date: d.date, label: d.weekday, states, floorCounts: countFloors(d.date) };
     if (d.note) day.note = d.note;
     return day;
   });

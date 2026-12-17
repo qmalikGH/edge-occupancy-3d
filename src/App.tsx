@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cleaningAt, slotLabel } from './data/derive';
+import { FLOOR_BUFFER, floorPlanForDay, officeFloors } from './data/floorsNeeded';
 import { loadManifest } from './data/manifest';
 import { loadOccupancy } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
+import { CalculationPanel } from './ui/CalculationPanel';
+import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
+import { fmtDate, pct } from './ui/format';
 import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
+import type { FloorLabel } from './viewer/labels';
 import { daylight, sunPosition } from './viewer/sun';
 
 const BASE = import.meta.env.BASE_URL;
-const pct = (x: number) => `${Math.round(x * 100)}%`;
 const LEGEND: DeskState[] = ['free', 'used', 'noshow', 'walkin'];
-const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const fmtDate = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
 const DAY_MINUTES = 24 * 60;
 /** First view: a weekday evening at 21:30, when the lit building looks best. */
 const START_MINUTE = 21 * 60 + 30;
@@ -71,6 +73,10 @@ export function App() {
   const [minute, setMinute] = useState(START_MINUTE);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  /** "How this is calculated" replaces the side panel's content while open. */
+  const [explaining, setExplaining] = useState(false);
+  const explainButton = useRef<HTMLButtonElement>(null);
+  const focusExplainButton = useRef(false);
   // How far the legend and time panel reach into the 3D view from below (on phones they sit below it: 0).
   // The 3D view frames the island above that.
   const [dockHeight, setDockHeight] = useState(0);
@@ -142,12 +148,58 @@ export function App() {
   const openLevel = view.mode === 'floor' ? view.level : undefined;
   const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
+  // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only.
+  const office = useMemo(() => (occupancy ? officeFloors(occupancy) : []), [occupancy]);
+  const weekOf = useMemo(() => weeks.find((w) => w.includes(day)) ?? [], [weeks, day]);
+  const weekPlans = useMemo((): WeekDayPlan[] => {
+    if (!manifest || !occupancy) return [];
+    return weekOf.flatMap((i) => {
+      const d = occupancy.days[i];
+      if (!d) return [];
+      const w: WeekDayPlan = { index: i, label: d.label, date: d.date, plan: floorPlanForDay(occupancy, i, manifest) };
+      if (d.closed) w.closed = d.closed;
+      return [w];
+    });
+  }, [manifest, occupancy, weekOf]);
+  const plan = weekPlans.find((w) => w.index === day)?.plan ?? null;
+  // Labels in the exploded view: the same names, values and marks as the floor list.
+  const floorLabels = useMemo((): FloorLabel[] => (manifest?.floors ?? []).map((f) => {
+    const u = byFloor.get(f.level);
+    return { level: f.level, name: f.name, value: u !== undefined ? pct(u) : '–', mark: floorMark(f.level, plan, office) };
+  }), [manifest, byFloor, plan, office]);
+  // Bookings nobody used all day, for the same desks as the figures at the top (whole building or the open floor).
+  const wholeDay = useMemo(() => {
+    const counts = occupancy?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);
+    if (!counts) return null;
+    return {
+      unused: counts.reduce((s, c) => s + c.bookedUnused, 0),
+      basis: counts.reduce((s, c) => s + c.booked - c.bookedNoData, 0),
+    };
+  }, [occupancy, day, openLevel]);
+
+  const openExplanation = useCallback(() => setExplaining(true), []);
+  const closeExplanation = useCallback(() => {
+    focusExplainButton.current = true;
+    setExplaining(false);
+  }, []);
+  // Focus goes back to the button that opened the explanation (it is a new element once the list is back).
+  useEffect(() => {
+    if (explaining || !focusExplainButton.current) return;
+    focusExplainButton.current = false;
+    explainButton.current?.focus();
+  }, [explaining]);
+  const select = useCallback((id: string | null) => {
+    setSelected(id);
+    if (id) setExplaining(false);
+  }, []);
+
   const go = useCallback((v: View) => { setView(v); if (v.mode !== 'floor') setSelected(null); }, []);
   const back = useCallback(() => {
-    if (selected) setSelected(null);
+    if (explaining) closeExplanation();
+    else if (selected) setSelected(null);
     else if (view.mode === 'floor') go({ mode: 'exploded' });
     else if (view.mode === 'exploded') go({ mode: 'building' });
-  }, [selected, view, go]);
+  }, [explaining, closeExplanation, selected, view, go]);
 
   useEffect(() => {
     const top = (manifest?.floors.length ?? 1) - 1;
@@ -217,9 +269,10 @@ export function App() {
           selected={selected}
           daylight={light}
           floorLights={floorLights}
+          floorLabels={floorLabels}
           insetBottom={dockHeight}
           onViewRequest={go}
-          onSelect={setSelected}
+          onSelect={select}
           onReady={() => setReady(true)}
           onError={setError}
           onUnavailable={setViewerProblem}
@@ -300,65 +353,81 @@ export function App() {
       </main>
 
       <aside className="side">
-        <section>
-          <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
-          <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
-          {report.busiest && (
-            <p className="note">
-              No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
-              busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
-            </p>
-          )}
-          <div className="kpis">
-            <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
-            <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
-            <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
-            <div><b>{pct(k.peak)}</b><span>Peak today, {k.peakSlot}</span></div>
-          </div>
-        </section>
-
-        {place ? (
-          <section>
-            <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
-            <p className="muted">
-              {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
-              {place.seats ? ` · ${place.seats} seats` : ''}
-            </p>
-            {place.kind === 'desk' && (
-              <p className="muted">
-                {team
-                  ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
-                  : 'Guest desk, no fixed team'}
-              </p>
-            )}
-            <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
-            <div className="strip" aria-label="Day timeline">
-              {occupancy.slots.map((label, i) => {
-                const s = stateAt(occupancy, day, i, place.id);
-                return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
-              })}
-            </div>
-            <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
-            <button className="link" onClick={() => setSelected(null)}>Close</button>
-          </section>
+        {explaining ? (
+          <CalculationPanel
+            dayLabel={dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''}
+            plan={plan}
+            buffer={FLOOR_BUFFER}
+            office={office}
+            alwaysOpen={manifest.floors.filter((f) => !office.includes(f.level)).map((f) => f.name)}
+            scope={floorInfo ? floorInfo.name : 'Whole building'}
+            k={k}
+            reportLabel={reportLabel}
+            busiest={report.busiest}
+            clockLabel={slotLabel(minute)}
+            wholeDay={wholeDay}
+            onClose={closeExplanation}
+          />
         ) : (
-          <section className="grow">
-            <h2>{report.busiest ? `Floors at ${reportLabel}` : 'Floors'}</h2>
-            <ul className="floors">
-              {[...manifest.floors].reverse().map((f) => {
-                const u = byFloor.get(f.level);
-                return (
-                  <li key={f.level}>
-                    <button className={openLevel === f.level ? 'on' : ''} onClick={() => { setSelected(null); setView({ mode: 'floor', level: f.level }); }}>
-                      <span className="name">{f.name}</span>
-                      <span className="bar"><i style={{ width: u !== undefined ? pct(u) : 0 }} /></span>
-                      <span className="val">{u !== undefined ? pct(u) : '–'}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <>
+            <section>
+              <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
+              <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
+              {report.busiest && (
+                <p className="note">
+                  No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
+                  busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
+                </p>
+              )}
+              <div className="kpis">
+                <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
+                <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
+                <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
+                <div><b>{pct(k.peak)}</b><span>Peak today, {k.peakSlot}</span></div>
+              </div>
+            </section>
+
+            {place ? (
+              <section>
+                <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
+                <p className="muted">
+                  {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
+                  {place.seats ? ` · ${place.seats} seats` : ''}
+                </p>
+                {place.kind === 'desk' && (
+                  <p className="muted">
+                    {team
+                      ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
+                      : 'Guest desk, no fixed team'}
+                  </p>
+                )}
+                <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
+                <div className="strip" aria-label="Day timeline">
+                  {occupancy.slots.map((label, i) => {
+                    const s = stateAt(occupancy, day, i, place.id);
+                    return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
+                  })}
+                </div>
+                <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
+                <button className="link" onClick={() => setSelected(null)}>Close</button>
+              </section>
+            ) : (
+              <FloorList
+                floors={manifest.floors}
+                byFloor={byFloor}
+                heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
+                openLevel={openLevel}
+                day={day}
+                plan={plan}
+                office={office}
+                week={weekPlans}
+                onSelectDay={setDay}
+                onOpenFloor={(level) => { setSelected(null); setView({ mode: 'floor', level }); }}
+                onExplain={openExplanation}
+                explainRef={explainButton}
+              />
+            )}
+          </>
         )}
 
         <footer>

@@ -24,9 +24,18 @@ export interface Kpis {
   peak: number; // highest utilisation of the day
   peakSlot: string;
   peakIndex: number; // slot of the peak (the first one if several are equal)
+  /** The desk counts behind the shares, for the selected half hour. */
+  counts: DeskCounts;
 }
 
-function count(occ: Occupancy, day: number, slot: number, desks: Place[]) {
+export interface DeskCounts {
+  known: number; // desks with data
+  booked: number;
+  used: number;
+  noshow: number; // booked, not used
+}
+
+function count(occ: Occupancy, day: number, slot: number, desks: Place[]): DeskCounts {
   let known = 0, booked = 0, used = 0, noshow = 0;
   for (const d of desks) {
     const s = stateAt(occ, day, slot, d.id);
@@ -57,6 +66,7 @@ export function kpis(occ: Occupancy, day: number, slot: number, manifest: Manife
     peak,
     peakSlot: occ.slots[peakIndex] ?? '',
     peakIndex,
+    counts: c,
   };
 }
 

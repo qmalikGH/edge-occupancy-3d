@@ -33,6 +33,7 @@ describe('KPIs', () => {
     expect(k.bookingRate).toBe(2 / 4); // D1, D2 of the 4 desks with data
     expect(k.utilisation).toBe(2 / 4); // D1, D3
     expect(k.noShowRate).toBe(1 / 2); // D2 of the 2 booked
+    expect(k.counts).toEqual({ known: 4, booked: 2, used: 2, noshow: 1 });
   });
 
   it('finds the peak of the day', () => {

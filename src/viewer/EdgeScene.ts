@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { DeskState, Manifest, Place, View } from '../data/types';
+import { convexHull, type FloorLabel, layoutLabels, leftTip } from './labels';
 import { Backdrop, createPost, lanternPools, MOON, nightEnvironmentScene, type Post, RIM, WARM } from './look';
 import { FrameProbe } from './quality';
 import type { Daylight } from './sun';
@@ -90,6 +91,16 @@ interface Floor {
   zFloor: number;
   /** This floor's own copies of the window materials, so each floor can glow on its own at night. */
   glass: THREE.MeshStandardMaterial[];
+  /** Middle of the floor's height (three.js y, before the exploded offset): where its label points. */
+  yMid: number;
+}
+
+/** One floor label in the exploded view (see labels.ts). */
+interface LabelElements {
+  el: HTMLButtonElement;
+  mark: HTMLElement;
+  text: HTMLElement;
+  leader: HTMLElement;
 }
 
 /** Lets an instanced mesh glow in its own instance colour (emissive × instance colour). */
@@ -153,6 +164,15 @@ export class EdgeScene {
   private disposed = false;
   private resizeObs: ResizeObserver;
   private down: { x: number; y: number } | null = null;
+  /** Floor labels: HTML over the canvas, moved whenever a frame is drawn. */
+  private labelLayer: HTMLDivElement;
+  private labels = new Map<number, LabelElements>();
+  /**
+   * Outline of the whole tower seen from above (convex hull of all floor shells, three.js x/z). Every label is placed
+   * by this one outline, lifted to its floor: the labels stay evenly spaced although the top floors are smaller.
+   */
+  private towerOutline: THREE.Vector2[] = [];
+  private lost = false;
   private anim: null | {
     t0: number; dur: number;
     fromTarget: THREE.Vector3; toTarget: THREE.Vector3;
@@ -169,6 +189,12 @@ export class EdgeScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'floor-labels';
+    this.labelLayer.hidden = true;
+    // The floor list in the side panel has the same content for keyboards and screen readers.
+    this.labelLayer.setAttribute('aria-hidden', 'true');
+    container.appendChild(this.labelLayer);
 
     this.scene.background = this.backdrop.texture;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -292,7 +318,7 @@ export class EdgeScene {
       const group = new THREE.Group();
       group.name = `Floor_${f.level}`;
       this.scene.add(group);
-      this.floors[f.level] = { level: f.level, group, shell: null, interior: null, desks: null, rooms: null, deskIds: [], roomIds: [], zFloor: f.zFloor, glass: [] };
+      this.floors[f.level] = { level: f.level, group, shell: null, interior: null, desks: null, rooms: null, deskIds: [], roomIds: [], zFloor: f.zFloor, glass: [], yMid: (f.zBottom + f.zTop) / 2 };
     }
     // Sort the top-level nodes into floors / atrium. Collect first: attach() changes root.children.
     for (const o of [...root.children]) {
@@ -329,6 +355,24 @@ export class EdgeScene {
         (/glas/i.test(o.name) ? this.atriumGlass : this.atriumInside).push(o);
       }
     }
+
+    // The tower's outline seen from above, for the labels in the exploded view (groups are not offset yet).
+    const v = new THREE.Vector3();
+    const outline: { x: number; y: number }[] = [];
+    for (const f of this.floors) {
+      if (!f?.shell) continue;
+      f.shell.updateWorldMatrix(true, true);
+      f.shell.traverse((c) => {
+        const m = c as THREE.Mesh;
+        const pos = m.isMesh ? m.geometry.getAttribute('position') : undefined;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          outline.push({ x: v.x, y: v.z });
+        }
+      });
+    }
+    this.towerOutline = convexHull(outline).map((q) => new THREE.Vector2(q.x, q.y));
 
     // Desks and rooms are drawn here from the catalogue so they can be coloured by state.
     const box = new THREE.BoxGeometry(1, 1, 1);
@@ -426,6 +470,71 @@ export class EdgeScene {
       for (const m of f.glass) m.emissiveIntensity = glow;
     }
     this.invalidate();
+  }
+
+  /**
+   * Labels next to the floors in the exploded view: name, utilisation and whether the floor would stay open.
+   * A click opens the floor.
+   */
+  setFloorLabels(labels: FloorLabel[]): void {
+    const keep = new Set(labels.map((l) => l.level));
+    for (const [level, l] of this.labels) {
+      if (keep.has(level)) continue;
+      l.el.remove();
+      this.labels.delete(level);
+    }
+    for (const label of labels) {
+      let l = this.labels.get(label.level);
+      if (!l) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.tabIndex = -1;
+        const mark = document.createElement('i');
+        const text = document.createElement('span');
+        const leader = document.createElement('span');
+        leader.className = 'leader';
+        el.append(mark, text, leader);
+        el.addEventListener('click', () => this.cb.onViewRequest({ mode: 'floor', level: label.level }));
+        this.labelLayer.appendChild(el);
+        l = { el, mark, text, leader };
+        this.labels.set(label.level, l);
+      }
+      l.el.className = `floor-label${label.mark ? ` ${label.mark}` : ''}`;
+      l.mark.className = `mark${label.mark ? ` ${label.mark}` : ''}`;
+      l.mark.textContent = label.mark === 'open' ? '●' : label.mark === 'closable' ? '○' : '';
+      l.text.textContent = `${label.name} · ${label.value}`;
+    }
+    this.invalidate();
+  }
+
+  /** Moves the labels to their floors (exploded view only). Called for every frame that is drawn. */
+  private placeLabels(): void {
+    const layer = this.labelLayer;
+    if (this.view.mode !== 'exploded' || this.lost || this.labels.size === 0 || this.towerOutline.length === 0) {
+      layer.hidden = true;
+      return;
+    }
+    this.camera.updateMatrixWorld();
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const v = new THREE.Vector3();
+    const tips: { level: number; tip: { x: number; y: number } }[] = [];
+    for (const f of this.floors) {
+      if (!f || !this.labels.has(f.level)) continue;
+      const points = this.towerOutline.map((p) => {
+        v.set(p.x, f.yMid + f.group.position.y, p.y).project(this.camera);
+        return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+      });
+      tips.push({ level: f.level, tip: leftTip(points) });
+    }
+    const layout = layoutLabels(tips);
+    layer.hidden = !layout;
+    if (!layout) return;
+    for (const item of layout.items) {
+      const l = this.labels.get(item.level);
+      if (!l) continue;
+      l.el.style.transform = `translate(${layout.x.toFixed(1)}px, ${item.y.toFixed(1)}px) translate(-100%, -50%)`;
+      l.leader.style.width = `${Math.max(0, item.tipX - layout.x - 2).toFixed(1)}px`;
+    }
   }
 
   /** Renders one frame now and returns it as a PNG data URL. */
@@ -550,6 +659,7 @@ export class EdgeScene {
     if (this.probe) this.measure(now);
     if (this.dirty <= 0) return;
     this.dirty--;
+    this.placeLabels();
     this.post.render();
   };
 
@@ -597,6 +707,8 @@ export class EdgeScene {
   /** three.js keeps the context restorable; the app tells the visitor and offers a reload. */
   private onContextLost = (): void => {
     this.probe = null;
+    this.lost = true;
+    this.labelLayer.hidden = true;
     this.cb.onContextLost?.();
   };
 
@@ -698,5 +810,6 @@ export class EdgeScene {
     this.nightEnv.dispose();
     this.renderer.dispose();
     el.remove();
+    this.labelLayer.remove();
   }
 }

@@ -25,9 +25,14 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   street lamps, and windows that glow on every floor – brighter where people are or the cleaning crew is.
   The app opens at 21:30; ▶ plays the day as a time-lapse (about 30 seconds a day).
 - Click a desk or room to see its day at a glance, and for a desk its team and team days.
+- **Floors needed:** for every day the side panel says how many of the 13 office floors would be enough, and
+  which ones (e.g. 3 of 13 on an ordinary Friday, 10 on a Tuesday), with a line for the whole week. The rule:
+  booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
+  exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
+  calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
 
-Status: steps 1 and 2 of the roadmap (viewer, occupancy generator), the night look, and hosting on
-Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 to 3 of the roadmap (viewer, occupancy generator, floors needed), the night look, and hosting
+on Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
@@ -145,9 +150,9 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
 | Occupancy generator | `tools/` | Simulation, assumptions, calibration; writes the Parquet tables to `public/data/` |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/styles.css` | Plain React and CSS |
+| UI | `src/App.tsx`, `src/ui/`, `src/styles.css` | Plain React and CSS; floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

@@ -139,4 +139,21 @@ The side panel shows them for the selected half hour. When no desk in the whole 
 (`reportSlot` in `src/data/occupancy.ts`); the 3D view keeps showing the selected time. With a floor open the
 figures are that floor's at the building's busiest half hour, so the floor's own "peak today" can name another time.
 
+### Whole-day counts and the floors-needed rule
+
+`deriveOccupancy` also counts, for every open day and floor, from the events (not from the half-hour states, so a
+desk whose sensor delivered nothing still counts as booked): booked desks, used desks, booked desks nobody used all
+day (desks with a sensor gap left out) and booked desks with a sensor gap (`OccupancyDay.floorCounts`).
+
+Floors needed (`src/data/floorsNeeded.ts`), for the office floors (the floors with teams, levels 2–14):
+
+1. booked = office desks with a booking that day;
+2. needed = booked × 1.2, rounded up, at most all office desks (`FLOOR_BUFFER`; 20% for people who come without
+   booking);
+3. open floors = the fewest floors with at least that many desks; among equals the one with the most bookings on
+   it, then more desks, then the lower floors.
+
+The rule uses only the bookings, which are known in the morning. The desks really used that day are shown next to
+it as a check afterwards. On the simulated data no open day has more used office desks than the open floors hold.
+
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

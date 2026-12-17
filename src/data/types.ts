@@ -53,6 +53,24 @@ export interface OccupancyDay {
   note?: string;
   /** One string per place, in the order of `places`. */
   states?: string[];
+  /** Desk counts per floor for the whole day, lowest floor first (open days only). */
+  floorCounts?: FloorDayCounts[];
+}
+
+/**
+ * Desks of one floor over a whole day, counted from the events, not from the half-hour states: a desk whose sensor
+ * delivered nothing has state "no data" all day, but its booking still counts.
+ */
+export interface FloorDayCounts {
+  floor: number;
+  /** Desks with a booking. */
+  booked: number;
+  /** Desks the sensor saw somebody at. */
+  used: number;
+  /** Booked desks nobody used all day (whole-day no-shows); desks without sensor data are not counted here. */
+  bookedUnused: number;
+  /** Booked desks whose sensor had a gap that day: nobody knows whether they were used. */
+  bookedNoData: number;
 }
 
 export interface TeamInfo {
