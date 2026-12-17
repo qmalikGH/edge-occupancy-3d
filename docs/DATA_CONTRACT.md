@@ -148,7 +148,9 @@ figures are that floor's at the building's busiest half hour, so the floor's own
 
 `deriveOccupancy` also counts, for every open day and floor, from the events (not from the half-hour states, so a
 desk whose sensor delivered nothing still counts as booked): booked desks, used desks, booked desks nobody used all
-day (desks with a sensor gap left out) and booked desks with a sensor gap (`OccupancyDay.floorCounts`).
+day (desks with a sensor gap left out) and booked desks with a sensor gap (`OccupancyDay.floorCounts`). They count
+desks, not bookings: on a day recalculated with actions a moved booking covers two desks, so the app takes the
+share of bookings nobody used all day (in "How this is calculated") from the unchanged day, like "Floors needed".
 
 Floors needed (`src/data/floorsNeeded.ts`), for the office floors (the floors with teams, levels 2–14):
 

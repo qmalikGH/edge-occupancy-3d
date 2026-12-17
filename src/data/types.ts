@@ -56,7 +56,10 @@ export interface OccupancyDay {
   note?: string;
   /** One string per place, in the order of `places`. */
   states?: string[];
-  /** Desk counts per floor for the whole day, lowest floor first (open days only). */
+  /**
+   * Desk counts per floor for the whole day, lowest floor first (open days only). On a day with `changes` a moved
+   * booking covers two desks, so the app takes whole-day figures from the unchanged day.
+   */
   floorCounts?: FloorDayCounts[];
   /** Set when the day was recalculated with actions: what they did. */
   changes?: DayChanges;

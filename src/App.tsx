@@ -218,14 +218,15 @@ export function App() {
     return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
   }), [manifest, byFloor, plan, office, closedFrom]);
   // Bookings nobody used all day, for the same desks as the figures at the top (whole building or the open floor).
+  // Always from the unchanged day: the counts are per desk, and a moved booking covers two desks.
   const wholeDay = useMemo(() => {
-    const counts = occupancy?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);
+    const counts = baseline?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);
     if (!counts) return null;
     return {
       unused: counts.reduce((s, c) => s + c.bookedUnused, 0),
       basis: counts.reduce((s, c) => s + c.booked - c.bookedNoData, 0),
     };
-  }, [occupancy, day, openLevel]);
+  }, [baseline, day, openLevel]);
 
   const openExplanation = useCallback(() => setExplaining(true), []);
   const closeExplanation = useCallback(() => {

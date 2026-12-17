@@ -19,7 +19,10 @@ interface Props {
   reportLabel: string;
   busiest: boolean;
   clockLabel: string;
-  /** Booked desks nobody used all day, out of the booked desks with sensor data (same scope as the figures). */
+  /**
+   * Booked desks nobody used all day, out of the booked desks with sensor data (same scope as the figures). Always
+   * from the unchanged day: a booking moved by an action covers two desks.
+   */
   wholeDay: { unused: number; basis: number } | null;
   /** The selected day's actions ("Level 8 closed from 11:00") and what they did; null without actions. */
   whatIf: { title: string; changes: DayChanges; walkMinutes: number } | null;
@@ -85,7 +88,8 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
           <p>
             {num(whatIf.changes.moved)} {whatIf.changes.moved === 1 ? 'person' : 'people'} moved, {num(whatIf.changes.withoutDesk)} found
             no desk (bookings of people who then do not come move too). The figures at the top and the 3D view show the
-            day with these changes; “Floors needed” above is the plan of the unchanged day.
+            day with these changes; “Floors needed” above and the bookings nobody used all day are from the unchanged
+            day.
           </p>
         </>
       )}
@@ -106,7 +110,7 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
           {num(c.noshow)} booked desks empty in this half hour ÷ {num(c.booked)} booked desks. A desk sensor sees a lunch
           break or a late arrival as empty, so they count here.
           {wholeDay && wholeDay.basis > 0 && (
-            <> Bookings nobody used all day: {pct(wholeDay.unused / wholeDay.basis)} ({num(wholeDay.unused)} of {num(wholeDay.basis)}).</>
+            <> Bookings nobody used all day{whatIf ? ' (unchanged day)' : ''}: {pct(wholeDay.unused / wholeDay.basis)} ({num(wholeDay.unused)} of {num(wholeDay.basis)}).</>
           )}
         </dd>
         <dt>Peak today {pct(k.peak)}</dt>
