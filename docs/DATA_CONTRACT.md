@@ -335,7 +335,7 @@ the simulation, the snapshot or the instruction changes, it fails, and the runs 
 One file per disturbance, with the same head as `ai-runs.json` plus `"disturbance": "<id>"`. `answers` holds only the ones from
 the report on (the parser `parseDisturbed` adds the earlier ones from `ai-runs.json`), `figures` are those of the whole day, and
 `seen` is the hash of all 15 questions. The app loads a file when the visitor picks the disturbance; without it there is no AI
-column. `tools/disturbances.<id>.test.ts` replays them like the others.
+column. `tools/recordings.<id>.test.ts` replays them like the others.
 
 **All days** (`src/data/allDays.ts`): the sums of open floor hours, moved and without a desk over the 36 open days. The AI
 column adds up the recordings with the same number; the spread is the lowest and highest of the five sums (for one day: of the

@@ -41,16 +41,19 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
     included) and nobody is left without one.
   - **AI:** an AI model operates the simulated building, in five recordings per day; see below. A list shows every
     decision with the reason the model gave, and follows the clock.
+- **What goes wrong?** Pick one of four disturbances: a floor fails at 11:00, a floor is out from 09:00 to 13:00, 150 more
+  people come, or most people leave early. It then happens in every run of the day, and the app shows how the fixed rule and
+  the AI reacted, for the day and over all 36 days. The clock jumps to it; before it, nothing differs from the normal day.
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
   changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
   is calculated again in the browser: from 11:00 nobody sits on a closed floor, its people walk to free desks on other
   floors (same wing first, then the nearest floor), and those who find none go home. Everything before 11:00 stays as
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
-  user went. The changes are kept per day until Reset or a reload.
+  user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3 and 5 to 7 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
-fixed rules run the day, the AI runs the day), the night look, and hosting on Vercel with link previews (step 4). See
+Status: steps 1 to 3 and 5 to 8 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+fixed rules run the day, the AI runs the day, disturbances), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
@@ -60,7 +63,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, the fixed rule, the AI recordings and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -139,7 +142,8 @@ recording; nothing was changed after that. It is one model, one instruction and 
 
 Recording again (only needed when the simulation or the instruction changes) costs money and needs an Anthropic account:
 `npm run operate -- --trial` or `-- --record` says what it would do; only `--go` sends anything. Sign in with
-`ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). The script stops at $10.
+`ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). `--disturbances` records the days on which something
+goes wrong. The script stops at $10 over all recordings.
 
 ## The data model
 
@@ -184,6 +188,10 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 - **Sensor gaps.** About one desk-day in 300 has no data.
 - **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
   through the floors from the top, 35–55 minutes per floor.
+- **Disturbances** (only when a visitor picks one): the floor with the most bookings of the day loses its power from 11:00 on
+  or from 09:00 to 13:00; or 150 people without a booking arrive between 09:00 and 10:30 because a neighbouring building is
+  shut; or 70% of the people go home between 14:00 and 15:30 because of a storm warning. All of it is invented, with the same
+  fixed seed; the rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Disturbances.
 - **A closed floor** (only when the fixed rule, the AI or a visitor closes one): people walk about 10 minutes to a free
   desk, one with no booking still to run and nobody who needs it any more that day. The search has no random draw, so
   the same actions always give the same day; the rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
@@ -215,11 +223,11 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 |---|---|---|
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
-| Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
+| Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions and a disturbance), assumptions, calibration; writes the Parquet tables to `public/data/` |
 | AI operator | `tools/operate.ts`, `tools/operator.ts`, `tools/operator-instruction.md` | Records a Claude model running the simulated days; the only code that talks to an API, never part of the site |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
+| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

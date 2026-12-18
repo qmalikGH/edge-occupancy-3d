@@ -1,6 +1,6 @@
 /**
- * Shared by the tests of the disturbances (roadmap step 8): tools/disturbances.<id>.test.ts. There is one test file per
- * disturbance, so they run side by side.
+ * Shared by the tests of the disturbances (roadmap step 8): what happens in disturbances.<id>.test.ts, the AI's recordings in
+ * recordings.<id>.test.ts. There is a file of each per disturbance, so they run side by side.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';

@@ -33,7 +33,10 @@ export function AiDecisions({ dayLabel, answers, recording, count, minute, repor
   useEffect(() => {
     const ol = list.current, li = ol?.querySelector<HTMLElement>('li.on');
     if (!ol || !li) return;
-    if (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTop = li.offsetTop;
+    // Together with the news it answers, if there is any right before it.
+    const before = li.previousElementSibling as HTMLElement | null;
+    const top = before?.classList.contains('news') ? before.offsetTop : li.offsetTop;
+    if (top < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTop = top;
   }, [current, all]);
   return (
     <section className="decisions" aria-labelledby="decisions-title">
