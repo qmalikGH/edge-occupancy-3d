@@ -414,6 +414,7 @@ export function App() {
           />
           {shown === 'ai' && recordings[recording - 1] && !explaining && (
             <AiDecisions
+              dayLabel={dayLabel}
               answers={recordings[recording - 1]?.answers ?? []}
               recording={recording}
               count={recordings.length}
@@ -439,6 +440,7 @@ export function App() {
               evening={evening}
               ai={runFiles.recordings}
               recording={recording}
+              allDays={!!runFiles.figures}
               yours={yours}
               slots={occupancy.slots}
               onClose={closeExplanation}

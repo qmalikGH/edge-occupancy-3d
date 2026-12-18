@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { better, spread, sumFigures, type Totals, verdict } from './allDays';
+import { better, dayByDay, spread, sumFigures, type Totals, verdict } from './allDays';
 
 const t = (withoutDesk: number, openFloorHours: number, moved: number): Totals => ({ withoutDesk, openFloorHours, moved });
 
@@ -28,5 +28,14 @@ describe('all open days together', () => {
     expect(verdict(rule, [t(0, 90, 60), t(0, 95, 60)])).toEqual({ recordings: 2, ai: 2, rule: 0, by: ['openFloorHours'] });
     expect(verdict(rule, [t(0, 90, 60), t(1, 90, 60)])).toEqual({ recordings: 2, ai: 1, rule: 1, by: [] });
     expect(verdict(rule, [rule])).toEqual({ recordings: 1, ai: 0, rule: 0, by: [] });
+  });
+
+  it('counts who did better on single days, each recording against the rule on the same day', () => {
+    const day = (rule: Totals) => ({ open: rule, rule });
+    const file = { days: { a: day(t(0, 100, 50)), b: day(t(0, 200, 50)) } };
+    const recorded = (...figures: Totals[]) => figures.map((f) => ({ figures: f }));
+    // Day a: better by hours, worse by a desk, equal. Day b: better by hours, worse by hours. Day c: no figures of the rule.
+    const days = { a: recorded(t(0, 90, 60), t(2, 80, 10), t(0, 100, 50)), b: recorded(t(0, 150, 60), t(0, 210, 10)), c: recorded(t(9, 1, 1)) };
+    expect(dayByDay(file, days)).toEqual({ days: 5, ai: 2, rule: 2, ruleByDesk: 1 });
   });
 });

@@ -1,6 +1,6 @@
 /** Number, date and text formats shared by the side panel. */
 import { slotLabel } from '../data/derive';
-import { spread, type Totals, verdict } from '../data/allDays';
+import { type DayByDay, type Decider, spread, type Totals, verdict } from '../data/allDays';
 import { levelList } from '../data/levels';
 import type { Answer } from '../data/recordings';
 import type { BaseRun, OwnChange, RunId } from '../data/runs';
@@ -20,9 +20,9 @@ const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numer
 /** "in December 2026" for "2026-12-18". */
 export const recordedText = (iso: string) => `in ${monthYear.format(new Date(`${iso}T00:00:00Z`))}`;
 
-/** "A", "A and B", "A, B and C". */
-export function andList(items: string[]): string {
-  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+/** "A", "A and B", "A, B and C"; or with "or". */
+export function andList(items: string[], word: 'and' | 'or' = 'and'): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`;
 }
 
 /** The runs of a day (src/data/runs.ts) as the app calls them. */
@@ -58,9 +58,11 @@ function range(values: readonly number[]): string {
   return s ? `${num(s.min)} to ${num(s.max)}` : num(values[0] ?? 0);
 }
 
+const FEWER: Record<Decider, string> = { withoutDesk: 'fewer people without a desk', openFloorHours: 'fewer open floor hours', moved: 'fewer moves' };
+
 /**
- * Who did better over all days, by the goal both had, with the figures that count most. Says it as openly when the
- * rule did better as when the AI did.
+ * Who did better over all days, by the goal both had, what decided it, and the figures. Says it as openly when the rule
+ * did better as when the AI did.
  */
 export function verdictText(rule: Totals, ai: readonly Totals[]): string {
   const v = verdict(rule, ai);
@@ -68,7 +70,15 @@ export function verdictText(rule: Totals, ai: readonly Totals[]): string {
   const who = v.ai > v.rule ? `The AI did better than the fixed rule in ${of(v.ai)}`
     : v.rule > v.ai ? `The fixed rule did better than the AI in ${of(v.rule)}`
     : 'Neither the AI nor the fixed rule did better more often';
-  return `${who}. Without a desk: rule ${num(rule.withoutDesk)}, AI ${range(ai.map((x) => x.withoutDesk))}. `
+  const why = v.by.length > 0 ? `, with ${andList(v.by.map((k) => FEWER[k]), 'or')}` : '';
+  return `${who}${why}. Without a desk: rule ${num(rule.withoutDesk)}, AI ${range(ai.map((x) => x.withoutDesk))}. `
     + `Open floor hours: rule ${num(rule.openFloorHours)}, AI ${range(ai.map((x) => x.openFloorHours))}. `
     + `Moved: rule ${num(rule.moved)}, AI ${range(ai.map((x) => x.moved))}.`;
+}
+
+/** The same question day by day: the sums can hide that the AI does better on many single days. */
+export function dayByDayText({ days, ai, rule, ruleByDesk }: DayByDay): string {
+  const equal = days - ai - rule;
+  return `Day by day: the AI did better on ${num(ai)} of ${num(days)} recorded days, the rule on ${num(rule)}${equal > 0 ? `; ${num(equal)} were equal` : ''}.`
+    + (ruleByDesk > 0 ? ` On ${num(ruleByDesk)} of those ${num(rule)}, the AI left more people without a desk.` : '');
 }

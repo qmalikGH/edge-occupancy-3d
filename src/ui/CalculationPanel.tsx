@@ -36,6 +36,8 @@ interface Props {
   /** The AI recordings (null: none) and the one in the "AI" column. */
   ai: Recordings | null;
   recording: number;
+  /** Whether the table can show the sums of all days. */
+  allDays: boolean;
   yours: Yours | null;
   /** Label of each half hour. */
   slots: string[];
@@ -43,7 +45,7 @@ interface Props {
 }
 
 /** "How this is calculated": every number on screen with the rule and the counts behind it, for the selected day. */
-export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, ai, recording, yours, slots, onClose }: Props) {
+export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, ai, recording, allDays, yours, slots, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const c = k.counts;
@@ -80,13 +82,13 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
         <p>The building is closed on this day.</p>
       )}
       <p className="muted">
-        Office floors are levels {first} to {last}. {andList(alwaysOpen)} always stay open. The rule uses only the
+        Office floors are levels {first} to {last}. {andList(alwaysOpen)} always stay open. This plan uses only the
         bookings, which are known in the morning; the sensors are not asked. If several combinations have that few
         floors, it takes the one with the most bookings on it, so the fewest people move. Not considered: teams sitting
         together, meeting rooms on the closed floors.
       </p>
 
-      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} evening={evening} ai={ai} recording={recording} yours={yours} slots={slots} />
+      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} evening={evening} ai={ai} recording={recording} allDays={allDays} yours={yours} slots={slots} />
 
       {runs.some(closes) && (
         <>
@@ -156,7 +158,7 @@ function hoursText(run: Run, office: number[]): string {
 }
 
 /** The section "Who runs the building": what each run does, and the four figures with the counts behind them. */
-function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'evening' | 'ai' | 'recording' | 'yours' | 'slots'>) {
+function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, allDays, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'evening' | 'ai' | 'recording' | 'allDays' | 'yours' | 'slots'>) {
   const rule = runs.find((r) => r.id === 'rule');
   if (!plan || !rule?.figures || !evening) return null;
   const closedAt = (minute: number) => rule.actions.filter((a) => a.minute === minute).map((a) => a.floor);
@@ -256,6 +258,15 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, y
               figure of all. None was left out.
             </li>
           </ol>
+          {allDays && (
+            <p>
+              “All {Object.keys(ai.days).length} days” adds up each figure over all open days. The AI column adds up the recordings with the
+              same number, so there are {Object.values(ai.days)[0]?.length} sums. Each is compared with the rule’s sum by the goal above, in
+              its order: the run with fewer people without a desk wins, however many floor hours it has; if that is equal,
+              the one with fewer open floor hours; if those are equal too, the one with fewer moves. “Day by day” makes
+              the same comparison for every recording of every single day.
+            </p>
+          )}
           <p className="muted">
             Not a test on unknown days: the rule’s settings ({pct(FLOOR_BUFFER)}, {slotLabel(EVENING_MINUTE)}, {pct(EVENING_BUFFER)}) were chosen by
             trying them on these same days, and the AI’s instruction was tried on three of them before the recording.

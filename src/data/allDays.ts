@@ -55,3 +55,22 @@ export function verdict(rule: Totals, recordings: readonly Totals[]): Verdict {
   const by = results.filter((r) => r !== null && r.first === ai > won).map((r) => (r as { by: Decider }).by);
   return { recordings: recordings.length, ai, rule: won, by: ai === won ? [] : GOAL.filter((k) => by.includes(k)) };
 }
+
+/** Single days: on how many recorded days (every day counts once per recording) the AI or the rule did better. */
+export interface DayByDay {
+  days: number;
+  ai: number;
+  rule: number;
+  /** The rule's days on which the AI left more people without a desk. */
+  ruleByDesk: number;
+}
+
+/** Every recording of every day against the rule on the same day. Days without figures of the rule are left out. */
+export function dayByDay(file: { days: Record<string, { rule: Totals }> }, recorded: Record<string, readonly { figures: Totals }[]>): DayByDay {
+  const results = Object.entries(recorded).flatMap(([date, recordings]) => {
+    const rule = file.days[date]?.rule;
+    return rule ? recordings.map((r) => better(r.figures, rule)) : [];
+  });
+  const won = results.filter((r) => r && !r.first);
+  return { days: results.length, ai: results.filter((r) => r?.first).length, rule: won.length, ruleByDesk: won.filter((r) => r?.by === 'withoutDesk').length };
+}

@@ -1,10 +1,10 @@
 import { Fragment, useRef, useState } from 'react';
-import { type FiguresFile, spread, sumFigures, type Totals } from '../data/allDays';
+import { dayByDay, type FiguresFile, spread, sumFigures, type Totals } from '../data/allDays';
 import { slotLabel } from '../data/derive';
 import type { Recording, Recordings } from '../data/recordings';
 import { EVENING_MINUTE, OPEN_HOURS, type RunFigures, type RunId } from '../data/runs';
 import type { Run, Yours } from '../useRuns';
-import { num, ownText, pct, RUN_NAME, recordedText, verdictText } from './format';
+import { dayByDayText, num, ownText, pct, RUN_NAME, recordedText, verdictText } from './format';
 
 const RUN_TITLE: Record<RunId, string> = {
   open: 'Show the day with all office floors open',
@@ -43,6 +43,7 @@ function sums(file: FiguresFile, ai: Recordings | null) {
     open: sumFigures(days.map((d) => d.open)),
     rule: sumFigures(days.map((d) => d.rule)),
     ai: (recorded[0] ?? []).map((_, n) => sumFigures(recorded.flatMap((day) => day[n]?.figures ?? []))),
+    single: ai && dayByDay(file, ai.days),
   };
 }
 
@@ -136,6 +137,7 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
         {total && ai && (
           <p className="verdict">
             {verdictText(total.rule, total.ai)}
+            {total.single && <span>{dayByDayText(total.single)}</span>}
             <small>Goal of both, in this order: nobody without a desk, few open floor hours, few moves.</small>
           </p>
         )}

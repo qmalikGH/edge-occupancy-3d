@@ -289,6 +289,7 @@ the simulation, the snapshot or the instruction changes, it fails, and the runs 
 
 **All days** (`src/data/allDays.ts`): the sums of open floor hours, moved and without a desk over the 36 open days. The AI
 column adds up the recordings with the same number; the spread is the lowest and highest of the five sums (for one day: of the
-five recordings). Who did better is decided for each of the five by the goal's order, and the app says in how many.
+five recordings). Who did better is decided for each of the five by the goal's order, and the app says in how many and which figure
+decided. It also makes the comparison day by day: every recording of every day against the rule on that day.
 
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

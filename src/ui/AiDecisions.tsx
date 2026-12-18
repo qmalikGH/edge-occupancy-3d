@@ -4,6 +4,8 @@ import type { Answer } from '../data/recordings';
 import { answerText } from './format';
 
 interface Props {
+  /** "Tue 21 Apr": the list is about this day, also while the table shows the sums of all days. */
+  dayLabel: string;
   answers: readonly Answer[];
   /** Which recording, and out of how many. */
   recording: number;
@@ -14,7 +16,7 @@ interface Props {
 }
 
 /** What the AI decided on the selected day, when and why. The decision in force at the clock's time is marked. */
-export function AiDecisions({ answers, recording, count, minute, onMinute }: Props) {
+export function AiDecisions({ dayLabel, answers, recording, count, minute, onMinute }: Props) {
   const [all, setAll] = useState(false);
   const changes = answers.filter((a) => a.close.length + a.open.length > 0);
   const listed = all ? answers : changes;
@@ -28,7 +30,7 @@ export function AiDecisions({ answers, recording, count, minute, onMinute }: Pro
   }, [current, all]);
   return (
     <section className="decisions" aria-labelledby="decisions-title">
-      <h2 id="decisions-title">What the AI decided · recording {recording} of {count}</h2>
+      <h2 id="decisions-title">What the AI decided · {dayLabel}, {`recording\u00a0${recording}\u00a0of\u00a0${count}`}</h2>
       {listed.length > 0 && (
         <ol ref={list}>
           {listed.map((a) => (

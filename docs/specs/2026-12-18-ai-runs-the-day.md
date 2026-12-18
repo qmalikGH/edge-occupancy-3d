@@ -359,19 +359,24 @@ Refuted: the table being too wide for the side panel with four columns (measured
 runs a little into the padding); the spread being unexplained (it is explained in "How this is calculated", though not next to
 the table).
 
+Optional, fixed afterwards because Q asked for it:
+
+- The decision list did not name the day, which misleads under "All 36 days". Its heading now does.
+- The 36-day sentence did not say which figure decided, and the app did not mention that the AI did better in 103 of 180
+  single-day runs. Both are there now (`dayByDay` in `src/data/allDays.ts`, with tests), and "How this is calculated" explains
+  the sums and how the winner is decided.
+- "The rule uses only the bookings" under "Floors needed" was about the morning plan only. Now "This plan uses …".
+- A missing comma in the "Data layer" row of the README.
+
 Optional, left for Q:
 
-- The decision list does not name the day, which misleads under "All 36 days"; there is no "Yours" line or Reset in that view.
-- The 36-day sentence does not say which figure decided, and the app does not mention that the AI did better in 103 of 180
-  single-day runs. "How this is calculated" does not explain the sums or how the winner is decided.
+- There is no "Yours" line or Reset in the view over all days.
 - Clicking a decision's time does not pause the time-lapse.
-- "The rule uses only the bookings" under "Floors needed" is about the morning plan only; "this plan" would be clearer.
 - The AI's words "walk-ins" and "looks-free desks" are not explained. Grey on the highlight is 4.43:1 (guideline 4.5:1).
 - The app waits for `ai-runs.json` before it shows anything; `loadRunFiles` has no test of its own.
 - The spending limit does not count retries inside the API client or requests under way when stopped with Ctrl+C (fractions
   of a cent). No test covers that `operate.ts` uses the limit, and none names the rule "a desk is free once its person has moved
   away" directly (the replay test fails without it).
-- A missing comma in the "Data layer" row of the README.
 
 Not checked: a real phone, a real screen reader. The fixes were tested by the session that made them, not reviewed again by
 the agents.
