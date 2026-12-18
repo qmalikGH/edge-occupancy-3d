@@ -203,15 +203,62 @@ Asked 15 times, changed something 3 times.   Show all
 - `src/useRuns.ts`, `src/ui/RunComparison.tsx`, `src/ui/AiDecisions.tsx` (new), `src/ui/CalculationPanel.tsx`,
   `src/ui/format.ts`, `src/App.tsx`, `src/styles.css`.
 - `package.json`: the script `operate`; `@anthropic-ai/sdk` as a dev dependency, imported only by `tools/operate.ts`.
-- `.gitignore`: the file with the amount spent. `.env` is already ignored.
+- `.gitignore`: no change. The amount spent lives in `operate.local/` (covered by `*.local`); `.env` is already ignored.
 - Tests: `tools/simulate.test.ts`, `tools/operator.test.ts` (new), `src/data/runs.test.ts`, `src/data/recordings.test.ts` (new).
 - Docs: README, ROADMAP (step 7 done, steps 5 and 6 corrected), DATA_CONTRACT (desk rule, rule run, AI run, file format),
   `CLAUDE.md` (commands, layout, known rough edges).
 
 ## Plan
 
-Filled in by the implementing session before any code is written, approved by Q. Numbered steps, each small
-enough to check.
+Written by the implementing session on 2026-12-18, before any code.
+
+1. **Desk rule** (`tools/simulate.ts › react`): a free desk is worked out for the minute of the move instead of once for
+   the day. Taken means: a booking that has not ended, or a person who sits there today and has not left for the day
+   (present, at lunch, or still to come), or a floor that is closed. Tests first. Existing tests that state the old rule are
+   rewritten to the new one, not loosened: "one person per desk" becomes "one person per desk at a time"; "new desks were
+   unused that day" becomes "new desks were free at that minute".
+2. **What the building knows at a minute** (`src/data/snapshot.ts`, new, pure): from the day's rows and a minute t, per
+   office floor: desks, booked (running or still to come), in use now, booked but empty now, used earlier without a
+   booking and empty now, free as far as known, no sensor data; plus people moved and without a desk up to t. The rule's
+   18:00 step and the AI both read only this, so neither can know more than the other. Test: for all 36 days and 15 times
+   the snapshot is the same when everything after t is cut from the rows.
+3. **Evening step of the rule** (`src/data/runs.ts`): `eveningActions(snapshot, openFloors)` with `EVENING_MINUTE` 18:00 and
+   `EVENING_BUFFER` 10%, using `floorsNeeded`. `src/data/whatIf.ts` also hands out the rows of a recalculated day, so the
+   app can work out both steps. New pinned figures in `tools/simulate.test.ts` (table in section 2).
+4. **Figures of all days:** `npm run generate` also writes `public/data/run-figures.json` with the figures of "All open" and
+   "Fixed rule" for the 36 days. The figures of the AI runs are stored with the recordings and checked by a test that
+   replays all of them. So the app adds up numbers for the 36-day view and simulates only the selected day.
+5. **Recording format** (`src/data/recordings.ts`, new): types, a strict parser (36 days, 5 runs, 15 answers, known floors,
+   reasons within the length limit), an answer's actions as `FloorAction[]`. Every run also stores a short hash of
+   everything the AI was shown; the replay test builds the 15 questions again and compares. That is the fingerprint from
+   section 4: it fails as soon as a changed simulation would have shown the AI something else.
+6. **Operator** (`tools/operator.ts`, new, pure): the question text from a snapshot, the one tool `decide` with `close`,
+   `open` and `reason` (both lists empty = leave everything), the checks, and `runDay(ask, …)`, where `ask` is the model or, in
+   tests, a scripted stand-in. An answer without the tool counts as refused. The conversation of a day only grows; nothing
+   earlier is edited. The instruction is `tools/operator-instruction.md`; its hash is the version in the recordings.
+7. **Command** (`tools/operate.ts`, new; `npm run operate`): `--trial` or `--record`. Without `--go` it only prints what it
+   would do and what that may cost, and sends nothing. Haiku 5.5, adaptive thinking, effort `medium`, prompt caching, a few days
+   at the same time. Before each request it reserves the most that request can cost; at $10 in total it stops. Finished
+   runs and the amount spent go to `operate.local/` (already ignored by `*.local`), so it can be stopped and continued.
+   `public/ai-runs.json` is written only when all 180 runs are complete.
+8. **App, with stand-in recordings** made by a scripted operator on this machine only, never committed, so the work on the
+   app does not wait for the real ones:
+   - `src/data/runs.ts`, `src/useRuns.ts`: base run `'ai'` with a recording number, "Yours" on a recording, sums, spread and
+     the sentence for all days as pure functions with tests.
+   - `src/ui/RunComparison.tsx`: AI column, spread, recording 1 to 5, the switch day / all 36 days.
+   - `src/ui/AiDecisions.tsx` (new): the decision list.
+   - `src/ui/CalculationPanel.tsx`: the new rules, the AI section, "moved" of the rule split into 06:00, arrivals and 18:00.
+   - Missing or damaged recordings: no AI column, a short note.
+9. **Trial: needs Q's OK and sign-in.** Three runs. Q reads the decisions and the real cost. If the AI misunderstood the
+   task, the instruction is corrected and the trial repeated. Then it is frozen and committed.
+10. **Recording: needs Q's OK.** 180 runs, replay test, `public/ai-runs.json` committed.
+11. **Browser check** (`edge-dev`) of the points under "Done when", 1440 × 900 and 375 × 812, with the real recordings. A
+    search in `dist/` for the SDK and for keys.
+12. **Docs:** README, ROADMAP, DATA_CONTRACT, `CLAUDE.md`; VIEWER only if something there changes. Spec status
+    `implemented`. Commits on this branch, no push. Then the review in this session.
+
+Decided while planning, for Q's OK with this plan: one tool instead of three (6), effort `medium` (7), and the shared
+snapshot for rule and AI (2).
 
 ## Done when
 
