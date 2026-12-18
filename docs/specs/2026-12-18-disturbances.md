@@ -206,7 +206,44 @@ AI          11:00  Reopened Level 11
 
 ## Plan
 
-Filled in by the implementing session before any code is written, approved by Q.
+Written by the implementing session on 2026-12-18, before any code. Steps 1 to 5 decide what the AI is shown, so they are
+finished, tested and committed before the first paid call; after the recording they must not change any more.
+
+1. **List and numbers.** `tools/assumptions.ts`: a block `disturbances` (150 people, 70%, the times). `src/data/disturbances.ts` (new,
+   pure): the four ids with their names; for one day the failed floor (most bookings, lower one on a tie), when it is out, the
+   report minutes and what each report says; `withOutage(actions, outage)`: closes the floor at the start, drops every action on it
+   while it is out. With tests.
+2. **Simulation.** `simulateDay` gets an optional disturbance: additional people and leaving early, each with its own random stream,
+   applied after the day is drawn and before `react`. A failed floor needs nothing here, it is an action. In `react` the
+   additional people look for their first desk when they arrive; `DayChanges` lists these first desks apart from the moves.
+   Tests: the points under "Done when"; the old ones stay as they are.
+3. **Snapshot and rule.** `src/data/snapshot.ts`: `wanted` (booked or in use), and additional people without a desk count.
+   `src/data/floorsNeeded.ts`: additional desks needed. `src/data/runs.ts`: `ruleRun` takes the reports of the day and repeats its
+   morning or evening step. Tests pin the figures of section 2 and of the table under "Why".
+4. **Runs outside the browser.** `tools/replay.ts`: the same functions for a disturbance (`replay.disturbed(id)`), with the drawn day
+   kept, so 36 days × 4 stay fast. `tools/generate.ts` and `src/data/allDays.ts`: the figures per disturbance in `run-figures.json`.
+5. **Operator.** `src/data/recordings.ts`: format and parser of `ai-runs-<id>.json`, joined with the recording it goes on from.
+   `tools/operator.ts`: the news, the row "out of order", the refusal, and `runDay` going on from earlier answers.
+   `tools/operate.ts`: `--disturbances` with `--trial` or `--record`, same limit, same file for the amount spent, finished
+   runs kept per disturbance; 12 runs at the same time instead of 6, so the recording takes well under an hour. Tests with the
+   scripted stand-in: hours, news, refusal, earlier answers unchanged, questions of step 7 word for word the same.
+6. **Trial: needs Q's OK.** 8 runs, about $0.07. It also shows whether the API accepts earlier answers without their thinking. Q reads the
+   decisions. If the AI misunderstood the news, its wording is corrected and the trial repeated. Then commit: frozen.
+7. **Recording: needs Q's OK.** 720 runs in the background, about $4, at most $5.85. Can be stopped and continued.
+8. **App, meanwhile.** Until the files are there it runs without the AI column for a disturbance, which has to work anyway.
+   - `src/data/whatIf.ts`, `src/data/load.ts`, `src/useRuns.ts`: the picked disturbance, its recordings loaded when picked, own changes
+     per day and disturbance.
+   - `src/ui/Disturbance.tsx` (new): select box and the text about the day, and "How they reacted" under the table.
+   - `src/App.tsx`: the clock jumps; "out of order" in floor list, labels and instead of the button.
+   - `src/ui/RunComparison.tsx`, `src/ui/AiDecisions.tsx`, `src/ui/CalculationPanel.tsx`, `src/ui/format.ts`, `src/styles.css`: section 5.
+9. **Replay tests** of the 720 recordings: one test file per disturbance, so they run side by side, and one test that goes
+   through the list. Commit the files.
+10. **Browser check** (`edge-dev`) of the points under "Done when", 1440 × 900 and 375 × 812, with the real recordings. Build, and a
+    search in `dist/` for the SDK and for keys.
+11. **Docs:** README with the results of all five cases, ROADMAP, DATA_CONTRACT, VIEWER (label), `CLAUDE.md`. Spec status
+    `implemented`. Commits on this branch, no push. Then the review in this session.
+
+Decided while planning, for Q's OK with this plan: recording before the app is finished (6 to 8), 12 runs at the same time (5).
 
 ## Done when
 
