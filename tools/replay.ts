@@ -5,6 +5,7 @@
  */
 import { deriveOccupancy, makeDayDeriver } from '../src/data/derive.ts';
 import type { FloorAction } from '../src/data/actions.ts';
+import type { FiguresFile } from '../src/data/allDays.ts';
 import { type DayFloorPlan, floorPlanForDay, officeFloors } from '../src/data/floorsNeeded.ts';
 import { type RuleRun, type RunFigures, ruleRun, runFigures } from '../src/data/runs.ts';
 import { type Snapshot, snapshotAt } from '../src/data/snapshot.ts';
@@ -12,7 +13,7 @@ import type { Tables } from '../src/data/tables.ts';
 import type { Manifest, Occupancy } from '../src/data/types.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
-import { buildWorld, officeDeskFloors, simulate, simulateDay } from './simulate.ts';
+import { buildWorld, type DayRows, officeDeskFloors, simulate, simulateDay } from './simulate.ts';
 
 export interface OpenDay {
   date: string;
@@ -53,19 +54,40 @@ export function createReplay(manifest: Manifest, pattern: DayPattern, tables: Ta
     if (!found) throw new Error(`${date} is not an open day of the simulated period.`);
     return found;
   };
+  // Most hours change nothing, so the same rows are asked for again and again: keep the last ones.
+  const recent = new Map<string, DayRows>();
+  const rowsOf = (date: string, actions: readonly FloorAction[]): DayRows => {
+    const key = `${day(date).date}|${JSON.stringify(actions)}`;
+    const rows = recent.get(key) ?? simulateDay(world, date, actions);
+    recent.delete(key);
+    recent.set(key, rows);
+    for (const old of recent.keys()) {
+      if (recent.size <= 32) break;
+      recent.delete(old);
+    }
+    return rows;
+  };
   const snapshot = (date: string, actions: readonly FloorAction[], minute: number) =>
-    snapshotAt(simulateDay(world, day(date).date, actions.filter((a) => a.minute < minute)), minute, desks);
+    snapshotAt(rowsOf(date, actions.filter((a) => a.minute < minute)), minute, desks);
   return {
     occupancy,
     office,
     days,
     snapshot,
     figures: (date, actions) => {
-      const rows = simulateDay(world, date, actions);
+      const rows = rowsOf(date, actions);
       const derived = deriveDay(day(date), rows, rows.changes?.closures);
       if (rows.changes) derived.changes = rows.changes;
       return runFigures(derived, occupancy, manifest, office) as RunFigures; // an open day always has figures
     },
     rule: (date) => ruleRun(day(date).plan, office, (actions, minute) => snapshot(date, actions, minute)),
+  };
+}
+
+/** What `npm run generate` writes to public/data/run-figures.json. */
+export function figuresFile(replay: Replay): FiguresFile {
+  return {
+    synthetic: true,
+    days: Object.fromEntries(replay.days.map(({ date }) => [date, { open: replay.figures(date, []), rule: replay.figures(date, replay.rule(date).actions) }])),
   };
 }

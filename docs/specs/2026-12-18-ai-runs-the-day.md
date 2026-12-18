@@ -1,6 +1,6 @@
 # The AI runs the day (recorded)
 
-Status: approved · Date: 2026-12-18 · Branch: `feat/ai-runs-the-day`
+Status: implemented · Date: 2026-12-18 · Branch: `feat/ai-runs-the-day`
 
 > Roadmap step 7. A Claude model operates the same simulated day as the fixed rule (step 6), once, on a developer's
 > machine. The app replays the recordings. To make the comparison fair, the desk rule of step 5 and the fixed rule of
@@ -260,28 +260,42 @@ Written by the implementing session on 2026-12-18, before any code.
 Decided while planning, for Q's OK with this plan: one tool instead of three (6), effort `medium` (7), and the shared
 snapshot for rule and AI (2).
 
+Done differently from the plan, or added while building:
+
+- The trial went well, so the instruction was frozen as it was: nothing was changed after the trial (Q, 2026-12-18).
+- The app says that the reasons are the AI's own words and that nobody checked the numbers in them.
+- The "Yours" line names the time of every step ("kept open from 06:00"), because the rule now has two, and can say "kept
+  closed" when a visitor takes back a reopening by the AI.
+- "On Monday 20 April the open desks do not hold everybody" is gone from "How this is calculated": with the new desk rule
+  no run of the rule leaves anybody without a desk.
+
+Result: 180 runs, none restarted, no refused answer, $1.46 (trial $0.03). Over all days the rule did better in 5 of 5
+recordings: 0 people without a desk against 21 to 190, 3,303 floor hours against 3,146 to 3,211, 12,143 moves against 16,699 to
+17,312. On single days the AI did better in 103 of 180 runs. 597 of the 721 people without a desk come from answers that closed
+floors although fewer desks looked free than people had to move; 124 from the first known gap below.
+
 ## Done when
 
 Checks Claude can run itself:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network; the pinned Parquet
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network; the pinned Parquet
       checksums still match
-- [ ] Desk rule: never two people at one desk at the same time; a desk is free after its person left for the day, and not
+- [x] Desk rule: never two people at one desk at the same time; a desk is free after its person left for the day, and not
       during lunch, a running booking or before a later arrival; nothing changes before an action; the same actions give
       the same day
-- [ ] Rule: the four rows of the table in section 2; the evening step depends only on what is known at 18:00
-- [ ] No look into the future: for all 36 days and all 15 times, what the AI sees is the same when everything after that
+- [x] Rule: the four rows of the table in section 2; the evening step depends only on what is known at 18:00
+- [x] No look into the future: for all 36 days and all 15 times, what the AI sees is the same when everything after that
       minute is cut from the day's rows
-- [ ] Operator with a scripted stand-in for the model: 15 questions a day; wrong answers are refused and change nothing;
+- [x] Operator with a scripted stand-in for the model: 15 questions a day; wrong answers are refused and change nothing;
       no second answer in the same hour; the limit stops the run before it is passed
-- [ ] Recordings: 36 days × 5 runs × 15 answers, every answer with a reason; every replay gives exactly the stored
+- [x] Recordings: 36 days × 5 runs × 15 answers, every answer with a reason; every replay gives exactly the stored
       figures; the fingerprint matches; a damaged or missing file leaves the app without the AI column and without an error
-- [ ] The figures in the 36-day view equal the sums of the single days
-- [ ] The built site contains neither the SDK nor a key (search in `dist/`), and makes no request to an AI service
-- [ ] Browser, Tue 21 Apr: choosing AI closes the recorded floors at the recorded times in 3D and list; the decision list
+- [x] The figures in the 36-day view equal the sums of the single days
+- [x] The built site contains neither the SDK nor a key (search in `dist/`), and makes no request to an AI service
+- [x] Browser, Tue 21 Apr: choosing AI closes the recorded floors at the recorded times in 3D and list; the decision list
       follows the clock in the time-lapse; another recording changes figures and list; "Yours" on a recording works and
       Reset brings the recording back; "All 36 days" and back leaves the 3D view alone
-- [ ] Browser: 375 px wide without sideways scrolling, keyboard use of the switches, no console errors
+- [x] Browser: 375 px wide without sideways scrolling, keyboard use of the switches, no console errors
 
 What Q looks at in the browser:
 

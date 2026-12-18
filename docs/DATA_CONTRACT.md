@@ -110,6 +110,9 @@ two presence rows. Closed days are in `dim_date` (with `is_open = false`) but ha
 rule in words, and the row count of every table. Size for eight weeks: about 0.7 MB in total (Parquet is
 already compressed).
 
+`run-figures.json` next to it: for every open day the four figures (see Runs below) of "All open" and the fixed rule, for
+the app's view over all days. Also written by `npm run generate`.
+
 ### From events to half-hour states (`src/data/derive.ts`)
 
 - A slot is **booked** when a booking covers at least half of it.
@@ -182,9 +185,11 @@ same minute change nothing and are dropped. Rules, with a floor F closed at minu
    time stay as they were. A booking is split at t: the old desk until t, the new desk for the rest.
 2. **People without such a booking who arrive at or after t** while F is closed look for a desk when they arrive
    (no walk).
-3. **The new desk** is an office desk nobody booked or used that day in the unchanged run and nobody has taken by a
-   move yet, on a floor that is open at that moment. Same wing first, then the nearest floor (the lower one on a
-   tie), then the lowest desk number (catalogue order). So there is still at most one person per desk and day.
+3. **The new desk** is an office desk that is free at that moment, on a floor that is open at that moment. Free means: no
+   booking on it is running or still to come, and nobody who sits there today is still there, at lunch or still to come.
+   So a desk becomes free when its person has left for the day, has moved away, or never came and the booking has ended.
+   Same wing first, then the nearest floor (the lower one on a tie), then the lowest desk number (catalogue order). There
+   is at most one person per desk at a time; a desk can have several during a day.
 4. **No free desk:** the person goes home; their booking and presence end at t.
 5. **Meeting rooms on F:** a booking or presence running at t ends at t; rows that would start while F is closed do
    not take place. Meetings that start after F is reopened take place as planned.
@@ -199,19 +204,37 @@ Returned with the day's rows (`DayChanges`): the actions that took effect, the c
 including bookings of people who then do not come – the building cannot know that at t) and **without a desk**.
 Together they are everybody with a desk or booking on F after t.
 
+### What the building knows at a minute
+
+`src/data/snapshot.ts` counts, per office floor and for one minute t: desks, desks with a booking running or still to come,
+desks in use now, desks whose booking is running but nobody is there, desks that look free (neither booked nor in use), how
+many of those were used earlier, desks without sensor data; plus the people moved and left without a desk up to t. Bookings
+are known in the morning. Nothing in it depends on what happens after t: a test cuts everything later from the rows of all 36
+days and gets the same numbers. The fixed rule's evening step and the AI operator read only this.
+
+"Looks free" is more than the simulation's "free": the building cannot know who is at lunch or who will still come without a
+booking.
+
 ### Runs: who operates the building
 
 A **run** is a list of actions applied to the unchanged day (`src/data/runs.ts`); the app compares the runs of the
 selected day and shows one of them.
 
 - **All open:** no actions, the day as in the tables.
-- **Fixed rule:** one close at 06:00 (`earliestArrival` in `tools/assumptions.ts`, before anybody can arrive) for
-  every office floor the floors-needed plan of the unchanged day does not keep open. Nothing more during the day. All
-  moves are rules 1 and 2 above with nobody in the building yet: the bookings of the closed floors move at 06:00,
-  people without a booking look for a desk when they arrive.
+- **Fixed rule**, two steps, nothing in between:
+  1. At 06:00 (`earliestArrival` in `tools/assumptions.ts`, before anybody can arrive) it closes every office floor the
+     floors-needed plan of the unchanged day does not keep open. The bookings of the closed floors move at 06:00, people
+     without a booking look for a desk when they arrive.
+  2. At 18:00 (`EVENING_MINUTE`) it counts the desks on the open office floors that are in use or have a booking running,
+     adds 10% (`EVENING_BUFFER`) and keeps the fewest open floors with that many desks (`floorsNeeded` again: among equals
+     the one with the most such desks, then more desks, then the lower floors). It closes the rest.
+- **AI:** one of the recorded runs of the AI operator (next section).
 - **Yours:** the actions of the run the visitor was looking at plus their own. The opposite action on the same floor
-  at the same minute is taken back instead, also when it is the rule's (reopening at 06:00 keeps the floor open).
+  at the same minute is taken back instead, also when it is the base run's (reopening at 06:00 keeps the floor open).
   Taking one back brings back whatever it had covered, for example the rule's close at 06:00 after a close at 05:00.
+  The base run does not react: the rule's step at 18:00 and an AI recording stay as they were.
+
+The settings of the rule (20%, 18:00, 10%) were chosen by trying them on the same 36 days the app shows.
 
 Figures of a run:
 
@@ -225,5 +248,46 @@ Figures of a run:
 Not in "without a desk": the drawn day already turns away people without a booking who find their own floor full; they
 do not look on other floors (21 people: 12 on 7 April, 5 on 19 May, 4 on 26 May). It happens before any action, so it
 is the same in every run.
+
+### The AI operator and its recordings (`public/ai-runs.json`)
+
+`tools/operate.ts` lets a Claude model run the simulated days once; the app replays the result and asks no model.
+
+- **Asked** at every full hour from 06:00 to 20:00 (15 times a day). It is shown the numbers above for that minute, the
+  weekday, date and calendar note, and its own earlier answers of the day (`tools/operator.ts › question`). It answers with
+  one call of the tool `decide`: levels to close, levels to reopen (both empty: no change), and a reason. The answer takes
+  effect at that minute, before the next question.
+- **Never shown:** anything later than that minute, people, other days or runs, the fixed rule or its plan.
+- **Told** (`tools/operator-instruction.md`, the same for every run): how the building works, the goal in this order (nobody
+  without a desk, few open floor hours, few moves), and that desks for the bookings plus 20% were almost always enough.
+- **Checked** by the simulation: only office floors, no closing of a closed floor, no reopening of an open one, a reason of
+  at most 300 characters. A refused answer goes back with the reason; after three the hour passes without a change.
+- **Recorded:** every open day five times, independent of each other. A run is started again only for technical reasons, never
+  because of its result.
+
+The file (types and parser: `src/data/recordings.ts`; without a valid file the app has no AI column):
+
+```jsonc
+{
+  "version": 1,
+  "model": "Claude Haiku 5.5", "modelId": "claude-haiku-5-5",
+  "recorded": "2026-12-18",        // day of the last recording
+  "instruction": "77f4dae1a328",   // hash of tools/operator-instruction.md
+  "costUsd": 1.46, "restarted": 0, // of all recordings together
+  "days": { "2026-04-07": [ /* 5 recordings */ {
+    "answers": [ /* 15 */ { "minute": 360, "close": [4, 6], "open": [], "reason": "…",
+                            "refused": 1 /* only if any */, "invalid": true /* only after three refused answers */ } ],
+    "figures": { "openFloorHours": 81, "moved": 490, "withoutDesk": 0, "fullest": { "share": 0.95, "taken": 950, "desks": 1000, "slot": 22 } },
+    "seen": "0123456789ab"         // hash of the 15 questions
+  } ] }
+}
+```
+
+A test replays all recordings: the figures must come out the same, and the 15 questions built again must give the same hash. If
+the simulation, the snapshot or the instruction changes, it fails, and the runs have to be recorded again.
+
+**All days** (`src/data/allDays.ts`): the sums of open floor hours, moved and without a desk over the 36 open days. The AI
+column adds up the recordings with the same number; the spread is the lowest and highest of the five sums (for one day: of the
+five recordings). Who did better is decided for each of the five by the goal's order, and the app says in how many.
 
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

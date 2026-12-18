@@ -238,6 +238,7 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, y
             <li>
               It was asked {ASK_MINUTES.length} times a day, at every full hour from {slotLabel(ASK_MINUTES[0] ?? 0)} to {slotLabel(ASK_MINUTES.at(-1) ?? 0)}:
               which floors to close, which to reopen, and why. One answer an hour; the simulation refuses what is not possible.
+              The reasons are shown as the AI wrote them; the numbers in them are its own and can be wrong.
             </li>
             <li>
               It saw what the building knows at that minute: the day’s bookings, what the desk sensors have seen so far, and

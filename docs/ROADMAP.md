@@ -103,24 +103,31 @@ without actions gives the same data as today.
 
 Spec: `docs/specs/2026-12-17-rules-run-the-day.md`
 
-- ✅ The rule from step 3 operates the building: at 06:00 it closes the office floors its plan does not keep open and
-  does nothing more that day (`src/data/runs.ts`). Comparison with "all floors open" on the same day in a table at
-  the top of the side panel: open floor hours, people who had to move, people without a desk, and the fullest half
+- ✅ The rule from step 3 operates the building: at 06:00 it closes the office floors its plan does not keep open, and since
+  step 7 at 18:00 the ones no longer needed (`src/data/runs.ts`). Comparison with "all floors open" on the same day in a
+  table at the top of the side panel: open floor hours, people who had to move, people without a desk, and the fullest half
   hour. The app shows the run the visitor picks.
 - ✅ The visitor's own changes (step 5) are a third run, "Yours", built on the run they were looking at.
-- Over all 36 open days the rule needs 3,915 instead of 7,020 floor hours; 9,379 moves; 7 people without a desk, all on
-  Monday 20 April. Reopening one floor at 10:00 would have been enough there: something for the AI to find (step 7).
-  The app does not show totals over all days yet.
+- With the morning step alone the rule needed 3,915 instead of 7,020 floor hours over all 36 open days. With the evening
+  step and the changed desk rule of step 7: 3,303 hours, 12,143 moves, nobody without a desk.
 
 Done when: the app shows both runs of a day side by side with these numbers.
 
-## Step 7 – The AI runs the day (recorded)
+## Step 7 – The AI runs the day (recorded) ✅ (done)
 
-- A script in `tools/` lets a Claude model operate the same day through a few tools (read the state, open or
-  close a floor). It never sees the future. The simulation checks every action.
-- Several runs per day, because the model does not always decide the same; the spread is shown, not only the
-  best run.
-- The app replays the stored decisions with the reason given for each one.
+Spec: `docs/specs/2026-12-18-ai-runs-the-day.md`
+
+- ✅ To make it a fair comparison: a desk is free again once its person has left and no booking on it is running (before, it
+  stayed taken all day, which made closing floors in the evening impossible), and the fixed rule got an evening step.
+- ✅ `tools/operate.ts` lets Claude Haiku 5.5 run every open day five times: asked at 15 full hours, shown only what the
+  building knows at that minute, every answer checked by the simulation and stored with its reason.
+- ✅ The app replays the recordings: column "AI" with the spread of the five, the list of decisions with reasons, and a
+  switch to the sums over all 36 open days with a sentence saying who did better.
+
+Result: over all 36 days the fixed rule did better in 5 of 5 recordings. It left nobody without a desk, the AI 21 to 190
+people (in 33 of 180 runs), mostly because it miscounted free desks. The AI needed fewer open floor hours (3,146 to 3,211
+against 3,303) and moved more people (16,699 to 17,312 against 12,143); on single days it did better in 103 of 180 runs.
+The recording cost $1.46, the trial before it $0.03.
 
 Done when: AI and fixed rules can be compared on the same days, and no key is needed to open or build the app.
 

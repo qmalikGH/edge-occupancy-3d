@@ -13,10 +13,12 @@ import { TABLE_NAMES, type TableName } from '../src/data/tables.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
 import { fileMetadata, tableToParquet } from './parquet.ts';
+import { createReplay, figuresFile } from './replay.ts';
 import { buildWorld, type DayRows, officeDeskFloors, simulate, simulateDay } from './simulate.ts';
 import type { FloorAction } from '../src/data/actions.ts';
 import { EVENING_MINUTE, morningActions, type RunFigures, runFigures, ruleRun } from '../src/data/runs.ts';
 import { snapshotAt, type SnapshotRows } from '../src/data/snapshot.ts';
+import { sumFigures } from '../src/data/allDays.ts';
 import { createWhatIf } from '../src/data/whatIf.ts';
 
 const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
@@ -573,6 +575,13 @@ describe('the fixed rule runs the day (src/data/runs.ts)', () => {
     expect(shown(on('2026-04-24').open)).toEqual([195, 0, 0, 24, '10:00']);
     expect(shown(on('2026-04-24').rule)).toEqual([39, 279, 0, 89, '10:00']);
     expect(shown(on('2026-04-20').rule)).toEqual([75, 440, 0, 99, '11:00']);
+  });
+
+  it('gives the same figures over all days as day by day (run-figures.json)', () => {
+    const file = figuresFile(createReplay(manifest, calibration.dayPattern, tables));
+    expect(file.days).toEqual(Object.fromEntries(days.map((d) => [d.day.date, { open: d.open, rule: d.rule }])));
+    expect(sumFigures(Object.values(file.days).map((d) => d.rule))).toEqual({ openFloorHours: 3303, moved: 12143, withoutDesk: 0 });
+    expect(sumFigures(Object.values(file.days).map((d) => d.open))).toEqual({ openFloorHours: 7020, moved: 0, withoutDesk: 0 });
   });
 
   it('leaves nobody without a desk, over all days', () => {

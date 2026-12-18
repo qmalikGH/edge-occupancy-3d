@@ -6,14 +6,13 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FiguresFile } from '../src/data/allDays.ts';
 import { parseManifest } from '../src/data/manifest.ts';
 import { kpis } from '../src/data/occupancy.ts';
 import { type DataMeta, DATA_VERSION, TABLE_NAMES, type TableName } from '../src/data/tables.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
 import { fileMetadata, tableToParquet } from './parquet.ts';
-import { createReplay } from './replay.ts';
+import { createReplay, figuresFile } from './replay.ts';
 import { simulate } from './simulate.ts';
 
 const out = process.argv[2] ?? 'public/data';
@@ -44,11 +43,7 @@ const meta: DataMeta = {
 writeFileSync(join(out, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
 
 const replay = createReplay(manifest, calibration.dayPattern, tables);
-const figures: FiguresFile = {
-  synthetic: true,
-  days: Object.fromEntries(replay.days.map(({ date }) => [date, { open: replay.figures(date, []), rule: replay.figures(date, replay.rule(date).actions) }])),
-};
-writeFileSync(join(out, 'run-figures.json'), `${JSON.stringify(figures)}\n`);
+writeFileSync(join(out, 'run-figures.json'), `${JSON.stringify(figuresFile(replay))}\n`);
 
 // A short summary, so a change of assumptions is visible at a glance.
 const occ = replay.occupancy;

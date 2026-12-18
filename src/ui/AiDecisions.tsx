@@ -37,7 +37,8 @@ export function AiDecisions({ answers, recording, count, minute, onMinute }: Pro
         </ol>
       )}
       <p className="muted">
-        Asked {answers.length} times, changed something {changes.length === 1 ? 'once' : `${changes.length} times`}.{' '}
+        Asked {answers.length} times, changed something {changes.length === 1 ? 'once' : `${changes.length} times`}. The reasons are
+        the AI’s own words; nobody checked the numbers in them.{' '}
         {changes.length < answers.length && <button className="link" aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? 'Only changes' : 'Show all'}</button>}
       </p>
     </section>
