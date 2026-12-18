@@ -1,6 +1,6 @@
 # Fixed rules run the day
 
-Status: approved · Date: 2026-12-17 · Branch: `feat/rules-run-the-day`
+Status: implemented · Date: 2026-12-17 · Branch: `feat/rules-run-the-day`
 
 > Roadmap step 6. The floors-needed rule (step 3) operates the building through the simulation's actions (step 5)
 > and is compared with "all floors open" on the same day. The AI operator (step 7) joins this comparison later.
@@ -179,23 +179,32 @@ Written by the implementing session on 2026-12-18, before any code.
 Small additions to the text above, for Q's OK with this plan: the one-row figures (5), the time in small print (4),
 "kept open" in the "Yours" line (1), and the new file `src/useRuns.ts` (3).
 
+Done differently from the plan, or added while building:
+
+- The same change to several floors at the same time is one step in the "Yours" line ("Levels 11 and 13 reopened from
+  11:00"); otherwise the line gets long in the narrow panel.
+- A click anywhere in a column shows its run, not only on the heading.
+- "Peak today" has no time when a floor is unused all day. The rule closes whole floors, so "Peak today, 00:00" would
+  have been common.
+- In "How this is calculated" the section about the four tiles is called "Desk figures": the table is now at the top.
+
 ## Done when
 
 Checks Claude can run itself:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass; the pinned Parquet checksums still match
-- [ ] Unit tests: `ruleActions` closes exactly the floors the plan does not keep, at 06:00, and nothing on a day the
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass; the pinned Parquet checksums still match
+- [x] Unit tests: `ruleActions` closes exactly the floors the plan does not keep, at 06:00, and nothing on a day the
       plan keeps all floors; open floor hours for closures inside, across and outside 06:00–21:00; the fullest half
       hour leaves out closed desks and desks without data and counts booked-but-empty desks; own actions on a base
       run (a reopen at 06:00 takes back the rule's close; Reset gives the base run)
-- [ ] Test on the simulated data, rule run for all 36 open days: open floor hours = 15 × open floors; nothing changes
+- [x] Test on the simulated data, rule run for all 36 open days: open floor hours = 15 × open floors; nothing changes
       before 06:00; without a desk 7 in total, all on Mon 20 Apr; Tue 21 Apr 150 h, 204 moved, 0 without, fullest
       97%; Fri 24 Apr 45 h, 271 moved; all floors open 195 h, 0, 0
-- [ ] Browser, Tue 21 Apr: the table shows both runs with the numbers of the test; a click on "Fixed rule" greys
+- [x] Browser, Tue 21 Apr: the table shows both runs with the numbers of the test; a click on "Fixed rule" greys
       Levels 11, 13 and 14 from 06:00 and changes figures and list; back to "All open" restores them exactly
-- [ ] Browser: under the fixed rule, reopening a closed floor makes "Yours" with a third column; Reset removes it;
+- [x] Browser: under the fixed rule, reopening a closed floor makes "Yours" with a third column; Reset removes it;
       Mon 20 Apr shows 7 without a desk; the chosen run stays through the time-lapse into the next day
-- [ ] Browser: "How this is calculated" shows the section with the day's counts; 375 px wide without sideways
+- [x] Browser: "How this is calculated" shows the section with the day's counts; 375 px wide without sideways
       scrolling; no console errors; the 3D view checked with `window.__edge.capture()` (docs/VIEWER.md)
 
 What Q looks at in the browser:

@@ -75,10 +75,12 @@ src/data/          tables.ts (THE schema: table/column specs, row types, Parquet
                    states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
                    floorsNeeded.ts (how many floors would be enough) · types.ts · manifest.ts (parser, knows the German keys)
                    actions.ts (close/open a floor) · whatIf.ts (a day recalculated in the browser with tools/simulate.ts)
+                   runs.ts (who runs the building: all open, fixed rule, the visitor's own changes; their four figures)
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
                    labels.ts (floor labels in the exploded view, pure geometry)
-src/App.tsx        state, UI, wiring · src/ui/ (FloorList, CalculationPanel, format) · src/styles.css
+src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
+                   src/ui/ (RunComparison, FloorList, CalculationPanel, format) · src/styles.css
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
@@ -101,6 +103,10 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
 
 - The per-slot no-show rate includes lunch breaks and late arrivals (sensor view); whole-day no-shows are
   about 12% of desk bookings. "How this is calculated" shows both for the selected day.
+- The drawn day turns away people without a booking whose own floor is full; they do not look on other floors (21
+  people on three Tuesdays). "Without a desk" does not count them; it is the same in every run (docs/DATA_CONTRACT.md).
+- A desk counts as free for somebody who has to move only if nobody had it that day in the unchanged run. On a
+  reopened floor the desks people moved away from therefore stay reserved although they are empty.
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.

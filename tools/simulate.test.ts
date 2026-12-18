@@ -15,6 +15,7 @@ import type { DayPattern } from './daypattern.ts';
 import { fileMetadata, tableToParquet } from './parquet.ts';
 import { buildWorld, type DayRows, simulate, simulateDay } from './simulate.ts';
 import type { FloorAction } from '../src/data/actions.ts';
+import { ruleActions, type RunFigures, runFigures } from '../src/data/runs.ts';
 import { createWhatIf } from '../src/data/whatIf.ts';
 
 const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
@@ -417,5 +418,85 @@ describe('the day recalculated in the browser (src/data/whatIf.ts)', () => {
     expect(kpis(changedOcc, day, at12, manifest, 7).utilisation).toBeGreaterThan(kpis(occ, day, at12, manifest, 7).utilisation);
     expect(kpis(changedOcc, day, at12, manifest).utilisation).toBeCloseTo(kpis(occ, day, at12, manifest).utilisation, 1);
     expect(whatIf(base, [{ kind: 'close', floor: 8, minute: 11 * 60 }])).toBe(changed); // cached
+  });
+});
+
+describe('the fixed rule runs the day (src/data/runs.ts)', () => {
+  const world = buildWorld(manifest, calibration.dayPattern);
+  const whatIf = createWhatIf(manifest, makeDayDeriver(tables.dim_slot, tables.dim_place, ids, ASSUMPTIONS.slots.minutes));
+  const office = officeFloors(occ);
+  const SIX = 6 * 60;
+  const figures = (day: Parameters<typeof runFigures>[0]): RunFigures => {
+    const f = runFigures(day, occ, manifest, office);
+    if (!f) throw new Error('closed day');
+    return f;
+  };
+  /** Both runs of every open day. */
+  const days = occ.days.flatMap((day, i) => {
+    const plan = floorPlanForDay(occ, i, manifest);
+    if (!plan) return [];
+    const actions = ruleActions(plan, office);
+    const ruled = whatIf(day, actions);
+    return [{ day, plan, actions, ruled, open: figures(day), rule: figures(ruled) }];
+  });
+  const on = (date: string) => {
+    const d = days.find((x) => x.day.date === date);
+    if (!d) throw new Error(`no day ${date}`);
+    return d;
+  };
+  const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+  /** Figures as the table shows them. */
+  const shown = (f: RunFigures) => [f.openFloorHours, f.moved, f.withoutDesk, Math.round((f.fullest?.share ?? 0) * 100), occ.slots[f.fullest?.slot ?? -1]];
+
+  it('closes the floors the plan does not keep for the whole day, 15 hours each', () => {
+    expect(days).toHaveLength(36);
+    for (const d of days) {
+      expect(d.open).toMatchObject({ openFloorHours: 13 * 15, moved: 0, withoutDesk: 0 });
+      expect(d.rule.openFloorHours).toBe(d.plan.open.length * 15);
+      expect((d.ruled.changes?.closures ?? []).map((c) => c.floor)).toEqual(office.filter((f) => !d.plan.open.includes(f)));
+      expect((d.ruled.changes?.closures ?? []).every((c) => c.from === SIX && c.to === 24 * 60)).toBe(true);
+    }
+  });
+
+  it('gives the figures shown in the app', () => {
+    expect(on('2026-04-21').actions.map((a) => a.floor)).toEqual([11, 13, 14]);
+    expect(shown(on('2026-04-21').open)).toEqual([195, 0, 0, 83, '10:30']);
+    expect(shown(on('2026-04-21').rule)).toEqual([150, 204, 0, 97, '10:30']);
+    expect(on('2026-04-21').rule.fullest).toMatchObject({ taken: 1311, desks: 1358 });
+    expect(shown(on('2026-04-24').open)).toEqual([195, 0, 0, 24, '10:00']);
+    expect(shown(on('2026-04-24').rule)).toEqual([45, 271, 0, 89, '10:00']);
+    expect(shown(on('2026-04-20').rule)).toEqual([90, 386, 7, 98, '11:00']);
+  });
+
+  it('leaves people without a desk on one day only, Monday 20 April', () => {
+    expect(days.filter((d) => d.rule.withoutDesk > 0).map((d) => d.day.date)).toEqual(['2026-04-20']);
+    expect(sum(days.map((d) => d.rule.withoutDesk))).toBe(7);
+    expect(sum(days.map((d) => d.rule.moved))).toBe(9379);
+    expect(sum(days.map((d) => d.rule.openFloorHours))).toBe(3915);
+    expect(sum(days.map((d) => d.open.openFloorHours))).toBe(7020);
+  });
+
+  it('moves the bookings of the plan and, as they arrive, people without a booking; nobody gets up from a desk', () => {
+    for (const d of days) {
+      const base = simulateDay(world, d.day.date);
+      const rows = simulateDay(world, d.day.date, d.actions);
+      const moves = rows.changes?.moves ?? [];
+      const bookers = new Set(base.bookings.map((b) => b.person_id).filter((p) => p !== null));
+      expect(moves.filter((m) => bookers.has(m.person_id))).toHaveLength(d.plan.moved);
+      expect(moves).toHaveLength(d.rule.moved + d.rule.withoutDesk); // everybody once
+      expect(moves.every((m) => m.minute >= SIX)).toBe(true);
+      const deskOf = new Map<string, string>();
+      for (const p of rows.presence) {
+        if (!p.person_id) continue;
+        expect(deskOf.get(p.person_id) ?? p.place_id).toBe(p.place_id);
+        deskOf.set(p.person_id, p.place_id);
+      }
+    }
+  });
+
+  it('changes nothing before 06:00', () => {
+    for (const d of days) {
+      d.ruled.states?.forEach((s, i) => expect(s.slice(0, slot('06:00'))).toBe(d.day.states?.[i]?.slice(0, slot('06:00'))));
+    }
   });
 });

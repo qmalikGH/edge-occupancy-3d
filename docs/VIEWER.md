@@ -31,8 +31,8 @@ How the 3D view is put together, so changes do not have to rediscover it. Code: 
   (2, 0, 9) and (−12, 4, 26)), and warm light pools on the ground under the 25 street lamps. The pools are
   additive discs (`look.ts › lanternPools`), not real lights, to keep the frame rate.
 - Windows: every floor shell has its own copies of `R_Glas`/`R_Glas_Innen`, so floors can glow on their own. At
-  night all windows glow at 35% of full strength, busy floors (people or cleaning) up to 100%. A floor closed by an
-  action (`setClosedFloors`, from the app's "What if") has no base glow: it stays dark, lit only while the cleaning
+  night all windows glow at 35% of full strength, busy floors (people or cleaning) up to 100%. A floor closed in the
+  shown run (`setClosedFloors`, by the fixed rule or the visitor) has no base glow: it stays dark, lit only while the cleaning
   crew is there.
 - Desks and rooms glow in their state colour after dark (`glowInInstanceColour`, an `onBeforeCompile` patch).
 - With a floor open, atrium light and bloom go down so the desk colours stay readable.

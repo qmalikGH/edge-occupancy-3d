@@ -98,10 +98,18 @@ Spec: `docs/specs/2026-12-17-simulation-reacts.md`
 Done when: closing a floor in the app makes people move, the same actions always give the same day, and a day
 without actions gives the same data as today.
 
-## Step 6 – Fixed rules run the day
+## Step 6 – Fixed rules run the day ✅ (done)
 
-- The rule from step 3 operates the building. Comparison with "all floors open" on the same day: open floor
-  hours, people who had to move, people without a desk.
+Spec: `docs/specs/2026-12-17-rules-run-the-day.md`
+
+- ✅ The rule from step 3 operates the building: at 06:00 it closes the office floors its plan does not keep open and
+  does nothing more that day (`src/data/runs.ts`). Comparison with "all floors open" on the same day in a table at
+  the top of the side panel: open floor hours, people who had to move, people without a desk, and the fullest half
+  hour. The app shows the run the visitor picks.
+- ✅ The visitor's own changes (step 5) are a third run, "Yours", built on the run they were looking at.
+- Over all 36 open days the rule needs 3,915 instead of 7,020 floor hours; 9,379 moves; 7 people without a desk, all on
+  Monday 20 April. Reopening one floor at 10:00 would have been enough there: something for the AI to find (step 7).
+  The app does not show totals over all days yet.
 
 Done when: the app shows both runs of a day side by side with these numbers.
 
