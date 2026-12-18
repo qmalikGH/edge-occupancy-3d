@@ -561,7 +561,7 @@ describe('the fixed rule runs the day (src/data/runs.ts)', () => {
     const desks = officeDeskFloors(world);
     for (const d of days) {
       const cut = ruleRun(d.plan, office, (taken, minute) => snapshotAt(cutAt(simulateDay(world, d.day.date, taken), minute), minute, desks));
-      expect(cut).toEqual({ actions: d.actions, evening: d.evening });
+      expect(cut).toEqual({ actions: d.actions, evening: d.evening, reactions: [] });
       expect(d.evening.openDesks).toBeGreaterThanOrEqual(d.evening.booked * 1.1 - 1e-9);
     }
   });
@@ -583,7 +583,7 @@ describe('the fixed rule runs the day (src/data/runs.ts)', () => {
     expect(file.days).toEqual(Object.fromEntries(days.map((d) => [d.day.date, { open: d.open, rule: d.rule }])));
     expect(sumFigures(Object.values(file.days).map((d) => d.rule))).toEqual({ openFloorHours: 3303, moved: 12143, withoutDesk: 0 });
     expect(sumFigures(Object.values(file.days).map((d) => d.open))).toEqual({ openFloorHours: 7020, moved: 0, withoutDesk: 0 });
-  });
+  }, 60_000); // also works out the days with a disturbance (disturbances.test.ts)
 
   it('leaves nobody without a desk, over all days', () => {
     expect(sum(days.map((d) => d.rule.withoutDesk))).toBe(0);

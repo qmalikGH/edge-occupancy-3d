@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ASK_MINUTES, MAX_REASON, parseRecordings, recordingActions, RUNS_PER_DAY } from './recordings';
+import { disturbanceOn } from './disturbances';
+import { ASK_MINUTES, askedFrom, MAX_REASON, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from './recordings';
 
 const office = [2, 3];
 const dates = ['2026-04-21'];
@@ -53,5 +54,40 @@ describe('parseRecordings', () => {
     expect(() => parse(file((f) => { answer(f, 3).reason = 'x'.repeat(MAX_REASON + 1); }))).toThrow(/too long/);
     expect(() => parse(file((f) => { Object.assign(answer(f, 3), { invalid: true, close: [2] }); }))).toThrow(/invalid but changes/);
     expect(() => parse(file((f) => { (f.days['2026-04-21']?.[0] as { figures: object }).figures = { moved: 1 }; }))).toThrow(/openFloorHours|fullest/);
+  });
+});
+
+describe('parseDisturbed', () => {
+  // Level 2 has the most bookings: it is out from 09:00 to 13:00.
+  const on = () => disturbanceOn('floor-out', [{ level: 2, booked: 9 }, { level: 3, booked: 5 }]);
+  const base = parse(file((f) => Object.assign(answer(f, 0), { close: [3], reason: 'Few bookings.' })));
+  /** The file of the disturbance: only the answers from 09:00 on. */
+  const disturbed = (change: (f: ReturnType<typeof valid> & { disturbance?: string }) => void = () => {}) => {
+    const f = { ...valid(), disturbance: 'floor-out' };
+    for (const r of f.days['2026-04-21'] ?? []) r.answers = askedFrom(on()).map(quiet);
+    change(f);
+    return f;
+  };
+  const join = (f: unknown) => parseDisturbed(f, 'floor-out', base, on, office, dates);
+
+  it('joins the answers from the report on with the earlier ones of the recording with the same number', () => {
+    const r = join(disturbed((f) => { Object.assign(answer(f, 0), { open: [3] }); Object.assign(answer(f, 4), { open: [2] }); }));
+    expect(r.disturbance).toBe('floor-out');
+    const first = r.days['2026-04-21']?.[0];
+    expect(first?.answers.map((a) => a.minute)).toEqual(ASK_MINUTES);
+    expect(first?.answers[0]?.reason).toBe('Few bookings.');
+    expect(recordingActions(first ?? { answers: [] })).toEqual([
+      { kind: 'close', floor: 3, minute: 360 }, { kind: 'open', floor: 3, minute: 540 }, { kind: 'open', floor: 2, minute: 780 },
+    ]);
+  });
+
+  it('refuses what cannot be: the wrong file, whole days, touching the failed floor while it is out', () => {
+    expect(() => join(disturbed((f) => { f.disturbance = 'floor-fails'; }))).toThrow(/not the file of floor-out/);
+    expect(() => join({ ...valid(), disturbance: 'floor-out' })).toThrow(/12 entries/);
+    expect(() => join(disturbed((f) => { answer(f, 0).close = [2]; }))).toThrow(/level 2/);
+    expect(() => join(disturbed((f) => { answer(f, 1).open = [2]; }))).toThrow(/level 2/);
+    expect(() => join(disturbed((f) => { answer(f, 0).close = [3]; }))).toThrow(/level 3/); // closed since 06:00
+    expect(() => join(disturbed((f) => { f.instruction = 'other'; }))).toThrow(/another model or instruction/);
+    expect(() => join(null)).toThrow(/not an object/);
   });
 });

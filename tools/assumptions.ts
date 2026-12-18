@@ -120,6 +120,18 @@ export const ASSUMPTIONS = {
     walkMinutes: 10, // from leaving the old desk to sitting at the new one
   },
 
+  /** What can go wrong on a day (roadmap step 8, src/data/disturbances.ts). Minutes after midnight. */
+  disturbances: {
+    /** No power on the office floor with the most bookings, until the end of the day. */
+    floorFails: { from: 11 * 60 },
+    /** The same floor, for a few hours. */
+    floorOut: { from: 9 * 60, to: 13 * 60 },
+    /** A neighbouring building is shut: additional people without a booking arrive evenly between two times. */
+    morePeople: { reported: 8 * 60, people: 150, from: 9 * 60, to: 10 * 60 + 30 },
+    /** Storm warning: a share of the people goes home between two times. Back from lunch, they stay this long first. */
+    earlyLeave: { share: 0.7, from: 14 * 60, to: 15 * 60 + 30, minutesAfterLunch: 10 },
+  },
+
   /** Evening cleaning on open days: crews work through the floors from the top, one floor after another. */
   cleaning: {
     crews: 3,

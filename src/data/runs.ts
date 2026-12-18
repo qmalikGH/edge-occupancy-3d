@@ -9,13 +9,17 @@
  * - "ai":    one of the recorded runs of the AI operator (recordings.ts, roadmap step 7).
  * - "yours": the run the visitor was looking at, plus their own actions.
  *
+ * A day can also run with a disturbance (disturbances.ts, roadmap step 8), the same in every run. The rule then takes one of
+ * its two steps once more when it is told; a failed floor is part of every run's actions.
+ *
  * Four figures per run: open floor hours, moved, without a desk, fullest half hour.
  *
  * Imports with values use `.ts` extensions, so tools/ can run this file directly in Node.
  */
 import { ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { type Closure, closureAt, closuresOf, type FloorAction, normalizeActions } from './actions.ts';
-import { type FloorPlan, floorsNeeded } from './floorsNeeded.ts';
+import { type Disturbance, isOut, type Report, withOutage } from './disturbances.ts';
+import { FLOOR_BUFFER, type FloorPlan, floorsNeeded } from './floorsNeeded.ts';
 import type { Snapshot } from './snapshot';
 import type { Manifest, Occupancy, OccupancyDay } from './types';
 
@@ -48,20 +52,74 @@ export function eveningPlan(now: Pick<Snapshot, 'floors'>): FloorPlan {
   return floorsNeeded(now.floors.filter((f) => !f.closed).map((f) => ({ level: f.floor, desks: f.desks, booked: f.busy })), EVENING_BUFFER);
 }
 
+/**
+ * When the rule acts on a report: at once. Only when people leave early it waits for the first full hour after the last of
+ * them is gone.
+ */
+export function reactionMinute(report: Report): number {
+  return report.kind === 'early-leave' ? Math.ceil(report.to / 60) * 60 : report.minute;
+}
+
+/**
+ * What the rule works out then: one of its two steps once more, with the numbers of that minute.
+ *
+ * - People leave early: the evening step.
+ * - Anything else: the morning step. Instead of the day's bookings it takes the desks in use now or with a booking running
+ *   or still to come, plus announced people. A failed floor (`out`) cannot be chosen; its people need desks elsewhere.
+ */
+function reactionPlan(report: Report, now: Pick<Snapshot, 'floors'>, out: (floor: number) => boolean): FloorPlan {
+  if (report.kind === 'early-leave') return eveningPlan(now);
+  const homeless = now.floors.filter((f) => out(f.floor)).reduce((s, f) => s + f.wanted, 0);
+  return floorsNeeded(
+    now.floors.filter((f) => !out(f.floor)).map((f) => ({ level: f.floor, desks: f.desks, booked: f.wanted })),
+    FLOOR_BUFFER, homeless + (report.kind === 'more-people' ? report.people : 0),
+  );
+}
+
+/** What the rule did about a report. */
+export interface Reaction {
+  report: Report;
+  minute: number;
+  /** What it worked out: `booked` are the desks needed, before the buffer. */
+  plan: FloorPlan;
+  opened: number[];
+  closed: number[];
+}
+
 export interface RuleRun {
+  /** With the failure of a floor, if there is one (withOutage). */
   actions: FloorAction[];
   /** What the second step worked out: `booked` are the desks in use or with a booking running at 18:00. */
   evening: FloorPlan;
+  /** One per report of the disturbance, in time order. */
+  reactions: Reaction[];
 }
 
 /** The whole rule run of a day. `snapshot`: what the building knows at a minute, with the actions taken before. */
 export function ruleRun(
   plan: Pick<FloorPlan, 'open'>, office: readonly number[], snapshot: (actions: readonly FloorAction[], minute: number) => Pick<Snapshot, 'floors'>,
+  disturbance: Disturbance | null = null,
 ): RuleRun {
-  const morning = morningActions(plan, office);
-  const evening = eveningPlan(snapshot(morning, EVENING_MINUTE));
-  const open = office.filter((floor) => plan.open.includes(floor));
-  return { actions: [...morning, ...closeAt(EVENING_MINUTE, open.filter((floor) => !evening.open.includes(floor)))], evening };
+  const outage = disturbance?.outage;
+  let actions = withOutage(morningActions(plan, office), outage);
+  /** Opens and closes at `minute` what is needed for the planned floors to be the open ones. */
+  const follow = (minute: number, now: Pick<Snapshot, 'floors'>, wanted: FloorPlan) => {
+    const usable = now.floors.filter((f) => !isOut(outage, f.floor, minute));
+    const opened = usable.filter((f) => f.closed && wanted.open.includes(f.floor)).map((f) => f.floor);
+    const closed = usable.filter((f) => !f.closed && !wanted.open.includes(f.floor)).map((f) => f.floor);
+    actions = [...actions, ...opened.map((floor): FloorAction => ({ kind: 'open', floor, minute })), ...closeAt(minute, closed)];
+    return { opened, closed };
+  };
+  const reactions = (disturbance?.reports ?? []).map((report): Reaction => {
+    const minute = reactionMinute(report);
+    const now = snapshot(actions, minute);
+    const wanted = reactionPlan(report, now, (floor) => isOut(outage, floor, minute));
+    return { report, minute, plan: wanted, ...follow(minute, now, wanted) };
+  });
+  const now = snapshot(actions, EVENING_MINUTE);
+  const evening = eveningPlan(now);
+  follow(EVENING_MINUTE, now, evening);
+  return { actions, evening, reactions };
 }
 
 const key = (a: FloorAction) => `${a.kind} ${a.floor} ${a.minute}`;

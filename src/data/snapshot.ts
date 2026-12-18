@@ -37,13 +37,15 @@ export interface FloorSnapshot {
   noData: number;
   /** Desks in use or with a booking running now: what has to be moved if the floor closes now. */
   busy: number;
+  /** Desks in use now or with a booking running or still to come: what is needed for the rest of the day, as far as known. */
+  wanted: number;
 }
 
 export interface Snapshot {
   minute: number;
   /** Lowest floor first. */
   floors: FloorSnapshot[];
-  /** People sent to another desk up to now, and people who found none and went home. */
+  /** People sent to another desk up to now, and people who found none (or, coming in addition, never had one) and went home. */
   moved: number;
   withoutDesk: number;
 }
@@ -64,7 +66,7 @@ export function snapshotAt(rows: SnapshotRows, minute: number, deskFloor: Readon
   const floors = new Map<number, FloorSnapshot>();
   for (const floor of [...new Set(deskFloor.values())].sort((a, b) => a - b)) {
     const closed = rows.changes?.closures.some((c) => c.floor === floor && c.from <= minute && minute < c.to) ?? false;
-    floors.set(floor, { floor, closed, desks: 0, booked: 0, inUse: 0, bookedEmpty: 0, free: 0, usedEarlier: 0, noData: 0, busy: 0 });
+    floors.set(floor, { floor, closed, desks: 0, booked: 0, inUse: 0, bookedEmpty: 0, free: 0, usedEarlier: 0, noData: 0, busy: 0, wanted: 0 });
   }
   for (const [id, floor] of deskFloor) {
     const f = floors.get(floor) as FloorSnapshot;
@@ -72,6 +74,7 @@ export function snapshotAt(rows: SnapshotRows, minute: number, deskFloor: Readon
     if (booked.has(id)) f.booked++;
     if (inUse.has(id)) f.inUse++;
     if (inUse.has(id) || bookedNow.has(id)) f.busy++;
+    if (inUse.has(id) || booked.has(id)) f.wanted++;
     if (noData.has(id)) {
       f.noData++;
       continue;
@@ -85,6 +88,7 @@ export function snapshotAt(rows: SnapshotRows, minute: number, deskFloor: Readon
 
   // Everybody's last move so far says whether they have a desk.
   const last = new Map((rows.changes?.moves ?? []).filter((m) => m.minute <= minute).map((m) => [m.person_id, m.to]));
-  const withoutDesk = [...last.values()].filter((to) => to === null).length;
-  return { minute, floors: [...floors.values()], moved: last.size - withoutDesk, withoutDesk };
+  const sentHome = [...last.values()].filter((to) => to === null).length;
+  const neverSat = (rows.changes?.firstDesks ?? []).filter((d) => d.minute <= minute && d.to === null).length;
+  return { minute, floors: [...floors.values()], moved: last.size - sentHome, withoutDesk: sentHome + neverSat };
 }

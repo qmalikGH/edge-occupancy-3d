@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closuresOf, type FloorAction } from './actions';
+import { closureAt, closuresOf, type FloorAction, normalizeActions } from './actions';
+import { type DisturbanceId, disturbanceOn } from './disturbances';
 import {
   actOnRun, type BaseActions, chooseRecording, chooseRun, EVENING_MINUTE, eveningPlan, morningActions, OPEN_HOURS, ownChanges, resetRun, RULE_MINUTE, ruleRun, runFigures, type RunState,
   settleRun, shownRun, START, yoursActions,
@@ -26,10 +27,10 @@ describe('the rule at 06:00', () => {
   });
 });
 
-describe('the rule at 18:00', () => {
-  const floor = (level: number, desks: number, busy: number, closed = false): FloorSnapshot =>
-    ({ floor: level, desks, busy, closed, booked: busy, inUse: busy, bookedEmpty: 0, free: desks - busy, usedEarlier: 0, noData: 0 });
+const floor = (level: number, desks: number, busy: number, closed = false): FloorSnapshot =>
+  ({ floor: level, desks, busy, closed, booked: busy, inUse: busy, bookedEmpty: 0, free: desks - busy, usedEarlier: 0, noData: 0, wanted: busy });
 
+describe('the rule at 18:00', () => {
   it('keeps the fewest open floors that hold the desks still needed plus 10%, the busiest among equals', () => {
     expect(eveningPlan({ floors: [floor(2, 100, 10), floor(3, 100, 30), floor(4, 100, 20)] })).toMatchObject({ booked: 60, needed: 66, open: [3] });
     expect(eveningPlan({ floors: [floor(2, 100, 10), floor(3, 100, 60), floor(4, 100, 25)] })).toMatchObject({ booked: 95, needed: 105, open: [3, 4] });
@@ -52,6 +53,41 @@ describe('the rule at 18:00', () => {
     expect(asked).toEqual([[[close(2, 6 * H)], EVENING_MINUTE]]);
     expect(run.actions).toEqual([close(2, 6 * H), close(3, 18 * H)]);
     expect(run.evening).toMatchObject({ booked: 20, needed: 22, open: [4] });
+  });
+});
+
+describe('the rule when something goes wrong', () => {
+  const demand = [{ level: 2, booked: 60 }, { level: 3, booked: 50 }, { level: 4, booked: 10 }];
+  /** Levels 2 to 4 have 100 desks each; the rule keeps 2 and 3 open in the morning. `busy` per floor, the same at any time. */
+  const run = (id: DisturbanceId, busy: [number, number, number], evening: [number, number, number] = [5, 0, 0]) =>
+    ruleRun({ open: [2, 3] }, [2, 3, 4], (actions, minute) => {
+      const closures = closuresOf(normalizeActions(actions.filter((a) => a.minute < minute), () => true));
+      return { floors: (minute === EVENING_MINUTE ? evening : busy).map((n, i) => floor(i + 2, 100, n, closureAt(closures, i + 2, minute) !== undefined)) };
+    }, disturbanceOn(id, demand));
+
+  it('opens what is needed instead of a failed floor, at once', () => {
+    const { actions, reactions } = run('floor-fails', [60, 50, 0], [0, 0, 5]);
+    // 110 desks + 20% = 132: two floors, and level 2 cannot be one of them.
+    expect(reactions).toMatchObject([{ minute: 11 * H, opened: [4], closed: [], plan: { booked: 110, needed: 132, open: [3, 4] } }]);
+    expect(normalizeActions(actions, () => true)).toEqual([
+      close(4, 6 * H), close(2, 11 * H), open(4, 11 * H), close(3, 18 * H),
+    ]);
+  });
+
+  it('plans again when the floor is back', () => {
+    const { reactions } = run('floor-out', [60, 50, 0]);
+    expect(reactions.map((r) => [r.report.kind, r.minute / H])).toEqual([['out', 9], ['back', 13]]);
+  });
+
+  it('adds announced people, with the same 20%', () => {
+    // 110 + 150 = 260, + 20% = 312: more than all three floors have, so all of them.
+    expect(run('more-people', [60, 50, 0]).reactions).toMatchObject([{ minute: 8 * H, opened: [4], closed: [], plan: { booked: 260, needed: 300 } }]);
+  });
+
+  it('takes its evening step at 16:00 when people leave early, with 10%, and once more at 18:00', () => {
+    const { reactions, actions } = run('early-leave', [50, 40, 0], [0, 0, 0]);
+    expect(reactions).toMatchObject([{ minute: 16 * H, opened: [], closed: [3], plan: { booked: 90, needed: 99, open: [2] } }]);
+    expect(actions).toEqual([close(4, 6 * H), close(3, 16 * H), close(2, 18 * H)]);
   });
 });
 
