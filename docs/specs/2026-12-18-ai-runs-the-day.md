@@ -272,7 +272,8 @@ Done differently from the plan, or added while building:
 Result: 180 runs, none restarted, no refused answer, $1.46 (trial $0.03). Over all days the rule did better in 5 of 5
 recordings: 0 people without a desk against 21 to 190, 3,303 floor hours against 3,146 to 3,211, 12,143 moves against 16,699 to
 17,312. On single days the AI did better in 103 of 180 runs. 597 of the 721 people without a desk come from answers that closed
-floors although fewer desks looked free than people had to move; 124 from the first known gap below.
+floors although fewer desks looked free than people had to move; 29 from closing at lunchtime, when desks looked free whose
+users were at lunch; 95 from the first known gap below.
 
 ## Done when
 
@@ -333,4 +334,44 @@ None. Calls made by Claude, for Q to correct:
 
 ## Review notes
 
-Filled in by `/review-branch`: findings, what was refuted, fixed and left, and why.
+Review on 2026-12-18 of commit b88aace: three agents that saw only the spec and the diff (spec, rules and docs; bug hunt;
+texts and use), then a fourth that tried to refute every finding. Confirmed along the way: all published figures recompute,
+nothing from the future reaches the rule or the AI, and the desk rule held on about 2,100 random days.
+
+Must fix, confirmed, fixed:
+
+1. `tools/operate.ts` kept finished runs only by the instruction's hash. After a change to the simulation `--record` would
+   have sent nothing and published the old runs again, with today's date. It now replays the kept runs first, sets those
+   aside that no longer fit, and keeps date and restarts per run.
+2. The picked AI recording jumped back to the one stored with "Yours", even when "Yours" was built on the rule or on all
+   open (`src/data/runs.ts`, found by two agents). New tests.
+3. README and this spec blamed all 124 people on desks reserved for later walk-ins. It is 95; the other 29 come from closing
+   at lunchtime, the AI's mistake (found by two agents).
+4. With the AI shown, the decision list pushed the floor section, the Close button and a clicked desk out of the side
+   panel. The list now has a limited height next to the 3D view and keeps the marked decision in sight; a floor or desk
+   that is opened scrolls into view.
+5. The floor list said "stays open" for floors the rule or the AI closes later in the day. Now "needed by the morning plan".
+6. "The table shows the first one" in "How this is calculated" was wrong once another recording is picked.
+7. Not rated must fix by the agents, fixed because a test may not be weakened: the pinned count of the fullest half hour on
+   21 April had been dropped from `tools/simulate.test.ts`; it is back with the new value (1,312 of 1,358).
+
+Refuted: the table being too wide for the side panel with four columns (measured on all 36 days: no scrollbar, it only
+runs a little into the padding); the spread being unexplained (it is explained in "How this is calculated", though not next to
+the table).
+
+Optional, left for Q:
+
+- The decision list does not name the day, which misleads under "All 36 days"; there is no "Yours" line or Reset in that view.
+- The 36-day sentence does not say which figure decided, and the app does not mention that the AI did better in 103 of 180
+  single-day runs. "How this is calculated" does not explain the sums or how the winner is decided.
+- Clicking a decision's time does not pause the time-lapse.
+- "The rule uses only the bookings" under "Floors needed" is about the morning plan only; "this plan" would be clearer.
+- The AI's words "walk-ins" and "looks-free desks" are not explained. Grey on the highlight is 4.43:1 (guideline 4.5:1).
+- The app waits for `ai-runs.json` before it shows anything; `loadRunFiles` has no test of its own.
+- The spending limit does not count retries inside the API client or requests under way when stopped with Ctrl+C (fractions
+  of a cent). No test covers that `operate.ts` uses the limit, and none names the rule "a desk is free once its person has moved
+  away" directly (the replay test fails without it).
+- A missing comma in the "Data layer" row of the README.
+
+Not checked: a real phone, a real screen reader. The fixes were tested by the session that made them, not reviewed again by
+the agents.

@@ -284,7 +284,8 @@ The file (types and parser: `src/data/recordings.ts`; without a valid file the a
 ```
 
 A test replays all recordings: the figures must come out the same, and the 15 questions built again must give the same hash. If
-the simulation, the snapshot or the instruction changes, it fails, and the runs have to be recorded again.
+the simulation, the snapshot or the instruction changes, it fails, and the runs have to be recorded again. `npm run operate --
+--record` makes the same comparison first: finished runs that no longer fit are set aside and recorded again.
 
 **All days** (`src/data/allDays.ts`): the sums of open floor hours, moved and without a desk over the 36 open days. The AI
 column adds up the recordings with the same number; the spread is the lowest and highest of the five sums (for one day: of the

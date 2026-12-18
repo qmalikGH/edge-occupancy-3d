@@ -19,7 +19,7 @@ import { parseRecordings, type Recording, type Recordings, RUNS_PER_DAY } from '
 import type { RunFigures } from '../src/data/runs.ts';
 import { Budget, cost, HAIKU_5_5, LimitReached } from './budget.ts';
 import type { DayPattern } from './daypattern.ts';
-import { BrokenRun, runDay, type Send, shortHash, TOOL } from './operator.ts';
+import { BrokenRun, runDay, type Send, shortHash, stillFits, TOOL } from './operator.ts';
 import { createReplay, type OpenDay } from './replay.ts';
 
 const MODEL = { name: 'Claude Haiku 5.5', id: 'claude-haiku-5-5' };
@@ -59,19 +59,39 @@ const writeJson = (path: string, data: unknown) => {
   renameSync(`${path}.tmp`, path);
 };
 
-/** Finished runs per version of the instruction: "2026-04-21#1" → recording, with what they cost. */
-interface Finished { runs: Record<string, { recording: Recording; usd: number }>; restarted: number }
-const finished = readJson<Record<string, Finished>>(RUNS, {});
-const own: Finished = (finished[version] ??= { runs: {}, restarted: 0 });
+interface Finished {
+  recording: Recording;
+  usd: number;
+  /** ISO date. */
+  recorded: string;
+  /** How often it had to start again for technical reasons. */
+  restarts: number;
+}
+/** Finished runs per version of the instruction: "2026-04-21#1" → run. */
+const finished = readJson<Record<string, Record<string, Finished>>>(RUNS, {});
+const own = (finished[version] ??= {});
+// Runs recorded on an earlier version of the simulation do not count any more. They stay in the file, set aside.
+if (mode === 'record') {
+  const outdated = replay.days.flatMap((day) => Array.from({ length: RUNS_PER_DAY }, (_, i) => ({ day, key: `${day.date}#${i + 1}` })))
+    .filter(({ day, key }) => own[key] && !stillFits(own[key].recording, day, replay));
+  if (outdated.length > 0) {
+    const aside = (finished[`${version} outdated ${new Date().toISOString()}`] = {} as Record<string, Finished>);
+    for (const { key } of outdated) {
+      aside[key] = own[key] as Finished;
+      delete own[key];
+    }
+    console.log(`${outdated.length} finished runs no longer fit the simulation and have to be recorded again.`);
+  }
+}
 
 const spent = readJson<{ usd: number }>(SPENT, { usd: 0 }).usd;
 const days = mode === 'trial' ? replay.days.filter((d) => TRIAL_DAYS.includes(d.date)) : replay.days;
 const jobs = days.flatMap((day) => Array.from({ length: mode === 'trial' ? 1 : RUNS_PER_DAY }, (_, i) => ({ day, key: `${day.date}#${i + 1}` })))
-  .filter(({ key }) => mode === 'trial' || !own.runs[key]);
+  .filter(({ key }) => mode === 'trial' || !own[key]);
 
 console.log(`${MODEL.name}, instruction ${version}. ${mode === 'trial' ? 'Trial' : 'Recording'}: ${jobs.length} runs of 15 questions.`);
 console.log(`Spent so far: $${spent.toFixed(4)} of at most $${LIMIT}.`);
-const known = Object.values(finished).flatMap((f) => Object.values(f.runs)).map((r) => r.usd);
+const known = Object.values(finished).flatMap((runs) => Object.values(runs)).map((r) => r.usd);
 const measured = [...known, ...readJson<{ usd: number }[]>(`${LOCAL}/trial.json`, []).map((t) => t.usd)];
 const perRun = measured.length > 0 ? measured.reduce((s, x) => s + x, 0) / measured.length : null;
 console.log(perRun === null ? 'Estimate: $0.01 to $0.02 per run.' : `Estimate from ${measured.length} earlier runs: $${perRun.toFixed(4)} per run, $${(perRun * jobs.length).toFixed(2)} in total.`);
@@ -134,17 +154,16 @@ function conversation(): { send: Send; usd: () => number } {
 
 const describe = (f: RunFigures) => `${f.openFloorHours} h, ${f.moved} moved, ${f.withoutDesk} without a desk`;
 
-async function record(day: OpenDay): Promise<{ recording: Recording; usd: number }> {
+async function record(day: OpenDay): Promise<Finished> {
   let usd = 0;
   for (let attempt = 0; ; attempt++) {
     const talk = conversation();
     try {
       const recording = await runDay(day, replay, talk.send);
-      return { recording, usd: usd + talk.usd() };
+      return { recording, usd: usd + talk.usd(), recorded: new Date().toISOString().slice(0, 10), restarts: attempt };
     } catch (e) {
       usd += talk.usd();
       if (!(e instanceof BrokenRun) || attempt >= RESTARTS) throw e;
-      own.restarted++;
       console.log(`${day.date}: starts again from 06:00 (${e.message}).`);
     }
   }
@@ -156,12 +175,13 @@ const queue = [...jobs];
 await Promise.all(Array.from({ length: PARALLEL }, async () => {
   for (let job = queue.shift(); job && !stop; job = queue.shift()) {
     try {
-      const { recording, usd } = await record(job.day);
+      const run = await record(job.day);
+      const { recording, usd } = run;
       if (mode === 'trial') {
         trial.push({ date: job.day.date, usd, recording });
         writeJson(`${LOCAL}/trial.json`, trial);
       } else {
-        own.runs[job.key] = { recording, usd };
+        own[job.key] = run;
         writeJson(RUNS, finished);
       }
       console.log(`${job.key}  ${describe(recording.figures)}  ·  rule: ${describe(replay.figures(job.day.date, replay.rule(job.day.date).actions))}  ·  $${usd.toFixed(4)}`);
@@ -188,11 +208,14 @@ if (mode === 'trial') {
     }
   }
 } else {
+  const runs = Object.values(own);
   const recorded: Recordings = {
-    version: 1, model: MODEL.name, modelId: MODEL.id, recorded: new Date().toISOString().slice(0, 10), instruction: version,
-    costUsd: Math.round(Object.values(own.runs).reduce((s, r) => s + r.usd, 0) * 100) / 100,
-    restarted: own.restarted,
-    days: Object.fromEntries(replay.days.map(({ date }) => [date, Array.from({ length: RUNS_PER_DAY }, (_, i) => (own.runs[`${date}#${i + 1}`] as { recording: Recording }).recording)])),
+    version: 1, model: MODEL.name, modelId: MODEL.id,
+    recorded: runs.map((r) => r.recorded).sort().at(-1) ?? '',
+    instruction: version,
+    costUsd: Math.round(runs.reduce((s, r) => s + r.usd, 0) * 100) / 100,
+    restarted: runs.reduce((s, r) => s + r.restarts, 0),
+    days: Object.fromEntries(replay.days.map(({ date }) => [date, Array.from({ length: RUNS_PER_DAY }, (_, i) => (own[`${date}#${i + 1}`] as Finished).recording)])),
   };
   parseRecordings(JSON.parse(JSON.stringify(recorded)), replay.office, replay.days.map((d) => d.date)); // throws if something is wrong
   // One line per recording, so a change stays readable.

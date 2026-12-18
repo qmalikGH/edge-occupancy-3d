@@ -139,7 +139,8 @@ export function chooseRecording(state: RunState, recording: number): RunState {
 
 const sameBase = (a: Pick<Own, 'base' | 'recording'>, b: Pick<Own, 'base' | 'recording'>) =>
   a.base === b.base && (a.base !== 'ai' || a.recording === b.recording);
-const baseOf = (own: Own) => ({ base: own.base, recording: own.recording });
+/** The base run to go back to. The picked recording only changes when "Yours" was built on one. */
+const baseOf = (own: Own): Partial<RunState> => (own.base === 'ai' ? { base: own.base, recording: own.recording } : { base: own.base });
 
 /** While "Yours" is shown, days without own changes fall back to the run it was built on. */
 export function settleRun(state: RunState, date: string): RunState {
@@ -163,13 +164,13 @@ export function actOnRun(state: RunState, date: string, baseActions: BaseActions
   const base = baseActions(before.base, before.recording);
   const own: Own = { ...before, actions: afterClick(base, before.actions, click, office) };
   const changed = !sameActions(yoursActions(own, baseActions, office), combine(base, [], office));
-  return { ...baseOf(own), own: changed, ownByDate: withOwn(state, date, changed ? own : null) };
+  return { ...state, ...baseOf(own), own: changed, ownByDate: withOwn(state, date, changed ? own : null) };
 }
 
 /** Drop the visitor's changes of a day and show the run they were built on. */
 export function resetRun(state: RunState, date: string): RunState {
   const own = state.ownByDate.get(date);
-  return own ? { ...baseOf(own), own: false, ownByDate: withOwn(state, date, null) } : state;
+  return own ? { ...state, ...baseOf(own), own: false, ownByDate: withOwn(state, date, null) } : state;
 }
 
 /** Something the visitor changed on a run; "kept open" / "kept closed": they took back a step of the base run. */

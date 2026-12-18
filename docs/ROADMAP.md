@@ -62,7 +62,7 @@ Spec: `docs/specs/2026-12-17-floors-needed.md`
 - ✅ The rule (`src/data/floorsNeeded.ts`): booked office desks + 20%, then the fewest floors with that many desks,
   the one with the most bookings among equals. Uses only the bookings. Floor list with the result, the week and a
   mark per floor. This rule is later the opponent of the AI (steps 6 and 7).
-- ✅ A label beside each floor in the exploded view (utilisation, stays open or could stay closed).
+- ✅ A label beside each floor in the exploded view (utilisation, needed by the morning plan or not).
 - ✅ "How this is calculated": the day's calculation and the counts behind every figure, including the two kinds
   of no-show.
 
@@ -125,7 +125,7 @@ Spec: `docs/specs/2026-12-18-ai-runs-the-day.md`
   switch to the sums over all 36 open days with a sentence saying who did better.
 
 Result: over all 36 days the fixed rule did better in 5 of 5 recordings. It left nobody without a desk, the AI 21 to 190
-people (in 33 of 180 runs), mostly because it miscounted free desks. The AI needed fewer open floor hours (3,146 to 3,211
+people (in 33 of 180 runs), mostly in answers that miscounted the free desks. The AI needed fewer open floor hours (3,146 to 3,211
 against 3,303) and moved more people (16,699 to 17,312 against 12,143); on single days it did better in 103 of 180 runs.
 The recording cost $1.46, the trial before it $0.03.
 

@@ -252,7 +252,8 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, y
             </li>
             <li>
               It does not always decide the same. So there are {Object.values(ai.days)[0]?.length} recordings of every day: the table
-              shows the first one, not the best one, and under it the lowest and highest figure of all. None was left out.
+              starts with the first one, never the best one, until you pick another. Under it are the lowest and highest
+              figure of all. None was left out.
             </li>
           </ol>
           <p className="muted">

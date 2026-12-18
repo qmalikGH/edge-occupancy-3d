@@ -138,6 +138,28 @@ describe('AI recordings', () => {
   });
 });
 
+describe('the picked AI recording', () => {
+  const picked = chooseRecording(START, 3);
+
+  it('stays picked when "Yours" was built on another run: going back to it, Reset and more clicks', () => {
+    for (const base of ['open', 'rule'] as const) {
+      const state = chooseRecording(click(chooseRun(START, base), close(3, 11 * H)), 3);
+      const back = settleRun(chooseRun(state, 'yours'), A);
+      expect([shownRun(back, A), back.base, back.recording]).toEqual(['yours', base, 3]);
+      expect(resetRun(state, A)).toMatchObject({ base, recording: 3 });
+      expect(click(back, close(3, 12 * H)).recording).toBe(3);
+      expect(click(chooseRun(picked, base), close(3, 11 * H)).recording).toBe(3);
+    }
+  });
+
+  it('stays picked when only the day changes to one whose "Yours" was built on the rule', () => {
+    const onB = actOnRun(byRule, B, bases, close(3, 9 * H), offices); // built while recording 1 was picked
+    const onA = click(chooseRecording(onB, 3), close(3, 11 * H)); // "Yours" of day A, built on recording 3
+    const atB = settleRun(settleRun(onA, A), B);
+    expect([shownRun(atB, B), atB.base, atB.recording]).toEqual(['yours', 'rule', 3]);
+  });
+});
+
 describe('own actions on a run', () => {
   it('takes back the rule’s own close when a floor is reopened at 06:00', () => {
     expect(yours(click(byRule, open(4, 6 * H)))).toEqual([close(2, 6 * H)]);

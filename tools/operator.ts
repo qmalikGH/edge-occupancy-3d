@@ -7,6 +7,7 @@
  * key and without network. tools/operate.ts connects it to the API.
  */
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { FloorAction } from '../src/data/actions.ts';
 import { slotLabel } from '../src/data/derive.ts';
@@ -98,6 +99,15 @@ export function seenHash(questions: readonly string[]): string {
 export function questionsOf(recording: Pick<Recording, 'answers'>, day: OpenDay, replay: Pick<Replay, 'snapshot'>): string[] {
   const actions = recordingActions(recording);
   return ASK_MINUTES.map((minute) => question(day, replay.snapshot(day.date, actions, minute)));
+}
+
+/**
+ * True if the simulation, as it is now, would show the AI exactly the same and come to the same figures. If not, the
+ * recording belongs to an earlier version and has to be made again.
+ */
+export function stillFits(recording: Recording, day: OpenDay, replay: Pick<Replay, 'snapshot' | 'figures'>): boolean {
+  return recording.seen === seenHash(questionsOf(recording, day, replay))
+    && isDeepStrictEqual(recording.figures, replay.figures(day.date, recordingActions(recording)));
 }
 
 /** One day from 06:00 to 20:00. The conversation only grows; nothing sent earlier is changed. */

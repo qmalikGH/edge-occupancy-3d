@@ -181,6 +181,12 @@ export function App() {
   const report = useMemo(() => (manifest && occupancy ? reportSlot(occupancy, day, slot, manifest) : { slot, busiest: false }), [manifest, occupancy, day, slot]);
   const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, report.slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, report.slot]);
   const openLevel = view.mode === 'floor' ? view.level : undefined;
+  // Next to the 3D view the side panel scrolls by itself, and the runs and the AI's decisions come first: bring the floor
+  // or desk that was just opened into view. On phones the page scrolls; there the 3D view stays where it is.
+  const details = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if ((openLevel !== undefined || selected) && window.matchMedia('(min-width: 861px)').matches) details.current?.scrollIntoView({ block: 'nearest' });
+  }, [openLevel, selected]);
   const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
   // What the shown run's closures did to the selected day.
@@ -439,7 +445,7 @@ export function App() {
             />
           ) : (
             <>
-              <section>
+              <section ref={place ? undefined : details}>
                 <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
                 <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
                 {floorInfo && office.includes(floorInfo.level) && (
@@ -462,7 +468,7 @@ export function App() {
               </section>
 
               {place ? (
-                <section>
+                <section ref={details}>
                   <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
                   <p className="muted">
                     {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}

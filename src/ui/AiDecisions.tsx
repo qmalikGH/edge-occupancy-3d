@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { slotLabel } from '../data/derive';
 import type { Answer } from '../data/recordings';
 import { answerText } from './format';
@@ -19,11 +19,18 @@ export function AiDecisions({ answers, recording, count, minute, onMinute }: Pro
   const changes = answers.filter((a) => a.close.length + a.open.length > 0);
   const listed = all ? answers : changes;
   const current = [...listed].reverse().find((a) => a.minute <= minute);
+  // The list has a limited height next to the 3D view (styles.css) and scrolls by itself: keep the marked one in sight.
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = list.current, li = ol?.querySelector<HTMLElement>('li.on');
+    if (!ol || !li) return;
+    if (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTop = li.offsetTop;
+  }, [current, all]);
   return (
     <section className="decisions" aria-labelledby="decisions-title">
       <h2 id="decisions-title">What the AI decided · recording {recording} of {count}</h2>
       {listed.length > 0 && (
-        <ol>
+        <ol ref={list}>
           {listed.map((a) => (
             <li key={a.minute} className={a === current ? 'on' : undefined} aria-current={a === current ? 'time' : undefined}>
               <button className="link" title={`Set the clock to ${slotLabel(a.minute)}`} onClick={() => onMinute(a.minute)}>{slotLabel(a.minute)}</button>

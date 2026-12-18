@@ -5,14 +5,17 @@ import type { FloorInfo } from '../data/types';
 import type { FloorMark } from '../viewer/labels';
 import { fmtDate, pct } from './format';
 
-/** Whether a floor stays open under the rule; null for floors the rule does not decide (ground floor, level 1). */
+/**
+ * Whether the morning plan (floorsNeeded.ts) needs a floor; null for floors it does not decide (ground floor, level 1).
+ * The fixed rule and the AI can close a needed floor later in the day.
+ */
 export function floorMark(level: number, plan: DayFloorPlan | null, office: number[]): FloorMark {
   if (!plan || !office.includes(level)) return null;
   return plan.open.includes(level) ? 'open' : 'closable';
 }
 
 const MARK_SIGN: Record<'open' | 'closable', string> = { open: '●', closable: '○' };
-const MARK_TEXT: Record<'open' | 'closable', string> = { open: 'stays open', closable: 'could stay closed' };
+const MARK_TEXT: Record<'open' | 'closable', string> = { open: 'needed by the morning plan', closable: 'could stay closed' };
 
 export function verdict(plan: DayFloorPlan): { strong: string; rest: string } {
   if (plan.open.length === 0) return { strong: 'No office desk', rest: ' is booked' };
@@ -71,8 +74,8 @@ export function FloorList({ floors, byFloor, closedFrom, heading, openLevel, day
       </div>
       {plan && plan.open.length > 0 && plan.open.length < plan.floors && (
         <p className="marks" aria-hidden="true">
-          <span><i className="mark open">●</i>stays open</span>
-          <span><i className="mark closable">○</i>could stay closed</span>
+          <span><i className="mark open">●</i>{MARK_TEXT.open}</span>
+          <span><i className="mark closable">○</i>{MARK_TEXT.closable}</span>
         </p>
       )}
       <ul className="floors">

@@ -9,7 +9,7 @@ import { ASK_MINUTES, MAX_REASON, recordingActions } from '../src/data/recording
 import { parseManifest } from '../src/data/manifest.ts';
 import { Budget, cost, HAIKU_5_5, LimitReached } from './budget.ts';
 import type { DayPattern } from './daypattern.ts';
-import { BrokenRun, checkAnswer, question, questionsOf, runDay, seenHash, type Send, TOOL } from './operator.ts';
+import { BrokenRun, checkAnswer, question, questionsOf, runDay, seenHash, type Send, stillFits, TOOL } from './operator.ts';
 import { createReplay, type OpenDay } from './replay.ts';
 
 const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
@@ -130,6 +130,15 @@ describe('a day with the AI operator', () => {
     expect(requests.map((m) => textOf(m.at(-1)))).toEqual(again);
     expect(r.seen).toBe(seenHash(again));
     expect(seenHash(questionsOf({ answers: [] }, tuesday, replay))).not.toBe(r.seen);
+  });
+
+  it('no longer fits when the simulation would show something else or come to other figures', async () => {
+    const r = await runDay(tuesday, replay, script({ '06:00': [decide([11, 13, 14], [])] }).send);
+    expect(stillFits(r, tuesday, replay)).toBe(true);
+    const otherView: typeof replay = { ...replay, snapshot: (...args) => ({ ...replay.snapshot(...args), moved: 1 }) };
+    const otherEnd: typeof replay = { ...replay, figures: (...args) => ({ ...replay.figures(...args), withoutDesk: 1 }) };
+    expect(stillFits(r, tuesday, otherView)).toBe(false);
+    expect(stillFits(r, tuesday, otherEnd)).toBe(false);
   });
 });
 

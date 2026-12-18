@@ -572,6 +572,7 @@ describe('the fixed rule runs the day (src/data/runs.ts)', () => {
     expect(closes('2026-04-21', EVENING_MINUTE)).toEqual([2, 3, 4, 5, 6, 7, 10, 12]);
     expect(shown(on('2026-04-21').open)).toEqual([195, 0, 0, 83, '10:30']);
     expect(shown(on('2026-04-21').rule)).toEqual([126, 330, 0, 97, '10:30']);
+    expect(on('2026-04-21').rule.fullest).toMatchObject({ taken: 1312, desks: 1358 });
     expect(shown(on('2026-04-24').open)).toEqual([195, 0, 0, 24, '10:00']);
     expect(shown(on('2026-04-24').rule)).toEqual([39, 279, 0, 89, '10:00']);
     expect(shown(on('2026-04-20').rule)).toEqual([75, 440, 0, 99, '11:00']);

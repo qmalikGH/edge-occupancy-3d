@@ -116,9 +116,10 @@ asks no AI and needs no key.
 
 The AI needed fewer floor hours, because it starts closing floors in the afternoon instead of waiting for 18:00. On single
 days it did better than the rule in 103 of 180 runs. But in 33 runs it left people without a desk, which counts more than
-any number of hours. Mostly it had miscounted: 597 of these 721 people had to leave because it closed floors although
-fewer desks looked free than people had to move. The other 124 also come from a simplification of the simulation (a desk
-that somebody without a booking will use later is already taken).
+any number of hours. Mostly it had miscounted: 597 of these 721 people come from answers that closed floors although fewer
+desks looked free than people had to move. Another 29 come from closing at lunchtime, when desks looked free whose users
+were only at lunch; the model had been told about that. The remaining 95 come from a simplification of the simulation: a
+desk that somebody without a booking will use later is already taken.
 
 How it works:
 

@@ -115,7 +115,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .runs .verdict small { margin-top: 4px; }
 /* What the AI decided (src/ui/AiDecisions.tsx). */
 .side section.decisions { padding: 12px 18px; }
-.decisions ol { list-style: none; margin: 6px 0; padding: 0; }
+.decisions ol { position: relative; list-style: none; margin: 6px -8px; padding: 0 8px; max-height: 210px; overflow-y: auto; }
 .decisions li { display: flex; gap: 10px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; font-size: 12px; line-height: 1.4; }
 .decisions li.on { background: #f3f5f8; box-shadow: inset 2px 0 0 var(--ink); }
 .decisions li b { display: block; font-weight: 600; }
@@ -207,5 +207,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .runs thead button, .runs .scope button { padding: 8px 0; }
   .runs .recordings button { min-width: 34px; padding: 7px 0; }
   .decisions li > .link { margin: -5px -8px; padding: 5px 8px; }
+  .decisions ol { max-height: none; } /* the page scrolls */
   .runs .own .link { margin: -8px -10px -8px 0; padding: 8px 10px; }
 }
