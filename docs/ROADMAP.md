@@ -92,8 +92,9 @@ Spec: `docs/specs/2026-12-17-simulation-reacts.md`
   action at 11:00 changes nothing before 11:00 and the same actions always give the same day. Without actions the
   rows are exactly the generator's (the Parquet files did not change).
 - ✅ The visitor closes and reopens floors by hand; the selected day is recalculated in the browser in a few
-  milliseconds (`src/data/whatIf.ts`). A line in the side panel with the counts and Reset; closed floors grey in
-  3D, dark at night, marked in the floor list and on the labels. "Floors needed" stays the plan of the unchanged day.
+  milliseconds (`src/data/whatIf.ts`). A line in the side panel with the counts and Reset (since step 6 the
+  column "Yours"); closed floors grey in 3D, dark at night, marked in the floor list and on the labels. "Floors
+  needed" stays the plan of the unchanged day.
 
 Done when: closing a floor in the app makes people move, the same actions always give the same day, and a day
 without actions gives the same data as today.

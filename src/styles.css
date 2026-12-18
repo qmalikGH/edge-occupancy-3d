@@ -94,7 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .runs tbody th { text-align: left; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .runs thead th, .runs tbody td { width: 60px; padding-inline: 4px; text-align: center; }
 .runs tbody td { cursor: pointer; vertical-align: top; }
-.runs td small { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.runs small { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
 .runs thead th { padding: 0 1px 2px; }
 .runs thead button { width: 100%; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
   font-size: 12px; white-space: nowrap; }
@@ -103,7 +103,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .runs tbody td.on { background: #f3f5f8; font-weight: 600; }
 .runs tbody tr:first-child td.on { border-radius: 6px 6px 0 0; }
 .runs tbody tr:last-child td.on { border-radius: 0 0 6px 6px; }
-.runs .own { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
+.runs .own { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
 .runs .own .link { margin: 0; font-size: 12px; font-weight: 600; }
 /* A floor can be closed or reopened from the clock's half hour. */
 .floor-action { margin-top: 10px; border: 1px solid var(--ink); background: var(--panel); padding: 5px 12px; border-radius: 8px; font-size: 13px; }
@@ -181,5 +181,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .hint { display: none; }
   .dock { position: static; padding: 10px 12px 12px; }
   .legend { background: none; border: 0; padding: 0 2px; }
-  .floors button { padding: 6px 8px; } /* room for a finger */
+  /* Room for a finger. */
+  .floors button { padding: 6px 8px; }
+  .runs thead button { padding: 8px 0; }
+  .runs .own .link { margin: -8px -10px -8px 0; padding: 8px 10px; }
 }

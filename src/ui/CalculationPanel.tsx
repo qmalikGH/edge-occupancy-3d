@@ -112,7 +112,8 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
       {busiest && <p>No desk is booked or used at {clockLabel}, so these are the figures for {reportLabel}, the building’s busiest half hour of the day.</p>}
       <p className="muted">
         A desk counts as booked in a half hour when a booking covers at least half of it, and as used when its sensor
-        saw somebody for at least half of it. Desks without sensor data are left out.
+        saw somebody for at least half of it. Desks without sensor data are left out; desks on a closed floor count as
+        free.
       </p>
       <dl className="rules">
         <dt>Utilisation {pct(k.utilisation)}</dt>
@@ -186,15 +187,24 @@ function RunsExplained({ dayLabel, plan, office, runs, yours, slots }: Pick<Prop
         </dd>
         <dt>Without a desk</dt>
         <dd>
-          People from a closed floor who found no free desk and went home. Not in any column: on a few very busy days,
-          people without a booking find their own floor full and leave without looking on other floors. That happens in
-          every run alike, so the difference between the runs is right.
+          People from a closed floor who found no free desk and went home.
+          {withoutDesk > 0 && (
+            <span className="count">
+              {RUN_NAME.rule}: {num(plan.booked)} bookings + {num(plan.openDesks + withoutDesk - plan.booked)} people without a booking need
+              {' '}{num(plan.openDesks + withoutDesk)} desks, the open floors have {num(plan.openDesks)}. A booked desk stays reserved
+              even if nobody comes.
+            </span>
+          )}
+          {' '}Not in any column: on three very busy days (7 April, 19 and 26 May) a few people without a booking find their own
+          floor full and leave without looking on other floors. That happens in every run alike, so the difference between
+          the runs is right.
         </dd>
         <dt>Fullest half hour</dt>
         <dd>
           The highest share of open office desks that are booked or in use, from {hours}. A booked desk counts even when
           nobody sits at it, because nobody else can take it. Desks on closed floors and desks without sensor data are
-          left out.
+          left out. “Busiest” and “Peak today” count only desks in use, not empty booked ones, so they can name another
+          half hour.
           {runs.map(({ id, figures }) => figures?.fullest && (
             <span key={id} className="count">
               {RUN_NAME[id]}: {num(figures.fullest.taken)} of {num(figures.fullest.desks)} desks at {slots[figures.fullest.slot]} = {pct(figures.fullest.share)}

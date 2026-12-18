@@ -255,14 +255,15 @@ Refuted or corrected: that the "fullest half hour" hides people without a desk a
 its definition, the reserved desks are explained in the panel); that 19 of the 204 moved on 21 April never come (18; one
 came, but the desk's sensor had a gap).
 
-Optional, left for Q to decide:
+Optional, fixed as well (Q, 2026-12-18):
 
-- `src/ui/CalculationPanel.tsx`: say that a desk on a closed floor counts as free in the desk figures, while the fullest
-  half hour leaves it out; why 7 people find no desk on 20 April (855 booked or came without a booking, 848 desks); why
-  "busiest" and "fullest" name different times on 13 of 36 days; that the known gap affects the selected day.
-- `src/ui/RunComparison.tsx`: name the hours (06:00 to 21:00) in the table, because closing a floor at 21:30 changes no
-  number; a clearer tooltip on "Fixed rule"; announce the numbers of "Yours" to screen readers; larger touch targets for
-  Reset and the headings on phones.
-- Docs: `runs.ts`, `useRuns.ts` and the table in README › How it is built; the "line in the side panel" in ROADMAP step 5;
-  the `npm test` comment in `CLAUDE.md`; "figures at the top" in a comment in `src/App.tsx`; README could say that the 204
-  moved include bookings of people who do not come.
+- "How this is calculated" now says that desks on a closed floor count as free in the desk figures; why 7 people find no
+  desk on 20 April (855 desks needed, 848 open); why "busiest" and "fullest" can name different times; and on which days
+  people without a booking are turned away before any action.
+- Table: the hours (06:00–21:00) under "Open floor hours"; a clearer tooltip on "Fixed rule"; the numbers of "Yours" are
+  announced to screen readers; larger touch targets for Reset and the headings on phones.
+- Docs: `runs.ts`, `useRuns.ts` and the table in README › How it is built; ROADMAP step 5; the `npm test` comment in
+  `CLAUDE.md`; README says that the 204 moved include bookings of people who do not come.
+
+Not checked: a real phone, a real screen reader, a laptop without a dedicated GPU. The fixes were tested by the session
+that made them, not reviewed again by the agents.

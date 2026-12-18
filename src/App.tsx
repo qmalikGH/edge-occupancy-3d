@@ -191,7 +191,7 @@ export function App() {
     const value = closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
     return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
   }), [manifest, byFloor, plan, office, closedFrom]);
-  // Bookings nobody used all day, for the same desks as the figures at the top (whole building or the open floor).
+  // Bookings nobody used all day, for the same desks as the four tiles (whole building or the open floor).
   // Always from the unchanged day: the counts are per desk, and a moved booking covers two desks.
   const wholeDay = useMemo(() => {
     const counts = baseline?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);

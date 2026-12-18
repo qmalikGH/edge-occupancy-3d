@@ -30,11 +30,12 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
-- **Who runs the building:** the same day with all floors open and with a **fixed rule** that closes the floors it
-  does not need at 06:00, side by side in a table: open floor hours (06:00 to 21:00), people who had to move to
-  another floor, people without a desk, and the fullest half hour (office desks booked or in use). On Tuesday 21 April
-  the rule gets by with 150 instead of 195 floor hours, 204 people move and everybody has a desk; on Monday 20 April
-  7 people find none. A click on a column shows that run in 3D, in the figures and in the floor list.
+- **Who runs the building:** the same day with all floors open and with a **fixed rule** that at 06:00 closes
+  the floors the day's bookings do not need, side by side in a table: open floor hours (06:00 to 21:00), people
+  who had to move to another floor, people without a desk, and the fullest half hour (office desks booked or in
+  use). On Tuesday 21 April the rule gets by with 150 instead of 195 floor hours, 204 people get a desk on
+  another floor (bookings of people who then do not come included) and nobody is left without one; on Monday 20
+  April 7 people find none. A click on a column shows that run in 3D, in the figures and in the floor list.
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
   changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
@@ -168,9 +169,9 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
 | Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`) and the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) and the runs that are compared (`runs.ts`: all open, fixed rule, the visitor's own) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/ui/`, `src/styles.css` | Plain React and CSS; floor list and "How this is calculated" in `src/ui/` |
+| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

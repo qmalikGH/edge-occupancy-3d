@@ -476,6 +476,14 @@ describe('the fixed rule runs the day (src/data/runs.ts)', () => {
     expect(sum(days.map((d) => d.open.openFloorHours))).toBe(7020);
   });
 
+  it('leaves people without a desk only when every open desk has somebody that day', () => {
+    const d = on('2026-04-20');
+    const rows = simulateDay(world, d.day.date, d.actions);
+    const floorOf = new Map(manifest.places.filter((p) => p.kind === 'desk').map((p) => [p.id, p.floor]));
+    const had = new Set([...rows.bookings, ...rows.presence].map((r) => r.place_id).filter((id) => d.plan.open.includes(floorOf.get(id) ?? -1)));
+    expect(had.size).toBe(d.plan.openDesks); // "How this is calculated" adds up the people from this
+  });
+
   it('moves the bookings of the plan and, as they arrive, people without a booking; nobody gets up from a desk', () => {
     for (const d of days) {
       const base = simulateDay(world, d.day.date);
