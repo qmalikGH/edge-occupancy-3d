@@ -1,6 +1,6 @@
 # Disturbances
 
-Status: draft · Date: 2026-12-18 · Branch: `feat/disturbances`
+Status: approved · Date: 2026-12-18 · Branch: `feat/disturbances`
 
 > Roadmap step 8. The visitor lets something go wrong on a simulated day and sees how the fixed rule and the recorded AI
 > operator deal with it. Builds on step 7 (`docs/specs/2026-12-18-ai-runs-the-day.md`); its 180 recordings stay valid.
