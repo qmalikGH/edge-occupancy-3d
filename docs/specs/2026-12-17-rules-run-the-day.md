@@ -1,6 +1,6 @@
 # Fixed rules run the day
 
-Status: draft · Date: 2026-12-17 · Branch: `feat/rules-run-the-day`
+Status: approved · Date: 2026-12-17 · Branch: `feat/rules-run-the-day`
 
 > Roadmap step 6. The floors-needed rule (step 3) operates the building through the simulation's actions (step 5)
 > and is compared with "all floors open" on the same day. The AI operator (step 7) joins this comparison later.
