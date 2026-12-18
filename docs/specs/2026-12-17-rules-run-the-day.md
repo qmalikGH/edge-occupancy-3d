@@ -138,7 +138,46 @@ Yours: fixed rule, then Level 11 reopened from 11:00   Reset
 
 ## Plan
 
-Filled in by the implementing session before any code is written, approved by Q.
+Written by the implementing session on 2026-12-18, before any code.
+
+1. **Runs** (`src/data/runs.ts`, new; pure, imports with `.ts` so Node can run it in step 7):
+   - `BaseRun` = `'open' | 'rule'`, `RunId` = `BaseRun | 'yours'`, `OPEN_HOURS` (06:00–21:00, from `earliestArrival`
+     and `latestDeparture` in `ASSUMPTIONS`).
+   - `ruleActions(plan, office)`: one `close` at 06:00 for every office floor not in `plan.open`.
+   - `actOn(shownActions, action, isOffice)`: the action list of "Yours" after a click: `toggleAction` on the shown
+     run's full list, then `normalizeActions`. So a reopen at 06:00 takes back the rule's own close. "Yours" is kept
+     as its base run plus this full list; when the list equals the base run's again, "Yours" goes.
+   - `ownChanges(baseActions, yoursActions)`: what the visitor changed, for the "Yours" line: added actions in time
+     order ("Level 11 reopened from 11:00"), and floors whose rule close was taken back ("Level 11 kept open").
+   - `runFigures(day, …)`: open floor hours from the closures, moved and without a desk from `changes`, the fullest
+     half hour with its counts from the half-hour states (`1`, `2`, `3` ÷ everything except `x` and `-`; office desks;
+     half hours from 06:00 to 21:00; the first one if several are equal; none when every office floor is closed).
+   - Tests first (`src/data/runs.test.ts`), as listed under "Done when".
+2. **The rule on the simulated data** (`tools/simulate.test.ts`, new `describe`): the rule run of all 36 open days
+   through `createWhatIf`, with the totals and days listed under "Done when"; also: moved + without a desk is never less
+   than the bookings the floors-needed plan moves, and nobody gets up from a desk (no presence row is split).
+3. **State** (`src/useRuns.ts`, new hook, so `App.tsx` does not grow): the chosen run, "Yours" per date, the two or
+   three runs of the selected day with their figures, the data with the selected day swapped for the shown run,
+   and `choose`, `act`, `reset`. Only the selected day is recalculated; `whatIf` caches. The rest of the app keeps
+   reading the shown day, so 3D, figures, list, labels, desk details and time-lapse need no change of their own.
+4. **Table** (`src/ui/RunComparison.tsx`, new; `src/styles.css`): a real table, column headings are buttons with
+   `aria-pressed`, the shown column highlighted; the fullest half hour has its time in small print below the share;
+   the "Yours" line with Reset. Reset moves the focus to the heading of the base run. Replaces the "What if" section.
+5. **Room in the side panel:** the table takes about 170 px. To keep the floor list in view, the four figures go from
+   two rows of two tiles to one row of four smaller ones. If they look cramped in the browser, they stay as they are.
+6. **"How this is calculated"** (`src/ui/CalculationPanel.tsx`): after "Floors needed" a section "Who runs the
+   building · Tue 21 Apr": which floors the rule closes at 06:00; each number with its rule and the counts per run;
+   for the rule also how "moved" adds up (bookings from the plan above + people without a booking = moved + without a
+   desk); the known gap. The step 5 section "What if" becomes "When a floor is closed" and shows for every run with
+   closures.
+7. **Browser check** (`edge-dev`): the points under "Done when", plus the time a click on a column takes, keyboard
+   use, 1440 × 900 and 375 × 812.
+8. **Docs:** README, ROADMAP (step 6 done), DATA_CONTRACT (runs, rule run, four numbers), VIEWER (one mention of "What
+   if"), `CLAUDE.md` (layout, known gap), spec status `implemented`.
+9. Commit on this branch, no push. Then the review in this session.
+
+Small additions to the text above, for Q's OK with this plan: the one-row figures (5), the time in small print (4),
+"kept open" in the "Yours" line (1), and the new file `src/useRuns.ts` (3).
 
 ## Done when
 
