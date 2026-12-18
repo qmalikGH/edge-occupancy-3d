@@ -7,6 +7,10 @@
  *   npm run operate -- --record         what the recording would do (all open days, 5 runs each)
  *   npm run operate -- --record --go    do it, or go on where it stopped; writes public/ai-runs.json when complete
  *
+ * With --disturbances the days on which something goes wrong (roadmap step 8), each run going on from the recording with
+ * the same number in public/ai-runs.json: the trial does 2 days with every disturbance, the recording all open days, 5 runs
+ * each, and writes public/ai-runs-<id>.json per disturbance.
+ *
  * Sign-in: `ant auth login`, or ANTHROPIC_API_KEY in the environment or in .env (git-ignored). Never printed.
  * operate.local/ (git-ignored) keeps finished runs and the amount spent, so the limit holds over several starts.
  */
@@ -14,20 +18,22 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, r
 import Anthropic from '@anthropic-ai/sdk';
 import { slotLabel } from '../src/data/derive.ts';
 import { levelList } from '../src/data/levels.ts';
+import { type Disturbance, DISTURBANCE_IDS, type DisturbanceId } from '../src/data/disturbances.ts';
 import { parseManifest } from '../src/data/manifest.ts';
-import { parseRecordings, type Recording, type Recordings, RUNS_PER_DAY } from '../src/data/recordings.ts';
+import { askedFrom, ASK_MINUTES, parseDisturbed, parseRecordings, type Recording, type Recordings, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import type { RunFigures } from '../src/data/runs.ts';
 import { Budget, cost, HAIKU_5_5, LimitReached } from './budget.ts';
 import type { DayPattern } from './daypattern.ts';
 import { BrokenRun, runDay, type Send, shortHash, stillFits, TOOL } from './operator.ts';
-import { createReplay, type OpenDay } from './replay.ts';
+import { createReplay, type OpenDay, type Runs } from './replay.ts';
 
 const MODEL = { name: 'Claude Haiku 5.5', id: 'claude-haiku-5-5' };
-/** US dollars, over trial and recording together (Q's decision, 2026-12-18). */
+/** US dollars, over all trials and recordings together, with and without disturbances (Q's decision, 2026-12-18). */
 const LIMIT = 10;
 const TRIAL_DAYS = ['2026-04-20', '2026-04-21', '2026-04-24'];
-/** Days recorded at the same time. */
-const PARALLEL = 6;
+const TRIAL_DAYS_DISTURBED = ['2026-04-21', '2026-04-24'];
+/** Runs recorded at the same time. */
+const PARALLEL = 12;
 const MAX_TOKENS = 8000;
 const RETRIES = 4;
 /** How often a run may start again for technical reasons. */
@@ -38,13 +44,16 @@ const SPENT = `${LOCAL}/spent.json`;
 const RUNS = `${LOCAL}/runs.json`;
 const LOCK = `${LOCAL}/lock`;
 const OUT = 'public/ai-runs.json';
+const outOf = (id: DisturbanceId) => `public/ai-runs-${id}.json`;
 
 const args = new Set(process.argv.slice(2));
 const mode = args.has('--record') ? 'record' : args.has('--trial') ? 'trial' : null;
-if (!mode || [...args].some((a) => !['--record', '--trial', '--go'].includes(a)) || (args.has('--record') && args.has('--trial'))) {
-  console.error('Usage: npm run operate -- --trial | --record [--go]');
+const disturbed = args.has('--disturbances');
+if (!mode || [...args].some((a) => !['--record', '--trial', '--disturbances', '--go'].includes(a)) || (args.has('--record') && args.has('--trial'))) {
+  console.error('Usage: npm run operate -- --trial | --record [--disturbances] [--go]');
   process.exit(1);
 }
+const TRIAL = disturbed ? `${LOCAL}/trial-disturbances.json` : `${LOCAL}/trial.json`;
 
 const instruction = readFileSync(new URL('./operator-instruction.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const version = shortHash(instruction);
@@ -59,7 +68,19 @@ const writeJson = (path: string, data: unknown) => {
   renameSync(`${path}.tmp`, path);
 };
 
+/** One day to be run by the AI, with or without a disturbance. */
+interface Job {
+  key: string;
+  day: OpenDay;
+  runs: Runs;
+  /** With a disturbance: the recording the run goes on from. */
+  before: Recording | null;
+  /** How many questions the AI is asked. */
+  questions: number;
+}
+
 interface Finished {
+  /** The whole day, also when it goes on from an earlier recording. */
   recording: Recording;
   usd: number;
   /** ISO date. */
@@ -67,34 +88,59 @@ interface Finished {
   /** How often it had to start again for technical reasons. */
   restarts: number;
 }
-/** Finished runs per version of the instruction: "2026-04-21#1" → run. */
+/** Finished runs per version of the instruction: "2026-04-21#1" → run, with a disturbance "floor-fails/2026-04-21#1". */
 const finished = readJson<Record<string, Record<string, Finished>>>(RUNS, {});
 const own = (finished[version] ??= {});
-// Runs recorded on an earlier version of the simulation do not count any more. They stay in the file, set aside.
+
+const days = mode === 'record' ? replay.days : replay.days.filter((d) => (disturbed ? TRIAL_DAYS_DISTURBED : TRIAL_DAYS).includes(d.date));
+const dates = replay.days.map((d) => d.date);
+const runsPerDay = mode === 'trial' ? 1 : RUNS_PER_DAY;
+const published = disturbed ? parseRecordings(readJson(OUT, null), replay.office, dates) : null;
+if (published && published.instruction !== version) throw new Error(`${OUT} was recorded with another instruction.`);
+const all: Job[] = published
+  ? DISTURBANCE_IDS.flatMap((id) => {
+    const runs = replay.disturbed(id);
+    return days.flatMap((day) => Array.from({ length: runsPerDay }, (_, i): Job => ({
+      key: `${id}/${day.date}#${i + 1}`, day, runs, before: published.days[day.date]?.[i] as Recording,
+      questions: askedFrom(runs.disturbance(day.date) as Disturbance).length,
+    })));
+  })
+  : days.flatMap((day) => Array.from({ length: runsPerDay }, (_, i): Job => (
+    { key: `${day.date}#${i + 1}`, day, runs: replay, before: null, questions: ASK_MINUTES.length })));
+
+// Runs recorded on an earlier version of the simulation do not count any more, and neither do runs that went on from a recording
+// that has been replaced. They stay in the file, set aside.
 if (mode === 'record') {
-  const outdated = replay.days.flatMap((day) => Array.from({ length: RUNS_PER_DAY }, (_, i) => ({ day, key: `${day.date}#${i + 1}` })))
-    .filter(({ day, key }) => own[key] && !stillFits(own[key].recording, day, replay));
+  const earlier = (r: Recording, questions: number) => JSON.stringify(r.answers.slice(0, -questions));
+  const outdated = all.filter(({ day, key, runs, before, questions }) => own[key]
+    && (!stillFits(own[key].recording, day, runs) || (before && earlier(own[key].recording, questions) !== earlier(before, questions))));
   if (outdated.length > 0) {
     const aside = (finished[`${version} outdated ${new Date().toISOString()}`] = {} as Record<string, Finished>);
     for (const { key } of outdated) {
       aside[key] = own[key] as Finished;
       delete own[key];
     }
-    console.log(`${outdated.length} finished runs no longer fit the simulation and have to be recorded again.`);
+    console.log(`${outdated.length} finished runs no longer fit the simulation or the recordings they go on from, and have to be recorded again.`);
   }
 }
 
 const spent = readJson<{ usd: number }>(SPENT, { usd: 0 }).usd;
-const days = mode === 'trial' ? replay.days.filter((d) => TRIAL_DAYS.includes(d.date)) : replay.days;
-const jobs = days.flatMap((day) => Array.from({ length: mode === 'trial' ? 1 : RUNS_PER_DAY }, (_, i) => ({ day, key: `${day.date}#${i + 1}` })))
-  .filter(({ key }) => mode === 'trial' || !own[key]);
+const jobs = all.filter(({ key }) => mode === 'trial' || !own[key]);
 
-console.log(`${MODEL.name}, instruction ${version}. ${mode === 'trial' ? 'Trial' : 'Recording'}: ${jobs.length} runs of 15 questions.`);
+const questions = jobs.reduce((s, j) => s + j.questions, 0);
+console.log(`${MODEL.name}, instruction ${version}. ${mode === 'trial' ? 'Trial' : 'Recording'}${disturbed ? ' with disturbances' : ''}: ${jobs.length} runs, ${questions} questions.`);
 console.log(`Spent so far: $${spent.toFixed(4)} of at most $${LIMIT}.`);
-const known = Object.values(finished).flatMap((runs) => Object.values(runs)).map((r) => r.usd);
-const measured = [...known, ...readJson<{ usd: number }[]>(`${LOCAL}/trial.json`, []).map((t) => t.usd)];
-const perRun = measured.length > 0 ? measured.reduce((s, x) => s + x, 0) / measured.length : null;
-console.log(perRun === null ? 'Estimate: $0.01 to $0.02 per run.' : `Estimate from ${measured.length} earlier runs: $${perRun.toFixed(4)} per run, $${(perRun * jobs.length).toFixed(2)} in total.`);
+// What earlier runs of the same kind cost per question (with a disturbance the earlier hours are sent, but not asked).
+const askedWith = new Map<string | undefined, number>(DISTURBANCE_IDS.map((id) => [id, askedFrom(replay.disturbed(id).disturbance(dates[0] ?? '') as Disturbance).length]));
+const measured = [
+  ...Object.values(finished).flatMap((runs) => Object.entries(runs)).filter(([key]) => key.includes('/') === disturbed),
+  ...readJson<{ key?: string; date: string; usd: number }[]>(TRIAL, []).map((t) => [t.key ?? `${t.date}#1`, t] as const),
+].map(([key, r]) => ({ usd: r.usd, questions: askedWith.get(key.split('/')[0]) ?? ASK_MINUTES.length }));
+if (measured.length === 0) console.log(`Estimate: $${(questions * 0.0006).toFixed(2)}, from the recording of the undisturbed days.`);
+else {
+  const each = measured.reduce((s, m) => s + m.usd, 0) / measured.reduce((s, m) => s + m.questions, 0);
+  console.log(`Estimate from ${measured.length} earlier runs: $${each.toFixed(5)} per question, $${(each * questions).toFixed(2)} in total.`);
+}
 if (!args.has('--go')) {
   console.log('Nothing was sent. Add --go to start.');
   process.exit(0);
@@ -154,37 +200,37 @@ function conversation(): { send: Send; usd: () => number } {
 
 const describe = (f: RunFigures) => `${f.openFloorHours} h, ${f.moved} moved, ${f.withoutDesk} without a desk`;
 
-async function record(day: OpenDay): Promise<Finished> {
+async function record({ day, runs, before }: Job): Promise<Finished> {
   let usd = 0;
   for (let attempt = 0; ; attempt++) {
     const talk = conversation();
     try {
-      const recording = await runDay(day, replay, talk.send);
+      const recording = await runDay(day, runs, talk.send, before);
       return { recording, usd: usd + talk.usd(), recorded: new Date().toISOString().slice(0, 10), restarts: attempt };
     } catch (e) {
       usd += talk.usd();
       if (!(e instanceof BrokenRun) || attempt >= RESTARTS) throw e;
-      console.log(`${day.date}: starts again from 06:00 (${e.message}).`);
+      console.log(`${day.date}: starts again (${e.message}).`);
     }
   }
 }
 
-const trial: { date: string; usd: number; recording: Recording }[] = [];
+const trial: { key: string; date: string; usd: number; recording: Recording }[] = [];
 let stop: unknown = null;
 const queue = [...jobs];
 await Promise.all(Array.from({ length: PARALLEL }, async () => {
   for (let job = queue.shift(); job && !stop; job = queue.shift()) {
     try {
-      const run = await record(job.day);
+      const run = await record(job);
       const { recording, usd } = run;
       if (mode === 'trial') {
-        trial.push({ date: job.day.date, usd, recording });
-        writeJson(`${LOCAL}/trial.json`, trial);
+        trial.push({ key: job.key, date: job.day.date, usd, recording });
+        writeJson(TRIAL, trial);
       } else {
         own[job.key] = run;
         writeJson(RUNS, finished);
       }
-      console.log(`${job.key}  ${describe(recording.figures)}  ·  rule: ${describe(replay.figures(job.day.date, replay.rule(job.day.date).actions))}  ·  $${usd.toFixed(4)}`);
+      console.log(`${job.key}  ${describe(recording.figures)}  ·  rule: ${describe(job.runs.figures(job.day.date, job.runs.rule(job.day.date).actions))}  ·  $${usd.toFixed(4)}`);
     } catch (e) {
       stop ??= e;
     }
@@ -200,27 +246,50 @@ if (stop) {
 }
 
 if (mode === 'trial') {
-  for (const { date, recording } of trial.sort((a, b) => a.date.localeCompare(b.date))) {
-    console.log(`\n${date}: ${describe(recording.figures)}`);
-    for (const a of recording.answers) {
+  for (const job of jobs) {
+    const run = trial.find((t) => t.key === job.key);
+    if (!run) continue;
+    const { recording } = run;
+    console.log(`\n${job.key}: ${describe(recording.figures)}`);
+    for (const a of recording.answers.slice(-job.questions)) {
       const what = [a.close.length > 0 && `close ${levelList(a.close)}`, a.open.length > 0 && `reopen ${levelList(a.open)}`].filter(Boolean).join(', ');
       console.log(`  ${slotLabel(a.minute)}  ${a.invalid ? 'no valid answer' : what || 'no change'}${a.refused ? ` (${a.refused} refused)` : ''}\n         ${a.reason}`);
     }
   }
+} else if (disturbed) {
+  for (const id of DISTURBANCE_IDS) {
+    const runs = replay.disturbed(id);
+    const on = (date: string) => runs.disturbance(date) as Disturbance;
+    const file = { disturbance: id, ...recordingsOf((date, i) => `${id}/${date}#${i}`, (r, date) => ({ ...r, answers: r.answers.slice(-askedFrom(on(date)).length) })) };
+    const joined = parseDisturbed(JSON.parse(JSON.stringify(file)), id, published as Recordings, on, replay.office, dates); // throws if something is wrong
+    for (const day of replay.days) {
+      if (!joined.days[day.date]?.every((r) => stillFits(r, day, runs))) throw new Error(`${id}, ${day.date}: does not replay`);
+    }
+    publish(outOf(id), file);
+  }
 } else {
-  const runs = Object.values(own);
-  const recorded: Recordings = {
+  const file = recordingsOf((date, i) => `${date}#${i}`);
+  parseRecordings(JSON.parse(JSON.stringify(file)), replay.office, dates); // throws if something is wrong
+  publish(OUT, file);
+}
+
+/** The finished runs of all open days, by their keys. `keep`: what of a run goes into the file. */
+function recordingsOf(key: (date: string, recording: number) => string, keep: (r: Recording, date: string) => Recording = (r) => r): Recordings {
+  const of = (date: string) => Array.from({ length: RUNS_PER_DAY }, (_, i) => own[key(date, i + 1)] as Finished);
+  const runs = dates.flatMap(of);
+  return {
     version: 1, model: MODEL.name, modelId: MODEL.id,
     recorded: runs.map((r) => r.recorded).sort().at(-1) ?? '',
     instruction: version,
     costUsd: Math.round(runs.reduce((s, r) => s + r.usd, 0) * 100) / 100,
     restarted: runs.reduce((s, r) => s + r.restarts, 0),
-    days: Object.fromEntries(replay.days.map(({ date }) => [date, Array.from({ length: RUNS_PER_DAY }, (_, i) => (own[`${date}#${i + 1}`] as Finished).recording)])),
+    days: Object.fromEntries(dates.map((date) => [date, of(date).map((r) => keep(r.recording, date))])),
   };
-  parseRecordings(JSON.parse(JSON.stringify(recorded)), replay.office, replay.days.map((d) => d.date)); // throws if something is wrong
-  // One line per recording, so a change stays readable.
-  const { days: byDate, ...head } = recorded;
+}
+
+/** One line per recording, so a change stays readable. */
+function publish(path: string, { days: byDate, ...head }: Recordings): void {
   const lines = Object.entries(byDate).map(([date, runs]) => `  "${date}": [\n${runs.map((r) => `   ${JSON.stringify(r)}`).join(',\n')}\n  ]`);
-  writeFileSync(OUT, `${JSON.stringify(head, null, 1).slice(0, -2)},\n "days": {\n${lines.join(',\n')}\n }\n}\n`);
-  console.log(`Wrote ${OUT}: ${replay.days.length} days, ${RUNS_PER_DAY} runs each.`);
+  writeFileSync(path, `${JSON.stringify(head, null, 1).slice(0, -2)},\n "days": {\n${lines.join(',\n')}\n }\n}\n`);
+  console.log(`Wrote ${path}: ${dates.length} days, ${RUNS_PER_DAY} runs each.`);
 }

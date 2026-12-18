@@ -5,10 +5,11 @@
  * times in minutes. Pure functions: same inputs → same output.
  *
  * buildWorld() makes the people once; simulateDay() runs one day, optionally with timed actions (close or open an
- * office floor, roadmap step 5); simulate() runs every open day without actions and builds the tables. The app
- * runs simulateDay() in the browser to recalculate a day after an action.
+ * office floor, roadmap step 5) and with a disturbance (roadmap step 8); simulate() runs every open day without either
+ * and builds the tables. The app runs simulateDay() in the browser to recalculate a day.
  */
-import { closuresOf, DAY_MINUTES, normalizeActions, type DayChanges, type FloorAction, type Move } from '../src/data/actions.ts';
+import { closuresOf, DAY_MINUTES, type FirstDesk, normalizeActions, type DayChanges, type FloorAction, type Move } from '../src/data/actions.ts';
+import type { DisturbanceId } from '../src/data/disturbances.ts';
 import type {
   BookingRow, CleaningRow, DateRow, FloorRow, GapRow, PersonRow, PlaceRow, PresenceRow, SlotRow, Tables, TeamRow,
 } from '../src/data/tables.ts';
@@ -78,8 +79,20 @@ export interface DayRows {
   presence: PresenceRow[];
   gaps: GapRow[];
   cleaning: CleaningRow[];
-  /** What the actions did. Only set when actions were given. */
+  /** What the actions did. Only set when there were actions or a disturbance. */
   changes?: DayChanges;
+}
+
+/** A day as it would go without anybody intervening. Never changed afterwards, so it can be kept and played again. */
+export interface DrawnDay {
+  date: string;
+  bookings: readonly Booking[];
+  /** Also for places whose sensor delivers nothing today. */
+  presence: readonly PresenceRow[];
+  gaps: readonly GapRow[];
+  cleaning: readonly CleaningRow[];
+  /** Each person's desk, booking and presence rows. */
+  occupants: readonly Occupant[];
 }
 
 const DAY_END = DAY_MINUTES;
@@ -166,14 +179,20 @@ export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions
 }
 
 /**
- * One day of the simulation. Without actions these are exactly the day's rows in the tables. With actions (see
- * src/data/actions.ts) the day is drawn the same way first; then the actions are applied in time order by a step
- * that uses no random numbers (react), so nothing before an action changes.
+ * One day of the simulation. Without actions and disturbance these are exactly the day's rows in the tables. With
+ * actions (see src/data/actions.ts) the day is drawn the same way first; then the actions are applied in time order by
+ * a step that uses no random numbers (react), so nothing before an action changes. A disturbance is added to the drawn day
+ * with random numbers of its own, so nothing before it changes either. A failed floor is an action (disturbances.ts).
  */
-export function simulateDay(w: World, date: string, actions: readonly FloorAction[] = []): DayRows {
+export function simulateDay(w: World, date: string, actions: readonly FloorAction[] = [], disturbance: DisturbanceId | null = null): DayRows {
+  return playDay(w, drawDay(w, date), actions, disturbance);
+}
+
+/** The first part of simulateDay, the same for every run of the day: who comes when, who sits where. */
+export function drawDay(w: World, date: string): DrawnDay {
   const day = w.calendar.find((d) => d.date === date);
   if (!day) throw new Error(`${date} is not a day of the simulated period.`);
-  if (day.closed) return { bookings: [], presence: [], gaps: [], cleaning: [] };
+  if (day.closed) return { date, bookings: [], presence: [], gaps: [], cleaning: [], occupants: [] };
   const { a, pattern, people, teams, manifest } = w;
   const seed = a.seed;
   const places = manifest.places;
@@ -181,8 +200,8 @@ export function simulateDay(w: World, date: string, actions: readonly FloorActio
   const slotCeil = (t: number) => clamp(Math.ceil(t / a.slots.minutes) * a.slots.minutes, 0, DAY_END);
 
   const dayRng = stream(seed, 'day', date);
-  let dayBookings: Booking[] = [];
-  let dayPresence: PresenceRow[] = [];
+  const dayBookings: Booking[] = [];
+  const dayPresence: PresenceRow[] = [];
   const gaps: GapRow[] = [];
   // Each person's desk, booking and presence rows today (for the actions).
   const occupants = new Map<string, Occupant>();
@@ -275,37 +294,97 @@ export function simulateDay(w: World, date: string, actions: readonly FloorActio
     simulateRoom(room, level, stream(seed, 'room', date, room.id), a, dayBookings, dayPresence, date);
   }
 
-  // The actions, if any: closed floors, people moving (no random numbers from here on).
-  let changes: DayChanges | undefined;
-  if (actions.length > 0) {
-    const reacted = react(w, date, dayBookings, dayPresence, [...occupants.values()], actions);
-    dayBookings = reacted.bookings;
-    dayPresence = reacted.presence;
-    changes = reacted.changes;
-  }
-
-  // 6. Now and then a sensor delivers nothing for a whole day: no presence is recorded for that place.
-  const blind = new Set<string>();
+  // 6. Now and then a sensor delivers nothing for a whole day: no presence is recorded for that place (playDay).
   for (const p of places) {
-    if (stream(seed, 'outage', date, p.id)() < a.sensorOutage) {
-      blind.add(p.id);
-      gaps.push({ date, place_id: p.id, start_min: 0, end_min: DAY_END });
-    }
+    if (stream(seed, 'outage', date, p.id)() < a.sensorOutage) gaps.push({ date, place_id: p.id, start_min: 0, end_min: DAY_END });
   }
 
   // 7. Evening cleaning.
   const cleaning = cleanFloors(manifest, date, stream(seed, 'cleaning', date), a);
+  return { date, bookings: dayBookings, presence: dayPresence, gaps, cleaning, occupants: [...occupants.values()] };
+}
 
+/** The second part of simulateDay: the drawn day with a disturbance and actions, if any, as the sensors see it. */
+export function playDay(w: World, drawn: DrawnDay, actions: readonly FloorAction[] = [], disturbance: DisturbanceId | null = null): DayRows {
+  const { date } = drawn;
+  let { bookings, presence, occupants } = drawn;
+  if (disturbance === 'early-leave') ({ bookings, presence, occupants } = leaveEarly(w, drawn));
+  if (disturbance === 'more-people') occupants = [...occupants, ...morePeople(w, date)];
+
+  // Closed floors, people moving, additional people looking for a desk: no random numbers from here on.
+  let changes: DayChanges | undefined;
+  if (drawn.occupants.length > 0 && (actions.length > 0 || disturbance)) {
+    const reacted = react(w, date, bookings, presence, occupants, actions);
+    bookings = reacted.bookings;
+    presence = reacted.presence;
+    changes = reacted.changes;
+  }
+
+  const blind = new Set(drawn.gaps.map((g) => g.place_id));
   const byPlaceThenTime = (x: { place_id: string; start_min: number }, y: { place_id: string; start_min: number }) =>
     (w.order.get(x.place_id) ?? 0) - (w.order.get(y.place_id) ?? 0) || x.start_min - y.start_min;
   const rows: DayRows = {
-    bookings: dayBookings.sort(byPlaceThenTime),
-    presence: dayPresence.filter((r) => !blind.has(r.place_id)).sort(byPlaceThenTime),
-    gaps,
-    cleaning,
+    bookings: [...bookings].sort(byPlaceThenTime),
+    presence: presence.filter((r) => !blind.has(r.place_id)).sort(byPlaceThenTime),
+    gaps: [...drawn.gaps],
+    cleaning: [...drawn.cleaning],
   };
   if (changes) rows.changes = changes;
   return rows;
+}
+
+// --- disturbances ---------------------------------------------------------------------------------------
+
+/** Additional people without a booking (assumptions: disturbances.morePeople). They stay and eat like everybody else. */
+function morePeople(w: World, date: string): Occupant[] {
+  const { a, pattern } = w;
+  const c = a.disturbances.morePeople;
+  const r = stream(a.seed, 'event-extra', date);
+  return Array.from({ length: c.people }, (_, n): Occupant => {
+    const arrive = Math.round(uniform(r, c.from, c.to));
+    const leave = Math.round(Math.min(Math.max(normal(r, pattern.departure.mean, pattern.departure.sd), arrive + 60), a.latestDeparture));
+    const from = normal(r, pattern.lunch.mean, pattern.lunch.sd);
+    const to = from + uniform(r, pattern.lunch.minMinutes, pattern.lunch.maxMinutes);
+    const lunch = r() < pattern.lunch.share && from > arrive && to < leave;
+    // Where they begin to look for a free desk.
+    const desk = w.officeDeskList[Math.floor(r() * w.officeDeskList.length)] as number;
+    const person = `X${String(n + 1).padStart(4, '0')}`;
+    const at = { date, place_id: (w.manifest.places[desk] as Place).id, person_id: person };
+    const spans: [number, number][] = lunch ? [[arrive, Math.round(from)], [Math.round(to), leave]] : [[arrive, leave]];
+    return { person, desk, additional: true, booking: null, parts: spans.map(([start_min, end_min]) => ({ ...at, start_min, end_min })) };
+  });
+}
+
+/**
+ * Part of the people go home early (assumptions: disturbances.earlyLeave), and their booking ends with the half hour. Who
+ * is at lunch at that time comes back first, so nothing changes before the first one leaves. Bookings of people who never
+ * came stay: the building cannot know.
+ */
+function leaveEarly(w: World, drawn: DrawnDay): Pick<DrawnDay, 'bookings' | 'presence' | 'occupants'> {
+  const { a } = w;
+  const c = a.disturbances.earlyLeave;
+  const r = stream(a.seed, 'event-leave', drawn.date);
+  const changed = new Map<object, Booking | PresenceRow>();
+  const ending = <T extends Booking | PresenceRow>(row: T, end: number): T => {
+    if (row.end_min <= end) return row;
+    const shorter = { ...row, end_min: end };
+    changed.set(row, shorter);
+    return shorter;
+  };
+  const occupants = drawn.occupants.map((o): Occupant => {
+    const goes = r() < c.share, minute = Math.round(uniform(r, c.from, c.to));
+    const last = o.parts.at(-1);
+    if (!goes || !last) return o;
+    const leaves = Math.max(minute, last.start_min + c.minutesAfterLunch);
+    if (last.end_min <= leaves) return o;
+    const end = Math.ceil(leaves / a.slots.minutes) * a.slots.minutes;
+    return { ...o, booking: o.booking && ending(o.booking, end), parts: [...o.parts.slice(0, -1), ending(last, leaves)] };
+  });
+  return {
+    occupants,
+    bookings: drawn.bookings.map((b) => (changed.get(b) as Booking | undefined) ?? b),
+    presence: drawn.presence.map((p) => (changed.get(p) as PresenceRow | undefined) ?? p),
+  };
 }
 
 // --- actions --------------------------------------------------------------------------------------------
@@ -314,6 +393,8 @@ export function simulateDay(w: World, date: string, actions: readonly FloorActio
 interface Occupant {
   person: string;
   desk: number;
+  /** One of the additional people of a disturbance: `desk` is only where they begin to look for one when they arrive. */
+  additional?: true;
   booking: Booking | null;
   /** Presence rows in time order: one, or two around a lunch break; none for a no-show. */
   parts: PresenceRow[];
@@ -333,7 +414,7 @@ interface Step {
  * new booking and presence rows; rows that end before an action are the same as before.
  */
 function react(
-  w: World, date: string, bookings: Booking[], presence: PresenceRow[], occupants: Occupant[], actions: readonly FloorAction[],
+  w: World, date: string, bookings: readonly Booking[], presence: readonly PresenceRow[], occupants: readonly Occupant[], actions: readonly FloorAction[],
 ): { bookings: Booking[]; presence: PresenceRow[]; changes: DayChanges } {
   const places = w.manifest.places;
   const place = (i: number) => places[i] as Place;
@@ -343,12 +424,13 @@ function react(
   const closed = new Set<number>();
   const paths = new Map<Occupant, Step[]>(occupants.map((o) => [o, [{ place: o.desk, from: 0, walk: false }]]));
   const moves: Move[] = [];
+  const firstDesks: FirstDesk[] = [];
   const now = (o: Occupant) => (paths.get(o)?.at(-1) as Step).place;
   const arrives = (o: Occupant) => o.parts[0]?.start_min ?? Infinity;
   const leaves = (o: Occupant) => o.parts.at(-1)?.end_min ?? -Infinity;
 
   // Everybody who has each desk at some time today: the person it was drawn for, then people who moved there.
-  const users = new Map<number, Occupant[]>(occupants.map((o) => [o.desk, [o]]));
+  const users = new Map<number, Occupant[]>(occupants.filter((o) => !o.additional).map((o) => [o.desk, [o]]));
   /** The minute from which a person no longer needs a desk: gone for the day and the booking over. */
   const doneAt = (o: Occupant) => Math.max(leaves(o), o.booking?.end_min ?? -Infinity);
   /** Nobody is there, at lunch or still to come, and no booking is running or still to come. */
@@ -374,18 +456,20 @@ function react(
     const from = now(o) as number;
     const to = freeDesk(place(from), minute);
     if (to >= 0) users.set(to, [...(users.get(to) ?? []), o]);
+    const first = o.additional && paths.get(o)?.length === 1;
     paths.get(o)?.push({ place: to >= 0 ? to : null, from: minute, walk: walk && to >= 0 });
-    moves.push({ person_id: o.person, from: place(from).id, to: to >= 0 ? place(to).id : null, minute });
+    if (first) firstDesks.push({ person_id: o.person, to: to >= 0 ? place(to).id : null, minute });
+    else moves.push({ person_id: o.person, from: place(from).id, to: to >= 0 ? place(to).id : null, minute });
   };
 
-  // People who arrive while their floor is closed look for a desk when they arrive.
+  // People who arrive while their floor is closed look for a desk when they arrive, and so do additional people.
   const arrivals = occupants.filter((o) => o.parts.length > 0).sort((x, y) => arrives(x) - arrives(y) || x.desk - y.desk);
   let next = 0;
   const arriveBefore = (minute: number) => {
     for (; next < arrivals.length && arrives(arrivals[next] as Occupant) < minute; next++) {
       const o = arrivals[next] as Occupant;
       const at = now(o);
-      if (at !== null && closed.has(place(at).floor)) relocate(o, arrives(o), false);
+      if (o.additional || (at !== null && closed.has(place(at).floor))) relocate(o, arrives(o), false);
     }
   };
   for (let i = 0; i < normalized.length;) {
@@ -404,6 +488,7 @@ function react(
     // Bookings that have not ended move now, and so does everybody who is in (or at lunch) at t.
     const affected = occupants.filter((o) => {
       const at = now(o);
+      if (o.additional && arrives(o) >= t) return false; // has no desk yet
       if (at === null || !closing.has(place(at).floor)) return false;
       return (o.booking !== null && o.booking.end_min > t) || (arrives(o) < t && leaves(o) > t);
     });
@@ -458,12 +543,11 @@ function react(
     });
   };
 
-  const gone = moved.filter((o) => (paths.get(o)?.at(-1) as Step).place === null).length;
-  return {
-    bookings: roomRows(newBookings),
-    presence: roomRows(newPresence),
-    changes: { actions: normalized, closures, moves, moved: moved.length - gone, withoutDesk: gone },
-  };
+  const gone = moved.filter((o) => now(o) === null).length;
+  const settled = firstDesks.filter((d) => d.to !== null && !moves.some((m) => m.person_id === d.person_id)).length;
+  const changes: DayChanges = { actions: normalized, closures, moves, moved: moved.length - gone - settled, withoutDesk: gone };
+  if (firstDesks.length > 0) changes.firstDesks = firstDesks;
+  return { bookings: roomRows(newBookings), presence: roomRows(newPresence), changes };
 }
 
 // --- set-up ---------------------------------------------------------------------------------------------

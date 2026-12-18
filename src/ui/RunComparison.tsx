@@ -1,17 +1,17 @@
 import { Fragment, useRef, useState } from 'react';
-import { dayByDay, type FiguresFile, spread, sumFigures, type Totals } from '../data/allDays';
+import { type DayFigures, dayByDay, spread, sumFigures, type Totals } from '../data/allDays';
 import { slotLabel } from '../data/derive';
 import type { Recording, Recordings } from '../data/recordings';
 import { EVENING_MINUTE, OPEN_HOURS, type RunFigures, type RunId } from '../data/runs';
 import type { Run, Yours } from '../useRuns';
 import { dayByDayText, num, ownText, pct, RUN_NAME, recordedText, verdictText } from './format';
 
-const RUN_TITLE: Record<RunId, string> = {
-  open: 'Show the day with all office floors open',
-  rule: `Show the day as the fixed rule runs it: floors that are not needed are closed from 06:00, more of them from ${slotLabel(EVENING_MINUTE)}`,
+const runTitle = (id: RunId, disturbed: boolean) => ({
+  open: `Show the day with ${disturbed ? 'nobody closing a floor' : 'all office floors open'}`,
+  rule: `Show the day as the fixed rule runs it: floors that are not needed are closed from 06:00, more of them from ${slotLabel(EVENING_MINUTE)}${disturbed ? '; it plans again because of the disturbance' : ''}`,
   ai: 'Show the day as an AI model ran it (a recording)',
   yours: 'Show the day with your own changes',
-};
+})[id];
 
 interface Props {
   /** "Tue 21 Apr" */
@@ -26,7 +26,11 @@ interface Props {
   recordings: readonly Recording[];
   recording: number;
   /** The figures of "All open" and the fixed rule on every open day; null: no view over all days. */
-  allDays: FiguresFile | null;
+  allDays: DayFigures | null;
+  /** When something goes wrong (disturbances.ts): what that means for the view over all days. */
+  everyDay: string | null;
+  /** How the runs dealt with it, shown under the table of the selected day. */
+  children?: React.ReactNode;
   onChoose: (id: RunId) => void;
   onRecording: (recording: number) => void;
   onReset: () => void;
@@ -35,20 +39,20 @@ interface Props {
 type Figures = Totals & Partial<Pick<RunFigures, 'fullest'>>;
 
 /** Sums over all open days: one column per run, and for the AI one sum per recording number. */
-function sums(file: FiguresFile, ai: Recordings | null) {
-  const days = Object.values(file.days);
+function sums(figures: DayFigures, ai: Recordings | null) {
+  const days = Object.values(figures);
   const recorded = ai ? Object.values(ai.days) : [];
   return {
     count: days.length,
     open: sumFigures(days.map((d) => d.open)),
     rule: sumFigures(days.map((d) => d.rule)),
     ai: (recorded[0] ?? []).map((_, n) => sumFigures(recorded.flatMap((day) => day[n]?.figures ?? []))),
-    single: ai && dayByDay(file, ai.days),
+    single: ai && dayByDay({ days: figures }, ai.days),
   };
 }
 
 /** Who runs the building: the runs of the selected day, or their sums over all days, side by side. The headings choose the run the app shows. */
-export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordings, recording, allDays, onChoose, onRecording, onReset }: Props) {
+export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordings, recording, allDays, everyDay, children, onChoose, onRecording, onReset }: Props) {
   const headings = useRef<Partial<Record<RunId, HTMLButtonElement | null>>>({});
   const [scope, setScope] = useState<'day' | 'all'>('day');
   const total = allDays && scope === 'all' ? sums(allDays, ai) : null;
@@ -87,16 +91,17 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
       {allDays && (
         <div className="scope" role="group" aria-label="Days compared">
           <button aria-pressed={scope === 'day'} onClick={() => setScope('day')}>{dayLabel}</button>
-          <button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All {Object.keys(allDays.days).length} days</button>
+          <button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All {Object.keys(allDays).length} days</button>
         </div>
       )}
+      {total && everyDay && <p className="every-day">{everyDay}</p>}
       <table>
         <thead>
           <tr>
             <td />
             {columns.map(({ id }) => (
               <th key={id} scope="col" className={on(id)}>
-                <button ref={(el) => { headings.current[id] = el; }} aria-pressed={id === shown} title={RUN_TITLE[id]} onClick={() => onChoose(id)}>
+                <button ref={(el) => { headings.current[id] = el; }} aria-pressed={id === shown} title={runTitle(id, everyDay !== null)} onClick={() => onChoose(id)}>
                   {RUN_NAME[id]}
                 </button>
               </th>
@@ -133,6 +138,7 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
       ) : (
         <p className="recordings"><small>The recordings of the AI operator could not be loaded.</small></p>
       )}
+      {!total && children}
       <div aria-live="polite">
         {total && ai && (
           <p className="verdict">
@@ -146,7 +152,7 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
             <span>
               Yours: {ownText(yours)}
               {own && <span className="sr-only">. {num(own.moved)} moved, {num(own.withoutDesk)} without a desk.</span>}
-              {yours.base !== 'open' && <small> {yours.base === 'ai' ? 'The recording does' : `The rule’s step at ${slotLabel(EVENING_MINUTE)} does`} not react to your changes.</small>}
+              {yours.base !== 'open' && <small> {yours.base === 'ai' ? 'The recording does' : everyDay ? 'The rule’s later steps do' : `The rule’s step at ${slotLabel(EVENING_MINUTE)} does`} not react to your changes.</small>}
             </span>
             <button className="link" onClick={() => { onReset(); headings.current[yours.base]?.focus(); }}>Reset</button>
           </p>

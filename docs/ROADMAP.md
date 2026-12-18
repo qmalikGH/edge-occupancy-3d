@@ -131,10 +131,22 @@ The recording cost $1.46, the trial before it $0.03.
 
 Done when: AI and fixed rules can be compared on the same days, and no key is needed to open or build the app.
 
-## Step 8 – Disturbances
+## Step 8 – Disturbances ✅ (done)
 
-- The visitor picks from a fixed list (for example "a floor fails at 11:00") and sees how the rules and the
-  recorded AI run deal with it.
+Spec: `docs/specs/2026-12-18-disturbances.md`
+
+- ✅ The visitor picks what goes wrong: a floor fails at 11:00, a floor is out from 09:00 to 13:00, 150 more people from
+  09:00, or most people leave early from 14:00. It happens in every run of the day (`src/data/disturbances.ts`); nothing
+  differs before it is reported, and the undisturbed days did not change.
+- ✅ The fixed rule repeats one of its two steps when it is told, with its known settings. The AI gets the same report as
+  news and goes on from the recordings of step 7 (720 more runs, `public/ai-runs-<id>.json`).
+- ✅ The app shows how both reacted, works with the visitor's own changes, and adds up all 36 days with the disturbance.
+
+Result: the fixed rule did better in 5 of 5 recordings with every disturbance. It left nobody without a desk; the AI 55 to 492
+people over 36 days, depending on disturbance and recording. The AI mostly dealt well with the failure itself, but closed floors again too
+early afterwards and planned too tightly for announced people. On single days it did better in 86 to 130 of 180 runs. So
+"only when something goes wrong" is not the answer either, at least for this model and this instruction. The recording
+cost $4.18, the trial before it $0.05.
 
 Done when: every disturbance on the list has a rules run and recorded AI runs.
 

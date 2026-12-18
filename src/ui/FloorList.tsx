@@ -37,6 +37,8 @@ interface Props {
   byFloor: Map<number, number>;
   /** Floors closed by an action at that time, with the minute they were closed. */
   closedFrom: Map<number, number>;
+  /** A floor that is out of order at that time (disturbances.ts). */
+  out: number | null;
   heading: string;
   openLevel?: number;
   day: number;
@@ -50,7 +52,7 @@ interface Props {
 }
 
 /** The floor list in the side panel: how many office floors would be enough today, the week, and a mark per floor. */
-export function FloorList({ floors, byFloor, closedFrom, heading, openLevel, day, plan, office, week, onSelectDay, onOpenFloor, onExplain, explainRef }: Props) {
+export function FloorList({ floors, byFloor, closedFrom, out, heading, openLevel, day, plan, office, week, onSelectDay, onOpenFloor, onExplain, explainRef }: Props) {
   const v = plan ? verdict(plan) : null;
   return (
     <section className="grow floor-section">
@@ -89,7 +91,7 @@ export function FloorList({ floors, byFloor, closedFrom, heading, openLevel, day
                 <i className={`mark ${mark ?? ''}`} aria-hidden="true">{mark ? MARK_SIGN[mark] : ''}</i>
                 <span className="name">{f.name}{mark && <span className="sr-only">, {MARK_TEXT[mark]}</span>}</span>
                 {closed !== undefined ? (
-                  <span className="closed-note">closed from {slotLabel(closed)}</span>
+                  <span className="closed-note">{f.level === out ? 'out of order' : `closed from ${slotLabel(closed)}`}</span>
                 ) : (
                   <>
                     <span className="bar"><i style={{ width: u !== undefined ? pct(u) : 0 }} /></span>

@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
-import { ASK_MINUTES, MAX_REASON, recordingActions } from '../src/data/recordings.ts';
+import { DISTURBANCE_IDS, type DisturbanceId } from '../src/data/disturbances.ts';
+import { ASK_MINUTES, askedFrom, MAX_REASON, recordingActions } from '../src/data/recordings.ts';
 import { parseManifest } from '../src/data/manifest.ts';
 import { Budget, cost, HAIKU_5_5, LimitReached } from './budget.ts';
 import type { DayPattern } from './daypattern.ts';
@@ -142,6 +143,97 @@ describe('a day with the AI operator', () => {
   });
 });
 
+describe('a day on which something goes wrong', () => {
+  /** A recording of the undisturbed day to go on from. */
+  const recording = () => runDay(tuesday, replay, script({ '06:00': [decide([11, 13, 14], [], 'Enough desks.')], '15:00': [decide([10], [], 'Emptying.')] }).send);
+  const newsIn = (text: string) => /^News: .*$/m.exec(text)?.[0];
+  const hour = (m: number) => `${String(m / 60).padStart(2, '0')}:00`;
+
+  it.each([['floor-fails', 10], ['floor-out', 12], ['more-people', 13], ['early-leave', 7]] as const)('%s: goes on from the recording and asks only from the news on', async (id, asked) => {
+    const before = await recording();
+    const runs = replay.disturbed(id);
+    const { send, requests } = script({});
+    const r = await runDay(tuesday, runs, send, before);
+    const first = ASK_MINUTES[ASK_MINUTES.length - asked] as number;
+    expect(askedFrom(runs.disturbance(tuesday.date) as NonNullable<ReturnType<typeof runs.disturbance>>)).toEqual(ASK_MINUTES.slice(-asked));
+    expect(requests).toHaveLength(asked);
+    expect(textOf(requests[0]?.at(-1))).toContain(`, ${hour(first)}.`);
+    // Earlier answers as they were, later ones new: the closing at 15:00 belongs to the undisturbed day.
+    expect(r.answers.slice(0, -asked)).toEqual(before.answers.slice(0, -asked));
+    expect(r.answers.slice(-asked).every((a) => a.reason === 'All is well.')).toBe(true);
+    expect(r.figures).toEqual(runs.figures(tuesday.date, recordingActions(r)));
+    expect(stillFits(r, tuesday, runs)).toBe(true);
+  });
+
+  it('sends the earlier questions and answers exactly as in the recorded conversation', async () => {
+    const original = script({ '06:00': [decide([11, 13, 14], [], 'Enough desks.')], '15:00': [decide([10], [], 'Emptying.')] });
+    const before = await runDay(tuesday, replay, original.send);
+    const { send, requests } = script({});
+    await runDay(tuesday, replay.disturbed('floor-fails'), send, before);
+    const withoutIds = (messages: Anthropic.MessageParam[] = []) =>
+      messages.map((m) => ({ ...m, content: blocks(m).map((b) => (b.type === 'tool_use' ? { ...b, id: '' } : b.type === 'tool_result' ? { ...b, tool_use_id: '' } : b)) }));
+    // The 10:00 question is the last thing both days have in common; then comes its answer and 11:00.
+    expect(withoutIds(requests[0]).slice(0, 9)).toEqual(withoutIds(original.requests[4]));
+    expect(requests[0]).toHaveLength(11);
+    requests.at(-1)?.forEach((m, i, sent) => {
+      if (m.role !== 'assistant') return;
+      const calls = blocks(m).flatMap((b) => (b.type === 'tool_use' ? [b.id] : []));
+      expect(results(sent[i + 1]).map((b) => (b as Anthropic.ToolResultBlockParam).tool_use_id)).toEqual(calls);
+    });
+  });
+
+  it('does not go on from a recording with refused answers: they were not stored, so the conversation would be another one', async () => {
+    const before = await runDay(tuesday, replay, script({ '09:00': [decide([1], []), decide([14], [])] }).send);
+    expect(before.answers[3]?.refused).toBe(1);
+    const { send, requests } = script({});
+    await expect(runDay(tuesday, replay.disturbed('floor-fails'), send, before)).rejects.toThrow(/refused answers/);
+    expect(requests).toEqual([]);
+    // Refused after the news: those hours are asked again anyway.
+    expect((await runDay(tuesday, replay.disturbed('more-people'), send, before)).answers).toHaveLength(15);
+  });
+
+  it('brings the news once, at its hour, and never before', async () => {
+    const at: Record<DisturbanceId, number[]> = { 'floor-fails': [660], 'floor-out': [540, 780], 'more-people': [480], 'early-leave': [840] };
+    for (const id of DISTURBANCE_IDS) {
+      const questions = questionsOf({ answers: [] }, tuesday, replay.disturbed(id));
+      expect(ASK_MINUTES.filter((_, i) => newsIn(questions[i] ?? ''))).toEqual(at[id]);
+      const undisturbed = questionsOf({ answers: [] }, tuesday, replay);
+      const first = ASK_MINUTES.indexOf(at[id][0] as number);
+      expect(questions.slice(0, first)).toEqual(undisturbed.slice(0, first));
+      for (const q of questions) expect(q).not.toMatch(/fixed rule|X\d{4}|P\d{4}/i);
+    }
+  });
+
+  it('says what the rule knows, too: which floor, how many desks, until when, how many people', () => {
+    const told = (id: DisturbanceId, minute: number) => newsIn(question(tuesday, replay.disturbed(id).snapshot(tuesday.date, [], minute), replay.disturbed(id).disturbance(tuesday.date)));
+    const wanted = replay.snapshot(tuesday.date, [], 660).floors.find((f) => f.floor === 5)?.wanted;
+    expect(told('floor-fails', 660)).toContain(`Level 5 has no power from now on and is out of order for the rest of the day. You cannot reopen it today. ${wanted} desks there are booked or in use.`);
+    expect(told('floor-out', 540)).toContain('It can be used again from 13:00; you cannot reopen it before.');
+    expect(told('floor-out', 780)).toBe('News: Level 5 has power again and can be used. It is closed until you reopen it.');
+    expect(told('more-people', 480)).toContain('About 150 more people without a booking will arrive here between 09:00 and 10:30');
+    expect(told('early-leave', 840)).toContain('About 70% of the people in the building will go home between 14:00 and 15:30.');
+    // Nobody has to move when the floor was closed already.
+    const closed = replay.disturbed('floor-fails').snapshot(tuesday.date, [{ kind: 'close', floor: 5, minute: 360 }], 660);
+    expect(newsIn(question(tuesday, closed, replay.disturbed('floor-fails').disturbance(tuesday.date)))).toContain('nobody has to move');
+  });
+
+  it('shows the failed floor as out of order, leaves it out of the sums, and refuses to touch it', async () => {
+    const before = await recording();
+    const { send, requests } = script({ '09:00': [decide([], [5]), decide([5], []), decide([], [11], 'More desks.')], '13:00': [decide([], [5], 'Back.')] });
+    const r = await runDay(tuesday, replay.disturbed('floor-out'), send, before);
+    const texts = requests.map((m) => textOf(m.at(-1)));
+    expect(texts[0]).toContain('| 5 | out of order | 152 | | | | | | |');
+    expect(texts[0]).toContain('| all open floors | 9 open |');
+    expect(texts[1]).toBe('Level 5 is out of order, you cannot reopen it now. It is still 09:00. What do you decide?');
+    expect(texts[2]).toContain('Level 5 is out of order, you cannot close it now.');
+    expect(texts[3]).toContain('| 5 | out of order |');
+    expect(texts.find((t) => t.includes(', 13:00.'))).toContain('| 5 | closed |');
+    expect(texts.find((t) => t.includes(', 14:00.'))).toContain('| 5 | open |');
+    expect(r.answers[3]).toMatchObject({ minute: 540, open: [11], refused: 2 });
+    expect(r.answers[7]).toMatchObject({ minute: 780, open: [5] });
+  });
+});
+
 describe('what the AI is told', () => {
   const at = (minute: number, day = tuesday) => question(day, replay.snapshot(day.date, [], minute));
 
@@ -166,7 +258,7 @@ describe('what the AI is told', () => {
 });
 
 describe('checkAnswer', () => {
-  const now = { floors: [{ floor: 2, closed: false }, { floor: 3, closed: true }] } as Parameters<typeof checkAnswer>[1];
+  const now = { minute: 600, floors: [{ floor: 2, closed: false }, { floor: 3, closed: true }] } as Parameters<typeof checkAnswer>[1];
   const refused = (input: unknown) => {
     const r = checkAnswer(input, now);
     return 'refused' in r ? r.refused : null;
@@ -175,6 +267,12 @@ describe('checkAnswer', () => {
   it('accepts possible answers, in order of the floors', () => {
     expect(checkAnswer({ close: [2], open: [3], reason: ' Why. ' }, now)).toEqual({ close: [2], open: [3], reason: 'Why.' });
     expect(refused({ close: [], open: [], reason: 'x'.repeat(MAX_REASON) })).toBeNull();
+  });
+
+  it('refuses a floor that is out of order, only while it is', () => {
+    const answer = { close: [], open: [3], reason: 'a' };
+    expect(checkAnswer(answer, now, { floor: 3, from: 540, to: 780 })).toEqual({ refused: 'Level 3 is out of order, you cannot reopen it now.' });
+    expect(checkAnswer(answer, { ...now, minute: 780 }, { floor: 3, from: 540, to: 780 })).toEqual({ close: [], open: [3], reason: 'a' });
   });
 
   it('refuses everything else', () => {

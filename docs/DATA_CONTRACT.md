@@ -111,7 +111,8 @@ rule in words, and the row count of every table. Size for eight weeks: about 0.7
 already compressed).
 
 `run-figures.json` next to it: for every open day the four figures (see Runs below) of "All open" and the fixed rule, for
-the app's view over all days. Also written by `npm run generate`.
+the app's view over all days; under `days` without a disturbance, under `disturbances.<id>` with each of them. Also written by
+`npm run generate`.
 
 ### From events to half-hour states (`src/data/derive.ts`)
 
@@ -204,13 +205,42 @@ Returned with the day's rows (`DayChanges`): the actions that took effect, the c
 including bookings of people who then do not come – the building cannot know that at t) and **without a desk**.
 Together they are everybody with a desk or booking on F after t.
 
+## Disturbances: what can go wrong on a day
+
+A day can also run with one **disturbance** from a fixed list (`src/data/disturbances.ts`); it then happens in every run. The
+numbers are in `tools/assumptions.ts`. The Parquet files do not contain any of it: the app recalculates the day.
+
+| Id | What happens | Reported at |
+|---|---|---|
+| `floor-fails` | No power on one office floor from 11:00 until the end of the day | 11:00 |
+| `floor-out` | No power on that floor from 09:00 to 13:00 | 09:00 and 13:00 |
+| `more-people` | 150 additional people without a booking arrive between 09:00 and 10:30 | 08:00 |
+| `early-leave` | 70% of the people go home between 14:00 and 15:30 | 14:00 |
+
+1. **The floor that fails** is the office floor with the most bookings of the day, the lower one on a tie, so it is the same in
+   every run. It behaves like a floor closed by an action (above), but every action on it while it is out is dropped
+   (`withOutage`). Floors opened at the same minute already count when its people look for a desk. Afterwards it stays closed
+   until an action opens it; in "All open" that is the same minute. It does not count in the open floor hours.
+2. **Additional people** have ids `X0001` to `X0150`, which are not in `dim_person`. Arrival is spread evenly, leaving time and
+   lunch come from the calibrated pattern. They look for a desk when they arrive, beginning at a random office floor, with the
+   usual search: never at a desk with a booking still to run or that somebody of the drawn day will still use. Their first
+   desk is in `DayChanges.firstDesks`, not in `moves`; who finds none goes home and counts as **without a desk**. If their floor
+   closes later they move like everybody else and count as moved.
+3. **Leaving early:** each person at a desk that day leaves with a chance of 70% at a minute between 14:00 and 15:30, if they
+   would have stayed longer; their booking ends with that half hour. Who is at lunch then comes back for ten minutes first.
+   Bookings of people who never came stay until their end. Meeting rooms and the guests on level 1 are not affected.
+
+The random numbers come from streams of their own, so the drawn day is the same as without a disturbance, and nothing differs
+before the first report (tested for every day with the rule and all five recordings).
+
 ### What the building knows at a minute
 
 `src/data/snapshot.ts` counts, per office floor and for one minute t: desks, desks with a booking running or still to come,
 desks in use now, desks whose booking is running but nobody is there, desks that look free (neither booked nor in use), how
-many of those were used earlier, desks without sensor data; plus the people moved and left without a desk up to t. Bookings
+many of those were used earlier, desks without sensor data, desks wanted for the rest of the day (in use, or with a booking
+running or still to come); plus the people moved and left without a desk up to t. Bookings
 are known in the morning. Nothing in it depends on what happens after t: a test cuts everything later from the rows of all 36
-days and gets the same numbers. The fixed rule's evening step and the AI operator read only this.
+days and gets the same numbers. The fixed rule's evening step, its reaction to a disturbance and the AI operator read only this.
 
 "Looks free" is more than the simulation's "free": the building cannot know who is at lunch or who will still come without a
 booking.
@@ -220,7 +250,7 @@ booking.
 A **run** is a list of actions applied to the unchanged day (`src/data/runs.ts`); the app compares the runs of the
 selected day and shows one of them.
 
-- **All open:** no actions, the day as in the tables.
+- **All open:** no actions, the day as in the tables. Only a failed floor closes, and opens again as soon as it can be used.
 - **Fixed rule**, two steps, nothing in between:
   1. At 06:00 (`earliestArrival` in `tools/assumptions.ts`, before anybody can arrive) it closes every office floor the
      floors-needed plan of the unchanged day does not keep open. The bookings of the closed floors move at 06:00, people
@@ -228,19 +258,25 @@ selected day and shows one of them.
   2. At 18:00 (`EVENING_MINUTE`) it counts the desks on the open office floors that are in use or have a booking running,
      adds 10% (`EVENING_BUFFER`) and keeps the fewest open floors with that many desks (`floorsNeeded` again: among equals
      the one with the most such desks, then more desks, then the lower floors). It closes the rest.
+  With a disturbance it repeats one of these steps when it is told (`reactionMinute`), without any new setting:
+  - A floor fails, is back, or more people are announced: step 1 at the minute of the report. Instead of the day's bookings it
+    takes the desks wanted now (above; those on the failed floor, too) plus the announced people, adds the same 20%, and plans
+    with all floors that work. It opens and closes what differs.
+  - People leave early: step 2 already at 16:00, the first full hour after the last of them is gone, and again at 18:00.
 - **AI:** one of the recorded runs of the AI operator (next section).
 - **Yours:** the actions of the run the visitor was looking at plus their own. The opposite action on the same floor
   at the same minute is taken back instead, also when it is the base run's (reopening at 06:00 keeps the floor open).
   Taking one back brings back whatever it had covered, for example the rule's close at 06:00 after a close at 05:00.
-  The base run does not react: the rule's step at 18:00 and an AI recording stay as they were.
+  The base run does not react: the rule's later steps and an AI recording stay as they were. Own changes belong to a day with
+  one disturbance (or none).
 
 The settings of the rule (20%, 18:00, 10%) were chosen by trying them on the same 36 days the app shows.
 
 Figures of a run:
 
 - **open floor hours** = the hours each office floor is open between 06:00 and 21:00 (`earliestArrival` to
-  `latestDeparture`), added up; all open: 13 × 15 = 195;
-- **moved** and **without a desk** = the counts in `DayChanges` above; all open: 0;
+  `latestDeparture`), added up; all open: 13 × 15 = 195, less when a floor fails;
+- **moved** and **without a desk** = the counts in `DayChanges` above; all open: 0, unless a floor fails;
 - **fullest half hour** = the highest share, over the half hours from 06:00 to 21:00, of office desks in state `1`, `2`
   or `3` among those not `x` or `-` (the first one on a tie). A booked desk counts when it is empty, too: nobody else
   can take it.
@@ -286,6 +322,20 @@ The file (types and parser: `src/data/recordings.ts`; without a valid file the a
 A test replays all recordings: the figures must come out the same, and the 15 questions built again must give the same hash. If
 the simulation, the snapshot or the instruction changes, it fails, and the runs have to be recorded again. `npm run operate --
 --record` makes the same comparison first: finished runs that no longer fit are set aside and recorded again.
+
+### The AI operator with a disturbance (`public/ai-runs-<id>.json`)
+
+- **The run goes on from a recording:** run 3 with a disturbance has the answers of recording 3 up to the report. These questions
+  and answers are sent again as they were, without the model's thinking, which was not stored. From the report on the
+  model is asked again: 10 (`floor-fails`), 12 (`floor-out`), 13 (`more-people`) or 7 times (`early-leave`).
+- **News:** the question at the hour of a report has one more paragraph with the facts the rule gets as well
+  (`tools/operator.ts › news`). The instruction is the same and does not say that something can go wrong.
+- **A failed floor** is shown as "out of order" and left out of the sums; closing or reopening it is refused.
+
+One file per disturbance, with the same head as `ai-runs.json` plus `"disturbance": "<id>"`. `answers` holds only the ones from
+the report on (the parser `parseDisturbed` adds the earlier ones from `ai-runs.json`), `figures` are those of the whole day, and
+`seen` is the hash of all 15 questions. The app loads a file when the visitor picks the disturbance; without it there is no AI
+column. `tools/recordings.<id>.test.ts` replays them like the others.
 
 **All days** (`src/data/allDays.ts`): the sums of open floor hours, moved and without a desk over the 36 open days. The AI
 column adds up the recordings with the same number; the spread is the lowest and highest of the five sums (for one day: of the

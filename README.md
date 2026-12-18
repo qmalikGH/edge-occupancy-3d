@@ -41,16 +41,19 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
     included) and nobody is left without one.
   - **AI:** an AI model operates the simulated building, in five recordings per day; see below. A list shows every
     decision with the reason the model gave, and follows the clock.
+- **What goes wrong?** Pick one of four disturbances: a floor fails at 11:00, a floor is out from 09:00 to 13:00, 150 more
+  people come, or most people leave early. It then happens in every run of the day, and the app shows how the fixed rule and
+  the AI reacted, for the day and over all 36 days. The clock jumps to it; before it, nothing differs from the normal day.
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
   changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
   is calculated again in the browser: from 11:00 nobody sits on a closed floor, its people walk to free desks on other
   floors (same wing first, then the nearest floor), and those who find none go home. Everything before 11:00 stays as
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
-  user went. The changes are kept per day until Reset or a reload.
+  user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3 and 5 to 7 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
-fixed rules run the day, the AI runs the day), the night look, and hosting on Vercel with link previews (step 4). See
+Status: steps 1 to 3 and 5 to 8 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+fixed rules run the day, the AI runs the day, disturbances), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
@@ -60,7 +63,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, the fixed rule, the AI recordings and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -103,7 +106,7 @@ stops every build. For local builds, put them in `.env.local`
 
 Does an AI do better than simple fixed rules on the same simulated day? A Claude model (Claude Haiku 5.5) ran all 36
 open days, five times each. These are **recordings**, made once on a developer's machine and stored in
-[`public/ai-runs.json`](public/ai-runs.json): the app replays the decisions on the simulation. Opening or building the app
+`public/ai-runs*.json`: the app replays the decisions on the simulation. Opening or building the app
 asks no AI and needs no key.
 
 **Result (December 2026): no, the fixed rule did better, in 5 of 5 recordings over all days.**
@@ -121,11 +124,44 @@ desks looked free than people had to move. Another 29 come from closing at lunch
 were only at lunch; the model had been told about that. The remaining 95 come from a simplification of the simulation: a
 desk that somebody without a booking will use later is already taken.
 
-How it works:
+### When something goes wrong
+
+The same 36 days again, each with one of four disturbances, and again five AI runs per day. Each run goes on from the recording
+of the normal day with the same number: up to the disturbance nothing differs, then both are told the same facts at the same
+minute.
+
+**Result (December 2026): still no. The fixed rule did better in 5 of 5 recordings with every disturbance**, because it left
+nobody without a desk and the AI always left some people without one.
+
+| 36 open days, AI: lowest to highest of 5 | Without a desk: rule | AI | Open floor hours: rule | AI | Moved: rule | AI | Single runs the AI did better in |
+|---|---|---|---|---|---|---|---|
+| Nothing goes wrong | 0 | 21 to 190 | 3,303 | 3,146 to 3,211 | 12,143 | 16,699 to 17,312 | 103 of 180 |
+| A floor fails at 11:00 | 0 | 55 to 266 | 3,695 | 3,216 to 3,264 | 15,134 | 17,168 to 17,882 | 130 of 180 |
+| A floor is out from 09:00 to 13:00 | 0 | 78 to 492 | 3,670 | 3,225 to 3,287 | 15,005 | 17,526 to 18,162 | 115 of 180 |
+| 150 more people from 09:00 | 0 | 341 to 440 | 4,002 | 3,543 to 3,569 | 12,247 | 16,424 to 17,009 | 86 of 180 |
+| Most people leave early from 14:00 | 0 | 77 to 355 | 2,980 | 2,887 to 2,948 | 15,420 | 17,555 to 17,938 | 93 of 180 |
+
+- **The AI mostly handled the failure itself well.** When the floor failed at 11:00, nobody lost their desk through it in any of
+  the 180 runs. When it failed at 09:00, the AI reopened too few floors in 3 of 180 runs: 9 people lost their desk at once, and
+  29 more found none when they arrived in the next two hours. In both cases it did better than the rule on most single days,
+  because the rule opens more floors than needed.
+- **It then closed floors again too early.** Most people without a desk come from later answers that closed floors although
+  fewer desks looked free than people had to move (708 of 949 and 1,033 of 1,305 people in the two cases with a failed floor).
+- **It planned too tightly for announced people.** 914 of the 2,085 people without a desk are additional people who came
+  and found none.
+- Some of these people were already without a desk before the disturbance, in the recording the run goes on from: 95 in each of the
+  first three cases, 400 of 1,081 when people leave early. Without them the rule is still ahead in all recordings.
+
+How the rule reacts: it takes one of its two steps once more with the numbers of that minute, the morning step when a floor
+fails, comes back or more people are announced, the evening step two hours earlier when people leave early. It has no
+setting it did not have before.
+
+### How it works
 
 - At every full hour from 06:00 to 20:00 the model is shown what the building knows at that minute: the day's bookings,
   what the desk sensors have seen so far, and what its own decisions did. It never sees the future, and it is not told
-  about the rule or its plan. The rule's evening step reads the same numbers.
+  about the rule or its plan. The rule's evening step and its reaction
+  to a disturbance read the same numbers.
 - It answers which floors to close or reopen, with a reason. The simulation refuses what is not possible. The reasons
   are shown as the model wrote them; the numbers in them are its own and can be wrong.
 - Goal of both, in this order: nobody without a desk, few open floor hours, few people who have to move. Both know the
@@ -135,11 +171,13 @@ How it works:
 
 What this does not show: the settings of the rule (20%, 18:00, 10%) were chosen by trying them on these same 36 days, and
 the model's [instruction](tools/operator-instruction.md) was tried on three of them (20, 21 and 24 April) before the
-recording; nothing was changed after that. It is one model, one instruction and an invented building.
+recording; nothing was changed after that. The wording of the news about a disturbance was tried on two days (21 and 24 April)
+and not changed either. It is one model, one instruction and an invented building.
 
 Recording again (only needed when the simulation or the instruction changes) costs money and needs an Anthropic account:
 `npm run operate -- --trial` or `-- --record` says what it would do; only `--go` sends anything. Sign in with
-`ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). The script stops at $10.
+`ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). `--disturbances` records the days on which something
+goes wrong. The script stops at $10 over all recordings; so far they cost $5.71, trials included.
 
 ## The data model
 
@@ -184,6 +222,10 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 - **Sensor gaps.** About one desk-day in 300 has no data.
 - **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
   through the floors from the top, 35–55 minutes per floor.
+- **Disturbances** (only when a visitor picks one): the floor with the most bookings of the day loses its power from 11:00 on
+  or from 09:00 to 13:00; or 150 people without a booking arrive between 09:00 and 10:30 because a neighbouring building is
+  shut; or 70% of the people go home between 14:00 and 15:30 because of a storm warning. All of it is invented, with the same
+  fixed seed; the rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Disturbances.
 - **A closed floor** (only when the fixed rule, the AI or a visitor closes one): people walk about 10 minutes to a free
   desk, one with no booking still to run and nobody who needs it any more that day. The search has no random draw, so
   the same actions always give the same day; the rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
@@ -215,11 +257,11 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 |---|---|---|
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
-| Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
+| Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions and a disturbance), assumptions, calibration; writes the Parquet tables to `public/data/` |
 | AI operator | `tools/operate.ts`, `tools/operator.ts`, `tools/operator-instruction.md` | Records a Claude model running the simulated days; the only code that talks to an API, never part of the site |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
+| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

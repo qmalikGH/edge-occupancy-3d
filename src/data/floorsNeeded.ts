@@ -29,7 +29,7 @@ export interface FloorDemand {
 }
 
 export interface FloorPlan {
-  /** Booked desks on all floors considered. */
+  /** Booked desks on all floors considered, plus the desks needed for others (see floorsNeeded). */
   booked: number;
   /** Desks the open floors must have together. */
   needed: number;
@@ -43,11 +43,13 @@ export interface FloorPlan {
   desks: number;
 }
 
-export function floorsNeeded(input: FloorDemand[], buffer = FLOOR_BUFFER): FloorPlan {
+/** `others`: desks needed for people who are on none of these floors yet (a floor that fails, announced people). */
+export function floorsNeeded(input: FloorDemand[], buffer = FLOOR_BUFFER, others = 0): FloorPlan {
   if (input.length > MAX_FLOORS) throw new Error(`floorsNeeded tries every combination; ${input.length} floors are too many.`);
   const floors = [...input].sort((a, b) => a.level - b.level);
   const desks = floors.reduce((s, f) => s + f.desks, 0);
-  const booked = floors.reduce((s, f) => s + f.booked, 0);
+  const onFloors = floors.reduce((s, f) => s + f.booked, 0);
+  const booked = onFloors + others;
   // The small subtraction keeps 5 × 1.2 at 6: in floating point it is 6.000000000000001.
   const needed = booked > 0 ? Math.min(desks, Math.ceil(booked * (1 + buffer) - 1e-9)) : 0;
 
@@ -75,7 +77,7 @@ export function floorsNeeded(input: FloorDemand[], buffer = FLOOR_BUFFER): Floor
     needed,
     open: floors.filter((_, i) => chosen.mask & (1 << i)).map((f) => f.level),
     openDesks: chosen.desks,
-    moved: booked - chosen.booked,
+    moved: onFloors - chosen.booked,
     floors: floors.length,
     desks,
   };
@@ -95,6 +97,12 @@ export interface DayFloorPlan extends FloorPlan {
 /** Office floors are the floors with teams (levels 2–14 in the model); the others always stay open. */
 export function officeFloors(occ: Occupancy): number[] {
   return [...new Set(occ.teams.map((t) => t.floor))].sort((a, b) => a - b);
+}
+
+/** The bookings of an open day per office floor, for the floor that fails (disturbances.ts). Empty for a closed day. */
+export function floorDemand(occ: Pick<Occupancy, 'days'>, date: string, office: readonly number[]): { level: number; booked: number }[] {
+  const counts = occ.days.find((d) => d.date === date)?.floorCounts ?? [];
+  return counts.filter((c) => office.includes(c.floor)).map((c) => ({ level: c.floor, booked: c.booked }));
 }
 
 /** The rule for one day of the data. Null for a closed day. */

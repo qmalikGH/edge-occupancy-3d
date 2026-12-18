@@ -28,15 +28,24 @@ export interface Move {
   minute: number;
 }
 
-/** What the actions did to one day. */
+/** The first desk of one of the additional people of a disturbance (disturbances.ts), or none: they went home. */
+export interface FirstDesk {
+  person_id: string;
+  to: string | null;
+  minute: number;
+}
+
+/** What the actions (and the disturbance, if there is one) did to one day. */
 export interface DayChanges {
   /** The actions that took effect, in time order (see normalizeActions). */
   actions: FloorAction[];
   closures: Closure[];
   moves: Move[];
+  /** Only with a disturbance that brings additional people, in the order they arrive. Finding a first desk is not a move. */
+  firstDesks?: FirstDesk[];
   /** People whose booking or seat moved to another desk and who kept one. */
   moved: number;
-  /** People who had a desk or booking on a closed floor and found no free desk. */
+  /** People who had a desk or booking on a closed floor, or came in addition, and found no free desk. */
   withoutDesk: number;
 }
 

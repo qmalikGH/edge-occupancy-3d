@@ -3,12 +3,17 @@
  *
  * Imports with values use `.ts` extensions, so tools/ can run this file directly in Node.
  */
+import type { DisturbanceId } from './disturbances';
 import type { RunFigures } from './runs';
 
-/** The figures of the two runs without an AI for every open day: public/data/run-figures.json, by `npm run generate`. */
+/** The figures of the two runs without an AI, per open day. */
+export type DayFigures = Record<string, { open: RunFigures; rule: RunFigures }>;
+
+/** public/data/run-figures.json, by `npm run generate`: every open day as it is, and with each disturbance. */
 export interface FiguresFile {
   synthetic: true;
-  days: Record<string, { open: RunFigures; rule: RunFigures }>;
+  days: DayFigures;
+  disturbances: Record<DisturbanceId, DayFigures>;
 }
 
 /** Figures that can be added up over days. */
