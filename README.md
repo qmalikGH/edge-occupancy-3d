@@ -276,6 +276,11 @@ explanation instead of the 3D view; the figures and the time controls keep worki
 
 ## Data sources and licences
 
-See [ATTRIBUTION.md](ATTRIBUTION.md). In short: building outline and heights from 3DBAG (CC BY 4.0),
-surroundings from OpenStreetMap (ODbL), time-of-day calibration from LBNL Building 59 (CC0).
-Code licence: to be decided.
+- **Code, simulated occupancy data and AI recordings:** [MIT](LICENSE).
+- **3D model with its place catalogue, preview image and screenshots:**
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please credit qmalikGH.
+- **Data by others:** building outline, heights and neighbouring buildings from 3DBAG (CC BY 4.0), roads, rail, water and
+  green areas from OpenStreetMap (ODbL), time-of-day calibration from LBNL Building 59 (CC0). The licences of 3DBAG and
+  OpenStreetMap also apply to the parts of the 3D model made from their data.
+
+Details and a credit line to copy: [ATTRIBUTION.md](ATTRIBUTION.md).

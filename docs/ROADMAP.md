@@ -77,10 +77,12 @@ Done when: every number on screen can be traced to a rule written in the app.
 - ✅ Visitor counts: Vercel Web Analytics (cookie-free), switched on by Q in the dashboard (see README › Put it online).
 - ✅ Legal notice and privacy policy (`legal.html`, footer links); name, address and email come from Vercel
   environment variables, never from the repository (see README › Put it online).
-- Licence file, final README with a short clip.
+- ✅ Licences: MIT for the code, the simulated occupancy data and the AI recordings; CC BY 4.0 for the 3D model with its
+  place catalogue and the pictures of it (`LICENSE`, `ATTRIBUTION.md`).
+- Final README with a short clip.
 - Check frame rate on a laptop without a dedicated GPU (the automatic fallback now decides within about two
   seconds; with software rendering it is done after 4.7 s; not yet tried on such a machine).
-- Q decides repository name, visibility, licence and domain.
+- Q decides repository name, visibility and domain.
 
 ## Step 5 – The simulation reacts ✅ (done)
 

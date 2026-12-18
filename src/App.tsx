@@ -575,7 +575,9 @@ export function App() {
         </div>
 
         <footer>
-          Building outline: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Surroundings: © OpenStreetMap contributors (ODbL).
+          Building outlines and heights: © <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a>{' '}
+          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), simplified. Roads, rail, water and green
+          areas: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
           Interior layout, desk numbers and all occupancy values are invented.
           <span className="credit">
             Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <LegalLinks />

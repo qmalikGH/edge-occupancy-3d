@@ -38,4 +38,5 @@ exec(open(ORDNER + r"\Skripte\export_glb.py", encoding="utf-8").read())    # pub
 Then run `npm test` and open the app. Node and material names the viewer relies on are listed in
 `docs/VIEWER.md`; do not rename them without changing the viewer in the same pull request.
 
-Sources: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0); © OpenStreetMap contributors (ODbL). See `ATTRIBUTION.md`.
+Sources: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0); © OpenStreetMap contributors (ODbL). The scripts are under the MIT
+licence, the model they build under CC BY 4.0. See `ATTRIBUTION.md`.
