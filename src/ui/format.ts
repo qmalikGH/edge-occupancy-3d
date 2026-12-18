@@ -1,5 +1,8 @@
 /** Number, date and text formats shared by the side panel. */
 import { slotLabel } from '../data/derive';
+import { spread, type Totals, verdict } from '../data/allDays';
+import { levelList } from '../data/levels';
+import type { Answer } from '../data/recordings';
 import type { BaseRun, OwnChange, RunId } from '../data/runs';
 
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -11,12 +14,11 @@ const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'sho
 /** "24 Apr" for "2026-04-24". */
 export const fmtDate = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
 
-/** "Level 3", "Levels 3 and 7", "Levels 3, 7 and 12". */
-export function levelList(levels: number[]): string {
-  if (levels.length === 0) return 'no floor';
-  if (levels.length === 1) return `Level ${levels[0]}`;
-  return `Levels ${levels.slice(0, -1).join(', ')} and ${levels[levels.length - 1]}`;
-}
+export { levelList };
+
+const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** "in December 2026" for "2026-12-18". */
+export const recordedText = (iso: string) => `in ${monthYear.format(new Date(`${iso}T00:00:00Z`))}`;
 
 /** "A", "A and B", "A, B and C". */
 export function andList(items: string[]): string {
@@ -24,10 +26,12 @@ export function andList(items: string[]): string {
 }
 
 /** The runs of a day (src/data/runs.ts) as the app calls them. */
-export const RUN_NAME: Record<RunId, string> = { open: 'All open', rule: 'Fixed rule', yours: 'Yours' };
+export const RUN_NAME: Record<RunId, string> = { open: 'All open', rule: 'Fixed rule', ai: 'AI', yours: 'Yours' };
+
+const baseName = (base: BaseRun, recording: number) => (base === 'ai' ? `AI recording ${recording}` : RUN_NAME[base].toLowerCase());
 
 /** What the visitor did, and on which run: "fixed rule, then Levels 11 and 13 reopened from 11:00". */
-export function ownText({ base, changes }: { base: BaseRun; changes: OwnChange[] }): string {
+export function ownText({ base, recording, changes }: { base: BaseRun; recording: number; changes: OwnChange[] }): string {
   // The same change to several floors at the same time is one step.
   const steps: { kind: OwnChange['kind']; minute: number; floors: number[] }[] = [];
   for (const { kind, minute, floor } of changes) {
@@ -36,6 +40,35 @@ export function ownText({ base, changes }: { base: BaseRun; changes: OwnChange[]
     else steps.push({ kind, minute, floors: [floor] });
   }
   const list = steps.map(({ kind, minute, floors }) =>
-    `${levelList(floors.sort((a, b) => a - b))} ${kind}${kind === 'kept open' ? '' : ` from ${slotLabel(minute)}`}`);
-  return `${RUN_NAME[base].toLowerCase()}, then ${list.join(', then ')}`;
+    `${levelList(floors.sort((a, b) => a - b))} ${kind} from ${slotLabel(minute)}`);
+  return `${baseName(base, recording)}, then ${list.join(', then ')}`;
+}
+
+/** What an answer of the AI changed: "Closed Levels 11 and 13, reopened Level 4". */
+export function answerText(a: Pick<Answer, 'close' | 'open' | 'invalid'>): string {
+  if (a.invalid) return 'No valid answer, nothing changed';
+  const parts = [a.close.length > 0 && `closed ${levelList(a.close)}`, a.open.length > 0 && `reopened ${levelList(a.open)}`].filter((x): x is string => !!x);
+  const text = parts.join(', ') || 'no change';
+  return text[0]?.toUpperCase() + text.slice(1);
+}
+
+/** "6 to 31", or "0" when all are equal. */
+function range(values: readonly number[]): string {
+  const s = spread(values);
+  return s ? `${num(s.min)} to ${num(s.max)}` : num(values[0] ?? 0);
+}
+
+/**
+ * Who did better over all days, by the goal both had, with the figures that count most. Says it as openly when the
+ * rule did better as when the AI did.
+ */
+export function verdictText(rule: Totals, ai: readonly Totals[]): string {
+  const v = verdict(rule, ai);
+  const of = (n: number) => `${n} of ${v.recordings} recordings`;
+  const who = v.ai > v.rule ? `The AI did better than the fixed rule in ${of(v.ai)}`
+    : v.rule > v.ai ? `The fixed rule did better than the AI in ${of(v.rule)}`
+    : 'Neither the AI nor the fixed rule did better more often';
+  return `${who}. Without a desk: rule ${num(rule.withoutDesk)}, AI ${range(ai.map((x) => x.withoutDesk))}. `
+    + `Open floor hours: rule ${num(rule.openFloorHours)}, AI ${range(ai.map((x) => x.openFloorHours))}. `
+    + `Moved: rule ${num(rule.moved)}, AI ${range(ai.map((x) => x.moved))}.`;
 }

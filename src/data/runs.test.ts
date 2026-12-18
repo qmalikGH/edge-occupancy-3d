@@ -1,39 +1,74 @@
 import { describe, expect, it } from 'vitest';
 import { closuresOf, type FloorAction } from './actions';
 import {
-  actOnRun, chooseRun, OPEN_HOURS, ownChanges, resetRun, ruleActions, RULE_MINUTE, runFigures, type RunState, settleRun, shownRun, START, yoursActions,
+  actOnRun, type BaseActions, chooseRecording, chooseRun, EVENING_MINUTE, eveningPlan, morningActions, OPEN_HOURS, ownChanges, resetRun, RULE_MINUTE, ruleRun, runFigures, type RunState,
+  settleRun, shownRun, START, yoursActions,
 } from './runs';
+import type { FloorSnapshot } from './snapshot';
 import type { Manifest, Occupancy, OccupancyDay, Place } from './types';
 
 const close = (floor: number, minute: number): FloorAction => ({ kind: 'close', floor, minute });
 const open = (floor: number, minute: number): FloorAction => ({ kind: 'open', floor, minute });
 const H = 60;
 
-describe('ruleActions', () => {
+describe('the rule at 06:00', () => {
   it('closes exactly the office floors the plan does not keep open, at 06:00', () => {
     expect(RULE_MINUTE).toBe(6 * H);
-    expect(ruleActions({ open: [3, 5] }, [2, 3, 4, 5])).toEqual([close(2, 6 * H), close(4, 6 * H)]);
+    expect(morningActions({ open: [3, 5] }, [2, 3, 4, 5])).toEqual([close(2, 6 * H), close(4, 6 * H)]);
   });
 
   it('does nothing on a day the plan keeps every floor', () => {
-    expect(ruleActions({ open: [2, 3] }, [2, 3])).toEqual([]);
+    expect(morningActions({ open: [2, 3] }, [2, 3])).toEqual([]);
   });
 
   it('closes every office floor when nothing is booked', () => {
-    expect(ruleActions({ open: [] }, [2, 3])).toEqual([close(2, 6 * H), close(3, 6 * H)]);
+    expect(morningActions({ open: [] }, [2, 3])).toEqual([close(2, 6 * H), close(3, 6 * H)]);
+  });
+});
+
+describe('the rule at 18:00', () => {
+  const floor = (level: number, desks: number, busy: number, closed = false): FloorSnapshot =>
+    ({ floor: level, desks, busy, closed, booked: busy, inUse: busy, bookedEmpty: 0, free: desks - busy, usedEarlier: 0, noData: 0 });
+
+  it('keeps the fewest open floors that hold the desks still needed plus 10%, the busiest among equals', () => {
+    expect(eveningPlan({ floors: [floor(2, 100, 10), floor(3, 100, 30), floor(4, 100, 20)] })).toMatchObject({ booked: 60, needed: 66, open: [3] });
+    expect(eveningPlan({ floors: [floor(2, 100, 10), floor(3, 100, 60), floor(4, 100, 25)] })).toMatchObject({ booked: 95, needed: 105, open: [3, 4] });
+  });
+
+  it('never opens a floor that is closed', () => {
+    expect(eveningPlan({ floors: [floor(2, 500, 0, true), floor(3, 100, 60), floor(4, 100, 55)] }).open).toEqual([3, 4]);
+  });
+
+  it('closes every floor when nobody is left', () => {
+    expect(eveningPlan({ floors: [floor(2, 100, 0), floor(3, 100, 0)] }).open).toEqual([]);
+  });
+
+  it('follows the morning step and asks for 18:00, with the morning’s actions taken', () => {
+    const asked: [readonly FloorAction[], number][] = [];
+    const run = ruleRun({ open: [3, 4] }, [2, 3, 4], (actions, minute) => {
+      asked.push([actions, minute]);
+      return { floors: [floor(2, 100, 0, true), floor(3, 100, 5), floor(4, 100, 15)] };
+    });
+    expect(asked).toEqual([[[close(2, 6 * H)], EVENING_MINUTE]]);
+    expect(run.actions).toEqual([close(2, 6 * H), close(3, 18 * H)]);
+    expect(run.evening).toMatchObject({ booked: 20, needed: 22, open: [4] });
   });
 });
 
 const A = '2026-04-21', B = '2026-04-22', C = '2026-04-23';
 const offices = [2, 3, 4];
-const rule = ruleActions({ open: [3] }, offices); // closes 2 and 4 at 06:00
+const rule = morningActions({ open: [3] }, offices); // closes 2 and 4 at 06:00
+/** Recording 1 closes 2 and 4 at 06:00, reopens 4 at 10:00 and closes it again at 18:00; recording 2 does nothing. */
+const recorded = [...rule, open(4, 10 * H), close(4, 18 * H)];
+const bases: BaseActions = (base, recording) => (base === 'rule' ? rule : base === 'ai' && recording === 1 ? recorded : []);
 const byRule = chooseRun(START, 'rule');
+const byAi = chooseRun(START, 'ai');
 /** The visitor's clicks on day A, one after the other. */
-const click = (state: RunState, ...actions: FloorAction[]) => actions.reduce((s, a) => actOnRun(s, A, rule, a, offices), state);
+const click = (state: RunState, ...actions: FloorAction[]) => actions.reduce((s, a) => actOnRun(s, A, bases, a, offices), state);
 /** All actions of "Yours" on day A; undefined if there is no "Yours". */
 const yours = (state: RunState) => {
   const own = state.ownByDate.get(A);
-  return own && yoursActions(own, rule, offices);
+  return own && yoursActions(own, bases, offices);
 };
 
 describe('which run is shown', () => {
@@ -57,7 +92,7 @@ describe('which run is shown', () => {
   });
 
   it('Reset gives the base run, on this day only', () => {
-    const both = actOnRun(click(byRule, open(4, 11 * H)), B, rule, open(2, 9 * H), offices);
+    const both = actOnRun(click(byRule, open(4, 11 * H)), B, bases, open(2, 9 * H), offices);
     const reset = resetRun(both, A);
     expect(yours(reset)).toBeUndefined();
     expect(shownRun(reset, A)).toBe('rule');
@@ -71,11 +106,35 @@ describe('which run is shown', () => {
     const onA = click(byRule, open(4, 11 * H));
     expect([shownRun(onA, B), shownRun(onA, A)]).toEqual(['rule', 'yours']);
     // Day C has a "Yours" built on "all open": after looking at it, other days fall back to "all open".
-    const onC = actOnRun(chooseRun(onA, 'open'), C, rule, close(3, 9 * H), offices);
+    const onC = actOnRun(chooseRun(onA, 'open'), C, bases, close(3, 9 * H), offices);
     const back = settleRun(chooseRun(onC, 'rule'), A); // at the rule, day A
     const lookedAtC = settleRun(settleRun(chooseRun(back, 'yours'), A), C);
     expect([shownRun(lookedAtC, A), shownRun(lookedAtC, B), shownRun(lookedAtC, C)]).toEqual(['yours', 'open', 'yours']);
     expect(settleRun(lookedAtC, C)).toBe(lookedAtC); // nothing to do: the same object
+  });
+});
+
+describe('AI recordings', () => {
+  it('shows the first one until the visitor picks another, on every day', () => {
+    expect([byAi.recording, shownRun(byAi, A)]).toEqual([1, 'ai']);
+    const second = chooseRecording(START, 2);
+    expect([second.recording, shownRun(second, A), shownRun(second, B)]).toEqual([2, 'ai', 'ai']);
+    expect(chooseRun(chooseRun(second, 'open'), 'ai').recording).toBe(2);
+  });
+
+  it('builds "Yours" on the recording shown and keeps its later decisions', () => {
+    const state = click(byAi, close(3, 11 * H));
+    expect(state.ownByDate.get(A)).toEqual({ base: 'ai', recording: 1, actions: [close(3, 11 * H)] });
+    expect(yours(state)).toEqual([...rule, open(4, 10 * H), close(3, 11 * H), close(4, 18 * H)]);
+  });
+
+  it('Reset and other days go back to that recording, also after looking at another one', () => {
+    const state = chooseRecording(click(byAi, close(3, 11 * H)), 2);
+    expect([shownRun(state, A), state.recording]).toEqual(['ai', 2]);
+    expect(resetRun(state, A)).toMatchObject({ base: 'ai', recording: 1, own: false });
+    const back = settleRun(chooseRun(state, 'yours'), A);
+    expect([shownRun(back, A), shownRun(back, B), back.recording]).toEqual(['yours', 'ai', 1]);
+    expect(settleRun(back, A)).toBe(back);
   });
 });
 
@@ -139,6 +198,14 @@ describe('ownChanges: what the visitor changed', () => {
       { kind: 'reopened', floor: 4, minute: 5.5 * H },
       { kind: 'kept open', floor: 4, minute: 6 * H },
     ]);
+  });
+
+  it('says "kept closed" for a floor whose reopening by the AI was taken back', () => {
+    const ai = (...actions: FloorAction[]) => ownChanges(recorded, yours(click(byAi, ...actions)) ?? recorded);
+    expect(yours(click(byAi, close(4, 10 * H)))).toEqual(rule); // closed all day: the AI's close at 18:00 has nothing to do
+    expect(ai(close(4, 10 * H))).toEqual([{ kind: 'kept closed', floor: 4, minute: 10 * H }]);
+    expect(ai(open(4, 18 * H))).toEqual([{ kind: 'kept open', floor: 4, minute: 18 * H }]);
+    expect(ai(open(4, 8 * H))).toEqual([{ kind: 'reopened', floor: 4, minute: 8 * H }]);
   });
 
   it('does not say "kept open" when the visitor closed the floor before the rule did', () => {

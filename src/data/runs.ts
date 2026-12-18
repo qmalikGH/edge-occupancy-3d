@@ -1,10 +1,12 @@
 /**
- * Who runs the building (roadmap step 6): the same day run in different ways, side by side. A run is a list of
+ * Who runs the building (roadmap steps 6 and 7): the same day run in different ways, side by side. A run is a list of
  * actions (actions.ts) applied to the unchanged day by the simulation (whatIf.ts):
  *
  * - "open":  no actions, all floors stay open. The day as loaded.
  * - "rule":  at 06:00, before anybody can arrive, closes the office floors the floors-needed plan does not keep open
- *            (floorsNeeded.ts, bookings only). Nothing more during the day.
+ *            (floorsNeeded.ts, bookings only). At 18:00 it keeps only as many of them as the people still in and the
+ *            bookings still running need. Nothing more during the day.
+ * - "ai":    one of the recorded runs of the AI operator (recordings.ts, roadmap step 7).
  * - "yours": the run the visitor was looking at, plus their own actions.
  *
  * Four figures per run: open floor hours, moved, without a desk, fullest half hour.
@@ -13,21 +15,53 @@
  */
 import { ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { type Closure, closureAt, closuresOf, type FloorAction, normalizeActions } from './actions.ts';
-import type { FloorPlan } from './floorsNeeded';
+import { type FloorPlan, floorsNeeded } from './floorsNeeded.ts';
+import type { Snapshot } from './snapshot';
 import type { Manifest, Occupancy, OccupancyDay } from './types';
 
-export type BaseRun = 'open' | 'rule';
+export type BaseRun = 'open' | 'rule' | 'ai';
 export type RunId = BaseRun | 'yours';
 
 /** When people can be in the building, in minutes after midnight; the figures of a run cover these hours. */
 export const OPEN_HOURS = { from: ASSUMPTIONS.earliestArrival, to: ASSUMPTIONS.latestDeparture };
 
-/** The rule acts once, before the first arrival. */
+/** The rule's first step, before the first arrival. */
 export const RULE_MINUTE = OPEN_HOURS.from;
 
-/** The rule run: close every office floor the plan does not keep open. */
-export function ruleActions(plan: Pick<FloorPlan, 'open'>, office: readonly number[]): FloorAction[] {
-  return office.filter((floor) => !plan.open.includes(floor)).map((floor) => ({ kind: 'close', floor, minute: RULE_MINUTE }));
+/**
+ * The rule's second step, when the building empties, and the share it adds to the desks still needed then. Settings of
+ * the rule, not occupancy values. Tried on the same 36 days the app shows: 18:00 gives fewer floor hours than 17:00,
+ * 18:30 or 19:00 and moves fewer people than 17:30; 10% leaves nobody without a desk.
+ */
+export const EVENING_MINUTE = 18 * 60;
+export const EVENING_BUFFER = 0.1;
+
+const closeAt = (minute: number, floors: readonly number[]): FloorAction[] => floors.map((floor) => ({ kind: 'close', floor, minute }));
+
+/** The rule at 06:00: close every office floor the floors-needed plan does not keep open. */
+export function morningActions(plan: Pick<FloorPlan, 'open'>, office: readonly number[]): FloorAction[] {
+  return closeAt(RULE_MINUTE, office.filter((floor) => !plan.open.includes(floor)));
+}
+
+/** The rule at 18:00: the floors-needed rule once more, for the open floors and the desks still needed at that minute. */
+export function eveningPlan(now: Pick<Snapshot, 'floors'>): FloorPlan {
+  return floorsNeeded(now.floors.filter((f) => !f.closed).map((f) => ({ level: f.floor, desks: f.desks, booked: f.busy })), EVENING_BUFFER);
+}
+
+export interface RuleRun {
+  actions: FloorAction[];
+  /** What the second step worked out: `booked` are the desks in use or with a booking running at 18:00. */
+  evening: FloorPlan;
+}
+
+/** The whole rule run of a day. `snapshot`: what the building knows at a minute, with the actions taken before. */
+export function ruleRun(
+  plan: Pick<FloorPlan, 'open'>, office: readonly number[], snapshot: (actions: readonly FloorAction[], minute: number) => Pick<Snapshot, 'floors'>,
+): RuleRun {
+  const morning = morningActions(plan, office);
+  const evening = eveningPlan(snapshot(morning, EVENING_MINUTE));
+  const open = office.filter((floor) => plan.open.includes(floor));
+  return { actions: [...morning, ...closeAt(EVENING_MINUTE, open.filter((floor) => !evening.open.includes(floor)))], evening };
 }
 
 const key = (a: FloorAction) => `${a.kind} ${a.floor} ${a.minute}`;
@@ -46,20 +80,24 @@ export function sameActions(a: readonly FloorAction[], b: readonly FloorAction[]
 /**
  * "Yours" of one day: the run it was built on, and the visitor's own actions only. They are kept apart from the base
  * run's, so taking one back brings back whatever it had covered (the rule's close at 06:00, an own close later on).
+ * The base run does not react to them: the rule's step at 18:00 and an AI recording stay as they were.
  */
 export interface Own {
   base: BaseRun;
+  /** Which of the day's AI recordings (1, 2, …); only means something when the base is "ai". */
+  recording: number;
   actions: FloorAction[];
 }
 
-const baseActions = (base: BaseRun, rule: readonly FloorAction[]) => (base === 'rule' ? rule : []);
+/** The actions of the runs "Yours" can be built on, for one day. */
+export type BaseActions = (base: BaseRun, recording: number) => readonly FloorAction[];
 
 const combine = (base: readonly FloorAction[], own: readonly FloorAction[], office: readonly number[]) =>
   normalizeActions([...base, ...own], (f) => office.includes(f));
 
-/** All actions of "Yours": the base run's and the visitor's. `rule`: the rule run of that day. */
-export function yoursActions(own: Own, rule: readonly FloorAction[], office: readonly number[]): FloorAction[] {
-  return combine(baseActions(own.base, rule), own.actions, office);
+/** All actions of "Yours": the base run's and the visitor's. */
+export function yoursActions(own: Own, baseActions: BaseActions, office: readonly number[]): FloorAction[] {
+  return combine(baseActions(own.base, own.recording), own.actions, office);
 }
 
 /**
@@ -77,12 +115,14 @@ function afterClick(base: readonly FloorAction[], own: readonly FloorAction[], c
 export interface RunState {
   /** The run to show on days without own changes. */
   base: BaseRun;
+  /** The AI recording in the "AI" column (1, 2, …): the first one until the visitor picks another, never the best one. */
+  recording: number;
   /** Show "Yours" on days that have one. */
   own: boolean;
   ownByDate: ReadonlyMap<string, Own>;
 }
 
-export const START: RunState = { base: 'open', own: false, ownByDate: new Map() };
+export const START: RunState = { base: 'open', recording: 1, own: false, ownByDate: new Map() };
 
 export function shownRun(state: RunState, date: string): RunId {
   return state.own && state.ownByDate.has(date) ? 'yours' : state.base;
@@ -92,10 +132,19 @@ export function chooseRun(state: RunState, id: RunId): RunState {
   return id === 'yours' ? { ...state, own: true } : { ...state, base: id, own: false };
 }
 
+/** Picks one of the AI recordings and shows it. */
+export function chooseRecording(state: RunState, recording: number): RunState {
+  return { ...state, base: 'ai', recording, own: false };
+}
+
+const sameBase = (a: Pick<Own, 'base' | 'recording'>, b: Pick<Own, 'base' | 'recording'>) =>
+  a.base === b.base && (a.base !== 'ai' || a.recording === b.recording);
+const baseOf = (own: Own) => ({ base: own.base, recording: own.recording });
+
 /** While "Yours" is shown, days without own changes fall back to the run it was built on. */
 export function settleRun(state: RunState, date: string): RunState {
   const own = state.ownByDate.get(date);
-  return state.own && own && own.base !== state.base ? { ...state, base: own.base } : state;
+  return state.own && own && !sameBase(own, state) ? { ...state, ...baseOf(own) } : state;
 }
 
 function withOwn(state: RunState, date: string, own: Own | null): ReadonlyMap<string, Own> {
@@ -106,26 +155,26 @@ function withOwn(state: RunState, date: string, own: Own | null): ReadonlyMap<st
 }
 
 /**
- * The visitor closes or reopens a floor on the run they look at. On "all open" or the rule this starts a new "Yours"
- * (an earlier one of that day goes). When nothing is left that differs from the base run, "Yours" goes.
+ * The visitor closes or reopens a floor on the run they look at. On any other run this starts a new "Yours" (an earlier
+ * one of that day goes). When nothing is left that differs from the base run, "Yours" goes.
  */
-export function actOnRun(state: RunState, date: string, rule: readonly FloorAction[], click: FloorAction, office: readonly number[]): RunState {
-  const before: Own = (shownRun(state, date) === 'yours' && state.ownByDate.get(date)) || { base: state.base, actions: [] };
-  const base = baseActions(before.base, rule);
-  const own: Own = { base: before.base, actions: afterClick(base, before.actions, click, office) };
-  const changed = !sameActions(yoursActions(own, rule, office), base);
-  return { base: own.base, own: changed, ownByDate: withOwn(state, date, changed ? own : null) };
+export function actOnRun(state: RunState, date: string, baseActions: BaseActions, click: FloorAction, office: readonly number[]): RunState {
+  const before: Own = (shownRun(state, date) === 'yours' && state.ownByDate.get(date)) || { base: state.base, recording: state.recording, actions: [] };
+  const base = baseActions(before.base, before.recording);
+  const own: Own = { ...before, actions: afterClick(base, before.actions, click, office) };
+  const changed = !sameActions(yoursActions(own, baseActions, office), combine(base, [], office));
+  return { ...baseOf(own), own: changed, ownByDate: withOwn(state, date, changed ? own : null) };
 }
 
 /** Drop the visitor's changes of a day and show the run they were built on. */
 export function resetRun(state: RunState, date: string): RunState {
   const own = state.ownByDate.get(date);
-  return own ? { base: own.base, own: false, ownByDate: withOwn(state, date, null) } : state;
+  return own ? { ...baseOf(own), own: false, ownByDate: withOwn(state, date, null) } : state;
 }
 
-/** Something the visitor changed on a run; "kept open": they took back the rule's close, so the floor stays open. */
+/** Something the visitor changed on a run; "kept open" / "kept closed": they took back a step of the base run. */
 export interface OwnChange {
-  kind: 'closed' | 'reopened' | 'kept open';
+  kind: 'closed' | 'reopened' | 'kept open' | 'kept closed';
   floor: number;
   minute: number;
 }
@@ -134,12 +183,12 @@ export interface OwnChange {
 export function ownChanges(base: readonly FloorAction[], yours: readonly FloorAction[]): OwnChange[] {
   const added = without(yours, base);
   const closures = closuresOf(yours);
-  // A close of the base run that is gone: the floor was kept open, unless it is closed at that time anyway (the
-  // visitor closed it earlier) or reopened right then, which the added actions say.
-  const kept = without(base, yours).filter((b) => b.kind === 'close' && !closureAt(closures, b.floor, b.minute)
+  // A step of the base run that is gone: the floor was kept as it was before, unless it is in the state of that step
+  // anyway (the visitor did it earlier) or the visitor did something right then, which the added actions say.
+  const kept = without(base, yours).filter((b) => (closureAt(closures, b.floor, b.minute) !== undefined) !== (b.kind === 'close')
     && !added.some((a) => a.floor === b.floor && a.minute === b.minute));
   return [
-    ...kept.map((a): OwnChange => ({ kind: 'kept open', floor: a.floor, minute: a.minute })),
+    ...kept.map((a): OwnChange => ({ kind: a.kind === 'close' ? 'kept open' : 'kept closed', floor: a.floor, minute: a.minute })),
     ...added.map((a): OwnChange => ({ kind: a.kind === 'close' ? 'closed' : 'reopened', floor: a.floor, minute: a.minute })),
   ].sort((a, b) => a.minute - b.minute);
 }

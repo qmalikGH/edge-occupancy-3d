@@ -113,6 +113,14 @@ export function buildWorld(manifest: Manifest, pattern: DayPattern, a: Assumptio
   };
 }
 
+/** Every desk on an office floor with its floor (for snapshotAt in src/data/snapshot.ts). */
+export function officeDeskFloors(w: World): Map<string, number> {
+  return new Map(w.officeDeskList.map((i) => {
+    const p = w.manifest.places[i] as Place;
+    return [p.id, p.floor];
+  }));
+}
+
 export function simulate(manifest: Manifest, pattern: DayPattern, a: Assumptions = ASSUMPTIONS): Tables {
   const w = buildWorld(manifest, pattern, a);
   const places = manifest.places;
@@ -270,7 +278,7 @@ export function simulateDay(w: World, date: string, actions: readonly FloorActio
   // The actions, if any: closed floors, people moving (no random numbers from here on).
   let changes: DayChanges | undefined;
   if (actions.length > 0) {
-    const reacted = react(w, date, dayBookings, dayPresence, [...occupants.values()], taken, actions);
+    const reacted = react(w, date, dayBookings, dayPresence, [...occupants.values()], actions);
     dayBookings = reacted.bookings;
     dayPresence = reacted.presence;
     changes = reacted.changes;
@@ -325,17 +333,13 @@ interface Step {
  * new booking and presence rows; rows that end before an action are the same as before.
  */
 function react(
-  w: World, date: string, bookings: Booking[], presence: PresenceRow[], occupants: Occupant[],
-  taken: (i: number) => boolean, actions: readonly FloorAction[],
+  w: World, date: string, bookings: Booking[], presence: PresenceRow[], occupants: Occupant[], actions: readonly FloorAction[],
 ): { bookings: Booking[]; presence: PresenceRow[]; changes: DayChanges } {
   const places = w.manifest.places;
   const place = (i: number) => places[i] as Place;
   const normalized = normalizeActions(actions, (f) => w.officeFloors.has(f));
   const closures = closuresOf(normalized);
 
-  // Free desks: nobody booked or used them today, on an office floor. A move takes one for the rest of the day.
-  const free = w.officeDeskList.filter((i) => !taken(i));
-  const claimed = new Set<number>();
   const closed = new Set<number>();
   const paths = new Map<Occupant, Step[]>(occupants.map((o) => [o, [{ place: o.desk, from: 0, walk: false }]]));
   const moves: Move[] = [];
@@ -343,15 +347,22 @@ function react(
   const arrives = (o: Occupant) => o.parts[0]?.start_min ?? Infinity;
   const leaves = (o: Occupant) => o.parts.at(-1)?.end_min ?? -Infinity;
 
+  // Everybody who has each desk at some time today: the person it was drawn for, then people who moved there.
+  const users = new Map<number, Occupant[]>(occupants.map((o) => [o.desk, [o]]));
+  /** The minute from which a person no longer needs a desk: gone for the day and the booking over. */
+  const doneAt = (o: Occupant) => Math.max(leaves(o), o.booking?.end_min ?? -Infinity);
+  /** Nobody is there, at lunch or still to come, and no booking is running or still to come. */
+  const isFree = (i: number, minute: number) => !users.get(i)?.some((o) => now(o) === i && doneAt(o) > minute);
+
   /** Same wing first, then the nearest floor (the lower one on a tie), then the lowest desk number. */
-  const freeDesk = (from: Place): number => {
+  const freeDesk = (from: Place, minute: number): number => {
     let best = -1, bestWing = 2, bestDistance = Infinity;
-    for (const i of free) {
+    for (const i of w.officeDeskList) {
       const p = place(i);
-      if (claimed.has(i) || closed.has(p.floor)) continue;
+      if (closed.has(p.floor)) continue;
       const wing = p.wing === from.wing ? 0 : 1;
       const distance = Math.abs(p.floor - from.floor);
-      if (wing < bestWing || (wing === bestWing && distance < bestDistance)) {
+      if ((wing < bestWing || (wing === bestWing && distance < bestDistance)) && isFree(i, minute)) {
         best = i;
         bestWing = wing;
         bestDistance = distance;
@@ -361,8 +372,8 @@ function react(
   };
   const relocate = (o: Occupant, minute: number, walk: boolean) => {
     const from = now(o) as number;
-    const to = freeDesk(place(from));
-    if (to >= 0) claimed.add(to);
+    const to = freeDesk(place(from), minute);
+    if (to >= 0) users.set(to, [...(users.get(to) ?? []), o]);
     paths.get(o)?.push({ place: to >= 0 ? to : null, from: minute, walk: walk && to >= 0 });
     moves.push({ person_id: o.person, from: place(from).id, to: to >= 0 ? place(to).id : null, minute });
   };

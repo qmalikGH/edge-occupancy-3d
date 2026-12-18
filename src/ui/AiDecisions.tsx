@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { slotLabel } from '../data/derive';
+import type { Answer } from '../data/recordings';
+import { answerText } from './format';
+
+interface Props {
+  answers: readonly Answer[];
+  /** Which recording, and out of how many. */
+  recording: number;
+  count: number;
+  /** The clock, in minutes after midnight. */
+  minute: number;
+  onMinute: (minute: number) => void;
+}
+
+/** What the AI decided on the selected day, when and why. The decision in force at the clock's time is marked. */
+export function AiDecisions({ answers, recording, count, minute, onMinute }: Props) {
+  const [all, setAll] = useState(false);
+  const changes = answers.filter((a) => a.close.length + a.open.length > 0);
+  const listed = all ? answers : changes;
+  const current = [...listed].reverse().find((a) => a.minute <= minute);
+  return (
+    <section className="decisions" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">What the AI decided · recording {recording} of {count}</h2>
+      {listed.length > 0 && (
+        <ol>
+          {listed.map((a) => (
+            <li key={a.minute} className={a === current ? 'on' : undefined} aria-current={a === current ? 'time' : undefined}>
+              <button className="link" title={`Set the clock to ${slotLabel(a.minute)}`} onClick={() => onMinute(a.minute)}>{slotLabel(a.minute)}</button>
+              <div>
+                <b>{answerText(a)}</b>
+                {a.reason && <q>{a.reason}</q>}
+                {!!a.refused && !a.invalid && <small>The simulation refused {a.refused === 1 ? 'an answer' : `${a.refused} answers`} before this one.</small>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="muted">
+        Asked {answers.length} times, changed something {changes.length === 1 ? 'once' : `${changes.length} times`}.{' '}
+        {changes.length < answers.length && <button className="link" aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? 'Only changes' : 'Show all'}</button>}
+      </p>
+    </section>
+  );
+}

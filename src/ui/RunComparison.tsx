@@ -1,12 +1,15 @@
-import { useRef } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import { type FiguresFile, spread, sumFigures, type Totals } from '../data/allDays';
 import { slotLabel } from '../data/derive';
-import { type BaseRun, OPEN_HOURS, type OwnChange, type RunFigures, type RunId } from '../data/runs';
-import type { Run } from '../useRuns';
-import { num, ownText, pct, RUN_NAME } from './format';
+import type { Recording, Recordings } from '../data/recordings';
+import { EVENING_MINUTE, OPEN_HOURS, type RunFigures, type RunId } from '../data/runs';
+import type { Run, Yours } from '../useRuns';
+import { num, ownText, pct, RUN_NAME, recordedText, verdictText } from './format';
 
 const RUN_TITLE: Record<RunId, string> = {
   open: 'Show the day with all office floors open',
-  rule: 'Show the day as the fixed rule runs it: office floors that are not needed are closed from 06:00',
+  rule: `Show the day as the fixed rule runs it: floors that are not needed are closed from 06:00, more of them from ${slotLabel(EVENING_MINUTE)}`,
+  ai: 'Show the day as an AI model ran it (a recording)',
   yours: 'Show the day with your own changes',
 };
 
@@ -15,36 +18,82 @@ interface Props {
   dayLabel: string;
   runs: Run[];
   shown: RunId;
-  yours: { base: BaseRun; changes: OwnChange[] } | null;
+  yours: Yours | null;
   /** Label of each half hour. */
   slots: string[];
+  /** The AI recordings: all of them, the selected day's, and the one in the "AI" column (1, 2, …). */
+  ai: Recordings | null;
+  recordings: readonly Recording[];
+  recording: number;
+  /** The figures of "All open" and the fixed rule on every open day; null: no view over all days. */
+  allDays: FiguresFile | null;
   onChoose: (id: RunId) => void;
+  onRecording: (recording: number) => void;
   onReset: () => void;
 }
 
-/** Who runs the building: the runs of the selected day side by side; the headings choose the one the app shows. */
-export function RunComparison({ dayLabel, runs, shown, yours, slots, onChoose, onReset }: Props) {
+type Figures = Totals & Partial<Pick<RunFigures, 'fullest'>>;
+
+/** Sums over all open days: one column per run, and for the AI one sum per recording number. */
+function sums(file: FiguresFile, ai: Recordings | null) {
+  const days = Object.values(file.days);
+  const recorded = ai ? Object.values(ai.days) : [];
+  return {
+    count: days.length,
+    open: sumFigures(days.map((d) => d.open)),
+    rule: sumFigures(days.map((d) => d.rule)),
+    ai: (recorded[0] ?? []).map((_, n) => sumFigures(recorded.flatMap((day) => day[n]?.figures ?? []))),
+  };
+}
+
+/** Who runs the building: the runs of the selected day, or their sums over all days, side by side. The headings choose the run the app shows. */
+export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordings, recording, allDays, onChoose, onRecording, onReset }: Props) {
   const headings = useRef<Partial<Record<RunId, HTMLButtonElement | null>>>({});
+  const [scope, setScope] = useState<'day' | 'all'>('day');
+  const total = allDays && scope === 'all' ? sums(allDays, ai) : null;
   const own = runs.find((r) => r.id === 'yours')?.figures;
-  const rows: { label: string; note?: string; value: (f: RunFigures) => React.ReactNode }[] = [
-    { label: 'Open floor hours', note: `${slotLabel(OPEN_HOURS.from)}–${slotLabel(OPEN_HOURS.to)}`, value: (f) => num(f.openFloorHours) },
-    { label: 'Moved to another floor', value: (f) => num(f.moved) },
-    { label: 'Without a desk', value: (f) => num(f.withoutDesk) },
+
+  const columns: { id: RunId; figures: Figures | null }[] = total
+    ? [{ id: 'open', figures: total.open }, { id: 'rule', figures: total.rule }, ...(ai ? [{ id: 'ai' as const, figures: total.ai[recording - 1] ?? null }] : [])]
+    : runs;
+  /** The figures of every recording, for the spread under the AI's. */
+  const spreadOf: readonly Figures[] = total ? total.ai : recordings.map((r) => r.figures);
+
+  const range = (value: (f: Figures) => number | undefined, text: (x: number) => string) => {
+    const s = spread(spreadOf.flatMap((f) => value(f) ?? []));
+    if (!s || text(s.min) === text(s.max)) return null;
+    return <small className="range" title={`Lowest and highest of the ${spreadOf.length} recordings`}>{text(s.min)}–<wbr />{text(s.max)}</small>;
+  };
+  const rows: { label: string; note?: string; value: (f: Figures) => React.ReactNode; range: React.ReactNode }[] = [
     {
-      label: 'Fullest half hour',
-      value: (f) => (f.fullest ? <>{pct(f.fullest.share)} <small>{slots[f.fullest.slot]}</small></> : '–'),
+      label: 'Open floor hours', note: `${slotLabel(OPEN_HOURS.from)}–${slotLabel(OPEN_HOURS.to)}`,
+      value: (f) => num(f.openFloorHours), range: range((f) => f.openFloorHours, num),
     },
+    { label: 'Moved to another floor', value: (f) => num(f.moved), range: range((f) => f.moved, num) },
+    { label: 'Without a desk', value: (f) => num(f.withoutDesk), range: range((f) => f.withoutDesk, num) },
+    // There is no sum of the fullest half hours.
+    ...(total ? [] : [{
+      label: 'Fullest half hour',
+      value: (f: Figures) => (f.fullest ? <>{pct(f.fullest.share)} <small>{slots[f.fullest.slot]}</small></> : '–'),
+      range: range((f) => f.fullest?.share, pct),
+    }]),
   ];
   const on = (id: RunId) => (id === shown ? 'on' : undefined);
 
   return (
     <section className="runs" aria-labelledby="runs-title">
-      <h2 id="runs-title">Who runs the building · {dayLabel}</h2>
+      <h2 id="runs-title">Who runs the building{!allDays && ` · ${dayLabel}`}</h2>
+      {allDays && (
+        <div className="scope" role="group" aria-label="Days compared">
+          <button aria-pressed={scope === 'day'} onClick={() => setScope('day')}>{dayLabel}</button>
+          <button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All {Object.keys(allDays.days).length} days</button>
+        </div>
+      )}
       <table>
         <thead>
           <tr>
             <td />
-            {runs.map(({ id }) => (
+            {columns.map(({ id }) => (
               <th key={id} scope="col" className={on(id)}>
                 <button ref={(el) => { headings.current[id] = el; }} aria-pressed={id === shown} title={RUN_TITLE[id]} onClick={() => onChoose(id)}>
                   {RUN_NAME[id]}
@@ -58,18 +107,43 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, onChoose, o
             <tr key={row.label}>
               <th scope="row">{row.label}{row.note && <small> {row.note}</small>}</th>
               {/* A click anywhere in a column shows its run; the keyboard uses the heading. */}
-              {runs.map(({ id, figures }) => (
-                <td key={id} className={on(id)} onClick={() => onChoose(id)}>{figures ? row.value(figures) : '–'}</td>
+              {columns.map(({ id, figures }) => (
+                <td key={id} className={on(id)} onClick={() => onChoose(id)}>
+                  {figures ? row.value(figures) : '–'}
+                  {id === 'ai' && figures && row.range}
+                </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      {ai ? (
+        <p className="recordings">
+          <span role="group" aria-label="AI recording">
+            AI recording{' '}
+            {(total ? total.ai : recordings).map((_, i) => (
+              <Fragment key={i}>
+                <button aria-pressed={recording === i + 1} aria-label={`Recording ${i + 1}`} title={`Show AI recording ${i + 1}`} onClick={() => onRecording(i + 1)}>{i + 1}</button>{' '}
+              </Fragment>
+            ))}
+          </span>
+          <small>{ai.model}, recorded {recordedText(ai.recorded)}</small>
+        </p>
+      ) : (
+        <p className="recordings"><small>The recordings of the AI operator could not be loaded.</small></p>
+      )}
       <div aria-live="polite">
-        {yours && (
+        {total && ai && (
+          <p className="verdict">
+            {verdictText(total.rule, total.ai)}
+            <small>Goal of both, in this order: nobody without a desk, few open floor hours, few moves.</small>
+          </p>
+        )}
+        {!total && yours && (
           <p className="own">
             <span>
               Yours: {ownText(yours)}
+              {yours.base !== 'open' && <small> {yours.base === 'ai' ? 'The recording does' : `The rule’s step at ${slotLabel(EVENING_MINUTE)} does`} not react to your changes.</small>}
               {own && <span className="sr-only">. {num(own.moved)} moved, {num(own.withoutDesk)} without a desk</span>}
             </span>
             <button className="link" onClick={() => { onReset(); headings.current[yours.base]?.focus(); }}>Reset</button>
