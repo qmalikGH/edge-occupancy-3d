@@ -156,7 +156,7 @@ function parseDays(
     }
     const own = list(r.answers, ASK_MINUTES.length - earlier.length, `${where}, answers`).map((a, i) => {
       const minute = ASK_MINUTES[earlier.length + i];
-      if (outage && minute !== undefined && minute >= outage.from) closed.add(outage.floor);
+      if (outage && minute !== undefined && isOut(outage, outage.floor, minute)) closed.add(outage.floor);
       return parseAnswer(a, minute, closed, office, outage, `${where}, answer ${earlier.length + i + 1}`);
     });
     return { answers: [...earlier, ...own], figures: parseFigures(r.figures, where), seen: text(r.seen, `${where}, seen`) };

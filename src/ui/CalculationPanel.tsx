@@ -324,7 +324,8 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, disturbance, rea
               <li>
                 It was told what went wrong at {andList(disturbance.reports.map((r) => slotLabel(r.minute)))}, with the same facts and at the same
                 time as the rule. Nobody had warned it that something could go wrong. Its answers before that come from the
-                recording with the same number of the day without a disturbance; from then on it was asked again.
+                recording with the same number of the day without a disturbance; from then on it was asked again. Its figures
+                cover the whole day, so they include whoever had no desk before that.
               </li>
             )}
             <li>

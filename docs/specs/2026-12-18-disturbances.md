@@ -1,6 +1,6 @@
 # Disturbances
 
-Status: approved · Date: 2026-12-18 · Branch: `feat/disturbances`
+Status: implemented · Date: 2026-12-18 · Branch: `feat/disturbances`
 
 > Roadmap step 8. The visitor lets something go wrong on a simulated day and sees how the fixed rule and the recorded AI
 > operator deal with it. Builds on step 7 (`docs/specs/2026-12-18-ai-runs-the-day.md`); its 180 recordings stay valid.
@@ -245,30 +245,45 @@ finished, tested and committed before the first paid call; after the recording t
 
 Decided while planning, for Q's OK with this plan: recording before the app is finished (6 to 8), 12 runs at the same time (5).
 
+Done differently from the plan, or added while building:
+
+- The trial went well, so neither the instruction nor the wording of the news was changed after it (Q, 2026-12-18).
+- "How they reacted" shows the AI's answer at the hour of the news and, if that changed nothing, its first change after it.
+- The recording stopped at the very end, when it wrote the files: the parser took a floor that had come back for still closed. All
+  720 runs were kept; the parser was fixed (with a test) and the files were written without asking the model again.
+
+Result: 720 runs, none restarted, no refused answer, $4.18 (trial $0.05). Over all days the rule did better in 5 of 5
+recordings with every disturbance: nobody without a desk, the AI 55 to 266 people (a floor fails), 78 to 492 (a floor is out), 341 to 440
+(more people) and 77 to 355 (leaving early). The AI needed fewer floor hours in every case and moved more people. On single
+days it did better in 130, 115, 86 and 93 of 180 runs. Hardly anybody lost their desk at the failure itself (0 and 9
+people in 180 runs each); most did when the AI closed floors again although fewer desks looked free than people had to
+move. Part of the people were without a desk before the report, in the recording the run goes on from (95, 95, 95 and 400 in all
+180 runs together); without them the rule is still ahead in every recording.
+
 ## Done when
 
 Checks Claude can run itself, each with a pass/fail result:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network
-- [ ] Nothing changed without a disturbance: the pinned Parquet checksums match, `public/ai-runs.json` is byte-identical to `main`, and
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network
+- [x] Nothing changed without a disturbance: the pinned Parquet checksums match, `public/ai-runs.json` is byte-identical to `main`, and
       `tools/recordings.test.ts` passes without having been edited
-- [ ] Nothing changes before the report: for all 4 disturbances, 36 days, the rule and 5 recordings, every snapshot before it is
+- [x] Nothing changes before the report: for all 4 disturbances, 36 days, the rule and 5 recordings, every snapshot before it is
       the same as on the undisturbed day
-- [ ] No look into the future: with a disturbance, what rule and AI see at a minute is the same when everything later is cut from the rows
-- [ ] Simulation: never two people at one desk; nobody on the failed floor while it is out; additional people never take a booked
+- [x] No look into the future: with a disturbance, what rule and AI see at a minute is the same when everything later is cut from the rows
+- [x] Simulation: never two people at one desk; nobody on the failed floor while it is out; additional people never take a booked
       desk; 150 of them arrive, each with a desk or counted as without one; nobody leaves before 14:00 because of the storm warning; the
       same input gives the same day
-- [ ] Rule: the figures in sections "Why" and 2; its reaction depends only on the snapshot and the report
-- [ ] Operator with a scripted stand-in for the model: the news comes once, at its hour; reopening the failed floor is refused;
+- [x] Rule: the figures in sections "Why" and 2; its reaction depends only on the snapshot and the report
+- [x] Operator with a scripted stand-in for the model: the news comes once, at its hour; reopening the failed floor is refused;
       the earlier answers are sent unchanged; the number of new questions is 10, 12, 13 and 7
-- [ ] Recordings: 4 × 36 × 5 runs, every answer with a reason; every replay gives the stored figures and the same hash; a
+- [x] Recordings: 4 × 36 × 5 runs, every answer with a reason; every replay gives the stored figures and the same hash; a
       missing or damaged file leaves the app without the AI column and without an error
-- [ ] Every disturbance on the list has a rule run and recorded AI runs on every day (a test goes through the list)
-- [ ] The figures over 36 days equal the sums of the single days, for every disturbance
-- [ ] `npm run generate` takes at most 10 seconds longer than before; the first page load does not fetch the new recordings
-- [ ] Browser, Tue 21 Apr, each disturbance: clock, 3D, labels, floor list, table, reactions and decision list agree; "Yours" works, the
+- [x] Every disturbance on the list has a rule run and recorded AI runs on every day (a test goes through the list)
+- [x] The figures over 36 days equal the sums of the single days, for every disturbance
+- [x] `npm run generate` takes at most 10 seconds longer than before; the first page load does not fetch the new recordings
+- [x] Browser, Tue 21 Apr, each disturbance: clock, 3D, labels, floor list, table, reactions and decision list agree; "Yours" works, the
       failed floor is locked, Reset works; back to "Nothing" gives the figures of today
-- [ ] Browser: 375 px wide without sideways scrolling, keyboard use of the select box, no console errors
+- [x] Browser: 375 px wide without sideways scrolling, keyboard use of the select box, no console errors
 
 What Q looks at in the browser:
 

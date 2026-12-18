@@ -106,7 +106,7 @@ stops every build. For local builds, put them in `.env.local`
 
 Does an AI do better than simple fixed rules on the same simulated day? A Claude model (Claude Haiku 5.5) ran all 36
 open days, five times each. These are **recordings**, made once on a developer's machine and stored in
-[`public/ai-runs.json`](public/ai-runs.json): the app replays the decisions on the simulation. Opening or building the app
+`public/ai-runs*.json`: the app replays the decisions on the simulation. Opening or building the app
 asks no AI and needs no key.
 
 **Result (December 2026): no, the fixed rule did better, in 5 of 5 recordings over all days.**
@@ -124,7 +124,38 @@ desks looked free than people had to move. Another 29 come from closing at lunch
 were only at lunch; the model had been told about that. The remaining 95 come from a simplification of the simulation: a
 desk that somebody without a booking will use later is already taken.
 
-How it works:
+### When something goes wrong
+
+The same 36 days again, each with one of four disturbances, and again five AI runs per day. Each run goes on from the recording
+of the normal day with the same number: up to the disturbance nothing differs, then both are told the same facts at the same
+minute.
+
+**Result (December 2026): still no. The fixed rule did better in 5 of 5 recordings with every disturbance**, because it left
+nobody without a desk and the AI always left some people without one.
+
+| 36 open days, AI: lowest to highest of 5 | Without a desk: rule | AI | Open floor hours: rule | AI | Moved: rule | AI | Single runs the AI did better in |
+|---|---|---|---|---|---|---|---|
+| Nothing goes wrong | 0 | 21 to 190 | 3,303 | 3,146 to 3,211 | 12,143 | 16,699 to 17,312 | 103 of 180 |
+| A floor fails at 11:00 | 0 | 55 to 266 | 3,695 | 3,216 to 3,264 | 15,134 | 17,168 to 17,882 | 130 of 180 |
+| A floor is out from 09:00 to 13:00 | 0 | 78 to 492 | 3,670 | 3,225 to 3,287 | 15,005 | 17,526 to 18,162 | 115 of 180 |
+| 150 more people from 09:00 | 0 | 341 to 440 | 4,002 | 3,543 to 3,569 | 12,247 | 16,424 to 17,009 | 86 of 180 |
+| Most people leave early from 14:00 | 0 | 77 to 355 | 2,980 | 2,887 to 2,948 | 15,420 | 17,555 to 17,938 | 93 of 180 |
+
+- **The AI handled the failure itself well.** When the floor failed at 11:00, nobody was left without a desk in any of the 180
+  runs; when it failed at 09:00, 9 people in all 180 together. It reopened just enough floors, and on single days it
+  mostly did better than the rule, which opens more than needed.
+- **It then closed floors again too early.** Most people without a desk come from later answers that closed floors although
+  fewer desks looked free than people had to move (708 of 949 and 1,033 of 1,305 people in the two cases with a failed floor).
+- **It planned too tightly for announced people.** 914 of the 2,085 people without a desk are additional people who came
+  and found none.
+- Some of these people were already without a desk before the disturbance, in the recording the run goes on from: 95 in each of the
+  first three cases, 400 of 1,081 when people leave early. Without them the rule is still ahead in all recordings.
+
+How the rule reacts: it takes one of its two steps once more with the numbers of that minute, the morning step when a floor
+fails, comes back or more people are announced, the evening step two hours earlier when people leave early. It has no
+setting it did not have before.
+
+### How it works
 
 - At every full hour from 06:00 to 20:00 the model is shown what the building knows at that minute: the day's bookings,
   what the desk sensors have seen so far, and what its own decisions did. It never sees the future, and it is not told
@@ -138,12 +169,13 @@ How it works:
 
 What this does not show: the settings of the rule (20%, 18:00, 10%) were chosen by trying them on these same 36 days, and
 the model's [instruction](tools/operator-instruction.md) was tried on three of them (20, 21 and 24 April) before the
-recording; nothing was changed after that. It is one model, one instruction and an invented building.
+recording; nothing was changed after that. The wording of the news about a disturbance was tried on two days (21 and 24 April)
+and not changed either. It is one model, one instruction and an invented building.
 
 Recording again (only needed when the simulation or the instruction changes) costs money and needs an Anthropic account:
 `npm run operate -- --trial` or `-- --record` says what it would do; only `--go` sends anything. Sign in with
 `ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). `--disturbances` records the days on which something
-goes wrong. The script stops at $10 over all recordings.
+goes wrong. The script stops at $10 over all recordings; so far they cost $5.71, trials included.
 
 ## The data model
 

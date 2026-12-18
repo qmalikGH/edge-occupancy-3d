@@ -81,6 +81,15 @@ describe('parseDisturbed', () => {
     ]);
   });
 
+  it('takes a floor that is back like any other: reopened at 13:00, closed again later', () => {
+    const r = join(disturbed((f) => { Object.assign(answer(f, 4), { open: [2] }); Object.assign(answer(f, 8), { close: [2] }); }));
+    expect(recordingActions(r.days['2026-04-21']?.[0] ?? { answers: [] }).slice(1)).toEqual([
+      { kind: 'open', floor: 2, minute: 780 }, { kind: 'close', floor: 2, minute: 1020 },
+    ]);
+    // Still closed when nobody reopens it.
+    expect(() => join(disturbed((f) => { answer(f, 8).close = [2]; }))).toThrow(/level 2/);
+  });
+
   it('refuses what cannot be: the wrong file, whole days, touching the failed floor while it is out', () => {
     expect(() => join(disturbed((f) => { f.disturbance = 'floor-fails'; }))).toThrow(/not the file of floor-out/);
     expect(() => join({ ...valid(), disturbance: 'floor-out' })).toThrow(/12 entries/);
