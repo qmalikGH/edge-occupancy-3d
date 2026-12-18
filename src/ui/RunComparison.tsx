@@ -59,23 +59,23 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
   /** The figures of every recording, for the spread under the AI's. */
   const spreadOf: readonly Figures[] = total ? total.ai : recordings.map((r) => r.figures);
 
-  const range = (value: (f: Figures) => number | undefined, text: (x: number) => string) => {
+  const range = (value: (f: Figures) => number | undefined, unit = '') => {
     const s = spread(spreadOf.flatMap((f) => value(f) ?? []));
-    if (!s || text(s.min) === text(s.max)) return null;
-    return <small className="range" title={`Lowest and highest of the ${spreadOf.length} recordings`}>{text(s.min)}–<wbr />{text(s.max)}</small>;
+    if (!s) return null;
+    return <small className="range" title={`Lowest and highest of the ${spreadOf.length} recordings`}>{num(s.min)}–<wbr />{num(s.max)}{unit}</small>;
   };
   const rows: { label: string; note?: string; value: (f: Figures) => React.ReactNode; range: React.ReactNode }[] = [
     {
       label: 'Open floor hours', note: `${slotLabel(OPEN_HOURS.from)}–${slotLabel(OPEN_HOURS.to)}`,
-      value: (f) => num(f.openFloorHours), range: range((f) => f.openFloorHours, num),
+      value: (f) => num(f.openFloorHours), range: range((f) => f.openFloorHours),
     },
-    { label: 'Moved to another floor', value: (f) => num(f.moved), range: range((f) => f.moved, num) },
-    { label: 'Without a desk', value: (f) => num(f.withoutDesk), range: range((f) => f.withoutDesk, num) },
+    { label: 'Moved to another floor', value: (f) => num(f.moved), range: range((f) => f.moved) },
+    { label: 'Without a desk', value: (f) => num(f.withoutDesk), range: range((f) => f.withoutDesk) },
     // There is no sum of the fullest half hours.
     ...(total ? [] : [{
       label: 'Fullest half hour',
       value: (f: Figures) => (f.fullest ? <>{pct(f.fullest.share)} <small>{slots[f.fullest.slot]}</small></> : '–'),
-      range: range((f) => f.fullest?.share, pct),
+      range: range((f) => (f.fullest ? Math.round(f.fullest.share * 100) : undefined), '%'),
     }]),
   ];
   const on = (id: RunId) => (id === shown ? 'on' : undefined);
@@ -143,8 +143,8 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
           <p className="own">
             <span>
               Yours: {ownText(yours)}
+              {own && <span className="sr-only">. {num(own.moved)} moved, {num(own.withoutDesk)} without a desk.</span>}
               {yours.base !== 'open' && <small> {yours.base === 'ai' ? 'The recording does' : `The rule’s step at ${slotLabel(EVENING_MINUTE)} does`} not react to your changes.</small>}
-              {own && <span className="sr-only">. {num(own.moved)} moved, {num(own.withoutDesk)} without a desk</span>}
             </span>
             <button className="link" onClick={() => { onReset(); headings.current[yours.base]?.focus(); }}>Reset</button>
           </p>
