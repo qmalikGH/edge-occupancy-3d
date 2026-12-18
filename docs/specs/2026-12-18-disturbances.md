@@ -315,4 +315,40 @@ None. Calls made by Claude, for Q to correct:
 
 ## Review notes
 
-Filled in by `/review-branch`: findings, what was refuted, fixed and left, and why.
+Review on 2026-12-18 of commit 2c952be: three agents that saw only the spec and the diff (spec, rules, tests and docs; bug hunt;
+texts and use), then a fourth that tried to refute every finding. Confirmed along the way: all figures in the README table
+recompute, nothing from the future reaches the rule or the AI, nothing differs before a report, and 6,875 random clicks through the
+state functions never opened a failed floor.
+
+Must fix, confirmed, fixed:
+
+1. With a floor open, the arrow keys in the select box changed the floor instead of the choice (found by two agents). The
+   shortcut now leaves the select box alone (`src/App.tsx`). Checked in the browser; the repository has no tests for `App.tsx`.
+2. "A test goes through the list" was ticked, but only the rule was tested that way: a missing recordings file together with its
+   test file went unnoticed. `tools/disturbances.test.ts` now asks for five AI runs per day for every entry.
+
+Refuted: none completely. "How they reacted" listing a later closing as the AI's reaction does what section 5 says; the
+tooltip of the fixed rule is incomplete, not wrong; "told about the disturbance: at 16:00" is ambiguous, not wrong.
+
+Optional, confirmed, left for Q:
+
+- README and ROADMAP are a little too kind to the AI: when a floor failed at 09:00, 9 people lost their desk at that minute, but 29 more
+  who arrived in the next two hours found none, in 3 of 180 runs. "Just enough floors" is not true there.
+- Texts in the app: "No change, then at 17:00 closed Level 9" reads like a reaction although it is an ordinary closing; "Level 7
+  was closed already" stands after the 13:00 line but is about 09:00; the column tooltips do not mention the disturbance; the view over
+  all days does not say that another floor fails every day; on 4 days two floors have the most bookings and the app does
+  not say that the lower one is taken; "Nobody can reopen it before."; bookings end with the half hour, not when people leave.
+- The failed floor lights up while the cleaning crew is there, like any closed floor, although it has no power.
+- While the recordings of a disturbance load for the first time, "All open" is shown instead of the AI; after a failed download
+  they are not asked for again until the page is reloaded.
+- `docs/DATA_CONTRACT.md` describes "All open" as without actions, 195 hours and 0 moved, which is only true without a failed floor;
+  one line (and the comment in `src/data/snapshot.ts`) names only the evening step as reading the snapshot. The table under
+  "Why" says 3,550 to 4,340 where the final simulation gives 3,594 to 4,395.
+- `tools/operate.ts`: after recording `ai-runs.json` again, finished runs with a disturbance are not compared with it, and writing the files
+  stops with an error; the estimate of the dry run `--trial --disturbances` is too low. The limit is not affected.
+- No test covers that own changes belong to one disturbance, the check of the disturbance figures in `loadRunFiles`, and the refusal
+  to go on from a recording with refused answers. "Back from lunch for ten minutes" applies to nobody on the 36 days, so its test
+  line never runs. One comparison in the recordings tests cannot fail.
+
+Not checked: a real phone, a real screen reader. The two fixes were tested by the session that made them, not reviewed again by the
+agents.

@@ -276,7 +276,8 @@ export function App() {
     const top = (manifest?.floors.length ?? 1) - 1;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') back();
-      if (view.mode === 'floor' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      // In the select box "What goes wrong?" the arrow keys change the choice.
+      if (view.mode === 'floor' && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target instanceof HTMLSelectElement)) {
         e.preventDefault();
         const level = Math.max(0, Math.min(top, view.level + (e.key === 'ArrowUp' ? 1 : -1)));
         setSelected(null);

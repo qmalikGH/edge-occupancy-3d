@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FloorAction } from '../src/data/actions.ts';
 import type { Disturbance, DisturbanceId } from '../src/data/disturbances.ts';
 import { parseManifest } from '../src/data/manifest.ts';
-import { ASK_MINUTES, askedFrom, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
+import { ASK_MINUTES, askedFrom, type DisturbedRecordings, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import { ruleRun } from '../src/data/runs.ts';
 import { type SnapshotRows, snapshotAt } from '../src/data/snapshot.ts';
 import type { DayPattern } from './daypattern.ts';
@@ -140,16 +140,21 @@ export function checkFailedFloor(id: 'floor-fails' | 'floor-out'): void {
   });
 }
 
+/** The published recordings of the AI with a disturbance (public/ai-runs-<id>.json). Throws when the file is missing or damaged. */
+export function recordingsOf(id: DisturbanceId): DisturbedRecordings {
+  const json = JSON.parse(readFileSync(`public/ai-runs-${id}.json`, 'utf8')) as unknown;
+  return parseDisturbed(json, id, recorded, (date) => replay.disturbed(id).disturbance(date) as Disturbance, replay.office, dates);
+}
+
 /**
- * The published recordings of the AI with this disturbance (public/ai-runs-<id>.json), replayed on the simulation as it is now.
+ * These recordings, replayed on the simulation as it is now.
  * As in recordings.test.ts: if this fails, take the change back or record again (costs money, Q decides). Never edit the file.
  */
 export function checkRecordings(id: DisturbanceId): void {
   describe('the recordings of the AI operator', () => {
     const runs = replay.disturbed(id);
     const on = (date: string) => runs.disturbance(date) as Disturbance;
-    const json = JSON.parse(readFileSync(`public/ai-runs-${id}.json`, 'utf8')) as unknown;
-    const file = parseDisturbed(json, id, recorded, on, replay.office, dates);
+    const file = recordingsOf(id);
 
     it('are complete: 36 days, 5 runs, every answer with a reason, the earlier ones from the recording they go on from', () => {
       expect(dates).toHaveLength(36);

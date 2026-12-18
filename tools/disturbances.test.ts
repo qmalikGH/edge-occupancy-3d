@@ -7,12 +7,27 @@ import { sumFigures } from '../src/data/allDays.ts';
 import { makeDayDeriver } from '../src/data/derive.ts';
 import { DISTURBANCE_IDS, type DisturbanceId, disturbanceOn, isOut, openActions } from '../src/data/disturbances.ts';
 import { floorDemand } from '../src/data/floorsNeeded.ts';
+import { RUNS_PER_DAY } from '../src/data/recordings.ts';
 import { runFigures, ruleRun } from '../src/data/runs.ts';
 import { createWhatIf } from '../src/data/whatIf.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
-import { dates, H, manifest, pattern, replay, TUESDAY } from './disturbances.shared.ts';
+import { dates, H, manifest, pattern, recordingsOf, replay, TUESDAY } from './disturbances.shared.ts';
 import { figuresFile } from './replay.ts';
 import { simulate } from './simulate.ts';
+
+describe('the list of disturbances', () => {
+  it('has a run of the rule and five recorded AI runs for every entry, on every open day', () => {
+    expect(dates).toHaveLength(36);
+    const file = figuresFile(replay);
+    for (const id of DISTURBANCE_IDS) {
+      const recordings = recordingsOf(id);
+      for (const date of dates) {
+        expect(file.disturbances[id][date]?.rule, `${id}, ${date}, rule`).toBeDefined();
+        expect(recordings.days[date], `${id}, ${date}, AI`).toHaveLength(RUNS_PER_DAY);
+      }
+    }
+  });
+});
 
 describe('the fixed rule with a disturbance', () => {
   const steps = (id: DisturbanceId, date: string) => replay.disturbed(id).rule(date).reactions.map((r) => [r.minute / H, r.opened, r.closed]);
