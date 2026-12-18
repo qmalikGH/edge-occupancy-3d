@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closureAt, closuresOf, type FloorAction, normalizeActions, toggleAction } from './actions';
+import { closureAt, closuresOf, type FloorAction, normalizeActions } from './actions';
 
 const office = (floor: number) => floor >= 2 && floor <= 14;
 const close = (floor: number, minute: number): FloorAction => ({ kind: 'close', floor, minute });
@@ -43,15 +43,5 @@ describe('closures', () => {
     expect(closureAt(c, 8, 840)).toBeUndefined();
     expect(closureAt(c, 8, 1439)?.from).toBe(900);
     expect(closureAt(undefined, 8, 700)).toBeUndefined();
-  });
-});
-
-describe('toggleAction', () => {
-  it('adds an action, or takes back the opposite one at the same minute', () => {
-    expect(toggleAction([], close(8, 660))).toEqual([close(8, 660)]);
-    expect(toggleAction([close(8, 660)], open(8, 840))).toEqual([close(8, 660), open(8, 840)]);
-    expect(toggleAction([close(8, 660)], open(8, 660))).toEqual([]);
-    expect(toggleAction([close(8, 660), open(8, 840)], close(8, 840))).toEqual([close(8, 660)]);
-    expect(toggleAction([close(9, 660)], open(8, 660))).toEqual([close(9, 660), open(8, 660)]);
   });
 });

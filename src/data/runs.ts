@@ -12,7 +12,7 @@
  * Imports with values use `.ts` extensions, so tools/ can run this file directly in Node.
  */
 import { ASSUMPTIONS } from '../../tools/assumptions.ts';
-import { type Closure, type FloorAction, normalizeActions, toggleAction } from './actions.ts';
+import { type Closure, closureAt, closuresOf, type FloorAction, normalizeActions } from './actions.ts';
 import type { FloorPlan } from './floorsNeeded';
 import type { Manifest, Occupancy, OccupancyDay } from './types';
 
@@ -30,14 +30,6 @@ export function ruleActions(plan: Pick<FloorPlan, 'open'>, office: readonly numb
   return office.filter((floor) => !plan.open.includes(floor)).map((floor) => ({ kind: 'close', floor, minute: RULE_MINUTE }));
 }
 
-/**
- * The visitor acts on the run they look at: its actions plus the new one. The opposite action on the same floor at
- * the same minute is taken back instead, also if it is the rule's (reopening a floor at 06:00 keeps it open).
- */
-export function actOn(shown: readonly FloorAction[], action: FloorAction, isOfficeFloor: (floor: number) => boolean): FloorAction[] {
-  return normalizeActions(toggleAction(shown, action), isOfficeFloor);
-}
-
 const key = (a: FloorAction) => `${a.kind} ${a.floor} ${a.minute}`;
 
 /** The actions of `a` that are not in `b`. */
@@ -51,19 +43,101 @@ export function sameActions(a: readonly FloorAction[], b: readonly FloorAction[]
   return a.length === b.length && without(a, b).length === 0;
 }
 
-/** Something the visitor changed on a run; "kept open": they took back the rule's close, so the floor never closed. */
+/**
+ * "Yours" of one day: the run it was built on, and the visitor's own actions only. They are kept apart from the base
+ * run's, so taking one back brings back whatever it had covered (the rule's close at 06:00, an own close later on).
+ */
+export interface Own {
+  base: BaseRun;
+  actions: FloorAction[];
+}
+
+const baseActions = (base: BaseRun, rule: readonly FloorAction[]) => (base === 'rule' ? rule : []);
+
+const combine = (base: readonly FloorAction[], own: readonly FloorAction[], office: readonly number[]) =>
+  normalizeActions([...base, ...own], (f) => office.includes(f));
+
+/** All actions of "Yours": the base run's and the visitor's. `rule`: the rule run of that day. */
+export function yoursActions(own: Own, rule: readonly FloorAction[], office: readonly number[]): FloorAction[] {
+  return combine(baseActions(own.base, rule), own.actions, office);
+}
+
+/**
+ * The visitor's actions after one more click, "this floor is closed (or open) from this minute on". An own action on
+ * the floor at the same minute goes; if that alone does it, the click was an undo, otherwise it is added. Reopening a
+ * floor at the minute the rule closes it cancels the rule's close (normalizeActions).
+ */
+function afterClick(base: readonly FloorAction[], own: readonly FloorAction[], click: FloorAction, office: readonly number[]): FloorAction[] {
+  const rest = own.filter((a) => a.floor !== click.floor || a.minute !== click.minute);
+  const closed = closureAt(closuresOf(combine(base, rest, office)), click.floor, click.minute) !== undefined;
+  return closed === (click.kind === 'close') ? rest : [...rest, click];
+}
+
+/** The run the visitor picked and their own changes per date (useRuns.ts keeps it in memory). */
+export interface RunState {
+  /** The run to show on days without own changes. */
+  base: BaseRun;
+  /** Show "Yours" on days that have one. */
+  own: boolean;
+  ownByDate: ReadonlyMap<string, Own>;
+}
+
+export const START: RunState = { base: 'open', own: false, ownByDate: new Map() };
+
+export function shownRun(state: RunState, date: string): RunId {
+  return state.own && state.ownByDate.has(date) ? 'yours' : state.base;
+}
+
+export function chooseRun(state: RunState, id: RunId): RunState {
+  return id === 'yours' ? { ...state, own: true } : { ...state, base: id, own: false };
+}
+
+/** While "Yours" is shown, days without own changes fall back to the run it was built on. */
+export function settleRun(state: RunState, date: string): RunState {
+  const own = state.ownByDate.get(date);
+  return state.own && own && own.base !== state.base ? { ...state, base: own.base } : state;
+}
+
+function withOwn(state: RunState, date: string, own: Own | null): ReadonlyMap<string, Own> {
+  const map = new Map(state.ownByDate);
+  if (own) map.set(date, own);
+  else map.delete(date);
+  return map;
+}
+
+/**
+ * The visitor closes or reopens a floor on the run they look at. On "all open" or the rule this starts a new "Yours"
+ * (an earlier one of that day goes). When nothing is left that differs from the base run, "Yours" goes.
+ */
+export function actOnRun(state: RunState, date: string, rule: readonly FloorAction[], click: FloorAction, office: readonly number[]): RunState {
+  const before: Own = (shownRun(state, date) === 'yours' && state.ownByDate.get(date)) || { base: state.base, actions: [] };
+  const base = baseActions(before.base, rule);
+  const own: Own = { base: before.base, actions: afterClick(base, before.actions, click, office) };
+  const changed = !sameActions(yoursActions(own, rule, office), base);
+  return { base: own.base, own: changed, ownByDate: withOwn(state, date, changed ? own : null) };
+}
+
+/** Drop the visitor's changes of a day and show the run they were built on. */
+export function resetRun(state: RunState, date: string): RunState {
+  const own = state.ownByDate.get(date);
+  return own ? { base: own.base, own: false, ownByDate: withOwn(state, date, null) } : state;
+}
+
+/** Something the visitor changed on a run; "kept open": they took back the rule's close, so the floor stays open. */
 export interface OwnChange {
   kind: 'closed' | 'reopened' | 'kept open';
   floor: number;
   minute: number;
 }
 
-/** What the visitor changed compared with the run "Yours" was built on, in time order. */
+/** What "Yours" does differently from its base run, in time order. Both lists are the runs' full actions. */
 export function ownChanges(base: readonly FloorAction[], yours: readonly FloorAction[]): OwnChange[] {
   const added = without(yours, base);
-  // A close of the base run that is gone although the visitor did nothing on that floor before it was taken back. If
-  // they did (closed it even earlier), their own actions already say what happens on that floor.
-  const kept = without(base, yours).filter((b) => b.kind === 'close' && !added.some((a) => a.floor === b.floor && a.minute < b.minute));
+  const closures = closuresOf(yours);
+  // A close of the base run that is gone: the floor was kept open, unless it is closed at that time anyway (the
+  // visitor closed it earlier) or reopened right then, which the added actions say.
+  const kept = without(base, yours).filter((b) => b.kind === 'close' && !closureAt(closures, b.floor, b.minute)
+    && !added.some((a) => a.floor === b.floor && a.minute === b.minute));
   return [
     ...kept.map((a): OwnChange => ({ kind: 'kept open', floor: a.floor, minute: a.minute })),
     ...added.map((a): OwnChange => ({ kind: a.kind === 'close' ? 'closed' : 'reopened', floor: a.floor, minute: a.minute })),

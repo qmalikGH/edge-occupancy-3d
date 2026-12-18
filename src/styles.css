@@ -76,8 +76,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .daynote { font-size: 12px; color: var(--muted); }
 
 .side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.side section { padding: 16px 18px; border-bottom: 1px solid var(--line); }
-.side section.grow { flex: 1; min-height: 0; overflow: auto; }
+/* Everything above the footer. In a low window this part scrolls, so the attribution and the legal links stay in view. */
+.side-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.side section { flex: none; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+/* position: relative keeps the list's .sr-only texts inside it; otherwise they make the panel and the page scroll. */
+.side section.grow { position: relative; flex: 1 0 0; min-height: 200px; overflow: auto; }
 .side h2 { margin: 0 0 2px; font-size: 15px; }
 .muted { margin: 0; font-size: 12px; color: var(--muted); }
 /* The panel reports on another half hour than the clock shows (nobody in); see reportSlot. */
@@ -161,13 +164,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .strip-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
 .link { margin-top: 12px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; }
 
-.side footer { padding: 12px 18px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.side footer { flex: none; padding: 12px 18px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 .side footer .credit { display: block; margin-top: 6px; }
 .side footer a { color: var(--accent); }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
+  .side-body, .side section.grow { flex: none; min-height: 0; overflow: visible; } /* the page scrolls, not the panel */
   .badge { white-space: normal; }
   /* Phones: the 3D view gets its own block, legend and time panel sit below it instead of on top. */
   .app > * { min-width: 0; }

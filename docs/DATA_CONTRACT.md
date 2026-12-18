@@ -211,6 +211,7 @@ selected day and shows one of them.
   people without a booking look for a desk when they arrive.
 - **Yours:** the actions of the run the visitor was looking at plus their own. The opposite action on the same floor
   at the same minute is taken back instead, also when it is the rule's (reopening at 06:00 keeps the floor open).
+  Taking one back brings back whatever it had covered, for example the rule's close at 06:00 after a close at 05:00.
 
 Figures of a run:
 

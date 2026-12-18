@@ -186,6 +186,10 @@ Done differently from the plan, or added while building:
 - A click anywhere in a column shows its run, not only on the heading.
 - "Peak today" has no time when a floor is unused all day. The rule closes whole floors, so "Peak today, 00:00" would
   have been common.
+- "Yours" keeps the visitor's own actions apart from the base run's instead of one merged list, and the choice of run,
+  the clicks and Reset are pure functions in `src/data/runs.ts` (both after the review). `toggleAction` in
+  `src/data/actions.ts` is gone: `runs.ts` does its job, also for floors closed twice.
+- The side panel above the footer scrolls in low windows, so the attribution stays visible (after the review).
 - In "How this is calculated" the section about the four tiles is called "Desk figures": the table is now at the top.
 
 ## Done when
@@ -233,4 +237,32 @@ None. Q's decisions on 2026-12-17 are under "Why". Calls made by Claude in the s
 
 ## Review notes
 
-Filled in by `/review-branch`: findings, what was refuted, fixed and left, and why.
+Review on 2026-12-18 of commit 9084156: three agents that saw only the spec and the diff (spec and hard rules, bug
+hunt, texts and use), then a fourth that tried to refute every finding.
+
+Must fix, confirmed, fixed:
+
+1. Under the rule, closing a floor before 06:00 and taking that back at the same minute lost the rule's own close: the
+   floor stayed open all day (`src/data/runs.ts`, found by two agents). The own actions are now kept apart from the base
+   run's. This also fixes an old case of step 5: close at 14:00, close at 11:00, take the 11:00 back.
+2. "Reset gives the base run" was ticked as a unit test, but there was none; nothing in `src/useRuns.ts` was tested. The
+   transitions are now pure functions in `src/data/runs.ts` with tests.
+3. In low windows (1366 × 768 with a floor and a desk open) the footer with the attribution was cut off and the floor list
+   shrank to almost nothing (`src/styles.css`). The part above the footer now scrolls, the list keeps at least 200 px.
+   The hidden texts of the floor list no longer make the page scroll into empty space (an old flaw the table made worse).
+
+Refuted or corrected: that the "fullest half hour" hides people without a desk after a reopening (the figure follows
+its definition, the reserved desks are explained in the panel); that 19 of the 204 moved on 21 April never come (18; one
+came, but the desk's sensor had a gap).
+
+Optional, left for Q to decide:
+
+- `src/ui/CalculationPanel.tsx`: say that a desk on a closed floor counts as free in the desk figures, while the fullest
+  half hour leaves it out; why 7 people find no desk on 20 April (855 booked or came without a booking, 848 desks); why
+  "busiest" and "fullest" name different times on 13 of 36 days; that the known gap affects the selected day.
+- `src/ui/RunComparison.tsx`: name the hours (06:00 to 21:00) in the table, because closing a floor at 21:30 changes no
+  number; a clearer tooltip on "Fixed rule"; announce the numbers of "Yours" to screen readers; larger touch targets for
+  Reset and the headings on phones.
+- Docs: `runs.ts`, `useRuns.ts` and the table in README › How it is built; the "line in the side panel" in ROADMAP step 5;
+  the `npm test` comment in `CLAUDE.md`; "figures at the top" in a comment in `src/App.tsx`; README could say that the 204
+  moved include bookings of people who do not come.

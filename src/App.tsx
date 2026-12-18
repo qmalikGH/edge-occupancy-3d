@@ -382,108 +382,110 @@ export function App() {
       </main>
 
       <aside className="side">
-        <RunComparison
-          dayLabel={dayLabel}
-          runs={runs}
-          shown={shown}
-          yours={yours}
-          slots={occupancy.slots}
-          onChoose={choose}
-          onReset={reset}
-        />
-        {explaining ? (
-          <CalculationPanel
+        <div className="side-body">
+          <RunComparison
             dayLabel={dayLabel}
-            plan={plan}
-            buffer={FLOOR_BUFFER}
-            office={office}
-            alwaysOpen={manifest.floors.filter((f) => !office.includes(f.level)).map((f) => f.name)}
-            scope={floorInfo ? floorInfo.name : 'Whole building'}
-            k={k}
-            reportLabel={reportLabel}
-            busiest={report.busiest}
-            clockLabel={slotLabel(minute)}
-            wholeDay={wholeDay}
             runs={runs}
             shown={shown}
             yours={yours}
             slots={occupancy.slots}
-            onClose={closeExplanation}
+            onChoose={choose}
+            onReset={reset}
           />
-        ) : (
-          <>
-            <section>
-              <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
-              <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
-              {floorInfo && office.includes(floorInfo.level) && (
-                closureAt(closures, floorInfo.level, actMinute)
-                  ? <button className="floor-action" onClick={() => act({ kind: 'open', floor: floorInfo.level, minute: actMinute })}>Reopen from {slotLabel(actMinute)}</button>
-                  : <button className="floor-action" onClick={() => act({ kind: 'close', floor: floorInfo.level, minute: actMinute })}>Close this floor from {slotLabel(actMinute)}</button>
-              )}
-              {report.busiest && (
-                <p className="note">
-                  No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
-                  busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
-                </p>
-              )}
-              <div className="kpis">
-                <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
-                <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
-                <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
-                <div><b>{pct(k.peak)}</b><span>Peak today{k.peak > 0 && `, ${k.peakSlot}`}</span></div>
-              </div>
-            </section>
-
-            {place ? (
+          {explaining ? (
+            <CalculationPanel
+              dayLabel={dayLabel}
+              plan={plan}
+              buffer={FLOOR_BUFFER}
+              office={office}
+              alwaysOpen={manifest.floors.filter((f) => !office.includes(f.level)).map((f) => f.name)}
+              scope={floorInfo ? floorInfo.name : 'Whole building'}
+              k={k}
+              reportLabel={reportLabel}
+              busiest={report.busiest}
+              clockLabel={slotLabel(minute)}
+              wholeDay={wholeDay}
+              runs={runs}
+              shown={shown}
+              yours={yours}
+              slots={occupancy.slots}
+              onClose={closeExplanation}
+            />
+          ) : (
+            <>
               <section>
-                <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
-                <p className="muted">
-                  {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
-                  {place.seats ? ` · ${place.seats} seats` : ''}
-                </p>
-                {place.kind === 'desk' && (
-                  <p className="muted">
-                    {team
-                      ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
-                      : 'Guest desk, no fixed team'}
+                <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
+                <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
+                {floorInfo && office.includes(floorInfo.level) && (
+                  closureAt(closures, floorInfo.level, actMinute)
+                    ? <button className="floor-action" onClick={() => act({ kind: 'open', floor: floorInfo.level, minute: actMinute })}>Reopen from {slotLabel(actMinute)}</button>
+                    : <button className="floor-action" onClick={() => act({ kind: 'close', floor: floorInfo.level, minute: actMinute })}>Close this floor from {slotLabel(actMinute)}</button>
+                )}
+                {report.busiest && (
+                  <p className="note">
+                    No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
+                    busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
                   </p>
                 )}
-                {deskMoves.map((m, i) => (
-                  <p key={i} className="muted move">
-                    {m.from === place.id
-                      ? (m.to ? `${slotLabel(m.minute)}: moved to ${m.to}` : `${slotLabel(m.minute)}: no free desk, went home`)
-                      : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
-                  </p>
-                ))}
-                <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
-                <div className="strip" aria-label="Day timeline">
-                  {occupancy.slots.map((label, i) => {
-                    const s = stateAt(occupancy, day, i, place.id);
-                    return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
-                  })}
+                <div className="kpis">
+                  <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
+                  <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
+                  <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
+                  <div><b>{pct(k.peak)}</b><span>Peak today{k.peak > 0 && `, ${k.peakSlot}`}</span></div>
                 </div>
-                <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
-                <button className="link" onClick={() => setSelected(null)}>Close</button>
               </section>
-            ) : (
-              <FloorList
-                floors={manifest.floors}
-                byFloor={byFloor}
-                closedFrom={closedFrom}
-                heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
-                openLevel={openLevel}
-                day={day}
-                plan={plan}
-                office={office}
-                week={weekPlans}
-                onSelectDay={setDay}
-                onOpenFloor={(level) => { setSelected(null); setView({ mode: 'floor', level }); }}
-                onExplain={openExplanation}
-                explainRef={explainButton}
-              />
-            )}
-          </>
-        )}
+
+              {place ? (
+                <section>
+                  <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
+                  <p className="muted">
+                    {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
+                    {place.seats ? ` · ${place.seats} seats` : ''}
+                  </p>
+                  {place.kind === 'desk' && (
+                    <p className="muted">
+                      {team
+                        ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
+                        : 'Guest desk, no fixed team'}
+                    </p>
+                  )}
+                  {deskMoves.map((m, i) => (
+                    <p key={i} className="muted move">
+                      {m.from === place.id
+                        ? (m.to ? `${slotLabel(m.minute)}: moved to ${m.to}` : `${slotLabel(m.minute)}: no free desk, went home`)
+                        : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
+                    </p>
+                  ))}
+                  <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
+                  <div className="strip" aria-label="Day timeline">
+                    {occupancy.slots.map((label, i) => {
+                      const s = stateAt(occupancy, day, i, place.id);
+                      return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
+                    })}
+                  </div>
+                  <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
+                  <button className="link" onClick={() => setSelected(null)}>Close</button>
+                </section>
+              ) : (
+                <FloorList
+                  floors={manifest.floors}
+                  byFloor={byFloor}
+                  closedFrom={closedFrom}
+                  heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
+                  openLevel={openLevel}
+                  day={day}
+                  plan={plan}
+                  office={office}
+                  week={weekPlans}
+                  onSelectDay={setDay}
+                  onOpenFloor={(level) => { setSelected(null); setView({ mode: 'floor', level }); }}
+                  onExplain={openExplanation}
+                  explainRef={explainButton}
+                />
+              )}
+            </>
+          )}
+        </div>
 
         <footer>
           Building outline: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Surroundings: © OpenStreetMap contributors (ODbL).

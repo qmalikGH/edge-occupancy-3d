@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { closuresOf, type FloorAction } from './actions';
-import { actOn, OPEN_HOURS, ownChanges, ruleActions, RULE_MINUTE, runFigures, sameActions } from './runs';
+import {
+  actOnRun, chooseRun, OPEN_HOURS, ownChanges, resetRun, ruleActions, RULE_MINUTE, runFigures, type RunState, settleRun, shownRun, START, yoursActions,
+} from './runs';
 import type { Manifest, Occupancy, OccupancyDay, Place } from './types';
 
 const close = (floor: number, minute: number): FloorAction => ({ kind: 'close', floor, minute });
 const open = (floor: number, minute: number): FloorAction => ({ kind: 'open', floor, minute });
 const H = 60;
-const isOffice = (f: number) => f >= 2;
 
 describe('ruleActions', () => {
   it('closes exactly the office floors the plan does not keep open, at 06:00', () => {
@@ -23,54 +24,129 @@ describe('ruleActions', () => {
   });
 });
 
+const A = '2026-04-21', B = '2026-04-22', C = '2026-04-23';
+const offices = [2, 3, 4];
+const rule = ruleActions({ open: [3] }, offices); // closes 2 and 4 at 06:00
+const byRule = chooseRun(START, 'rule');
+/** The visitor's clicks on day A, one after the other. */
+const click = (state: RunState, ...actions: FloorAction[]) => actions.reduce((s, a) => actOnRun(s, A, rule, a, offices), state);
+/** All actions of "Yours" on day A; undefined if there is no "Yours". */
+const yours = (state: RunState) => {
+  const own = state.ownByDate.get(A);
+  return own && yoursActions(own, rule, offices);
+};
+
+describe('which run is shown', () => {
+  it('starts with all floors open and keeps the choice on every day', () => {
+    expect(shownRun(START, A)).toBe('open');
+    expect([shownRun(byRule, A), shownRun(byRule, B)]).toEqual(['rule', 'rule']);
+  });
+
+  it('shows "Yours" after the first click, built on the run shown', () => {
+    const onOpen = click(START, close(3, 11 * H));
+    expect(shownRun(onOpen, A)).toBe('yours');
+    expect(yours(onOpen)).toEqual([close(3, 11 * H)]);
+    expect(yours(click(byRule, open(4, 11 * H)))).toEqual([...rule, open(4, 11 * H)]);
+  });
+
+  it('replaces an earlier "Yours" when the visitor acts on another run', () => {
+    const first = click(START, close(3, 11 * H));
+    expect(yours(click(chooseRun(first, 'rule'), open(4, 12 * H)))).toEqual([...rule, open(4, 12 * H)]);
+    // Just looking at another run and back keeps it.
+    expect(yours(chooseRun(chooseRun(first, 'rule'), 'yours'))).toEqual([close(3, 11 * H)]);
+  });
+
+  it('Reset gives the base run, on this day only', () => {
+    const both = actOnRun(click(byRule, open(4, 11 * H)), B, rule, open(2, 9 * H), offices);
+    const reset = resetRun(both, A);
+    expect(yours(reset)).toBeUndefined();
+    expect(shownRun(reset, A)).toBe('rule');
+    expect(reset.ownByDate.has(B)).toBe(true);
+    expect(shownRun(resetRun(click(START, close(3, 11 * H)), A), A)).toBe('open');
+    // Also while another run is shown: the run "Yours" was built on.
+    expect(shownRun(resetRun(chooseRun(both, 'open'), A), A)).toBe('rule');
+  });
+
+  it('falls back to the run "Yours" was built on, on days without own changes', () => {
+    const onA = click(byRule, open(4, 11 * H));
+    expect([shownRun(onA, B), shownRun(onA, A)]).toEqual(['rule', 'yours']);
+    // Day C has a "Yours" built on "all open": after looking at it, other days fall back to "all open".
+    const onC = actOnRun(chooseRun(onA, 'open'), C, rule, close(3, 9 * H), offices);
+    const back = settleRun(chooseRun(onC, 'rule'), A); // at the rule, day A
+    const lookedAtC = settleRun(settleRun(chooseRun(back, 'yours'), A), C);
+    expect([shownRun(lookedAtC, A), shownRun(lookedAtC, B), shownRun(lookedAtC, C)]).toEqual(['yours', 'open', 'yours']);
+    expect(settleRun(lookedAtC, C)).toBe(lookedAtC); // nothing to do: the same object
+  });
+});
+
 describe('own actions on a run', () => {
-  const rule = ruleActions({ open: [3] }, [2, 3, 4]); // closes 2 and 4 at 06:00
-
-  it('adds an action to the run shown', () => {
-    expect(actOn([], close(3, 11 * H), isOffice)).toEqual([close(3, 11 * H)]);
-    expect(actOn(rule, open(4, 11 * H), isOffice)).toEqual([...rule, open(4, 11 * H)]);
-  });
-
   it('takes back the rule’s own close when a floor is reopened at 06:00', () => {
-    expect(actOn(rule, open(4, 6 * H), isOffice)).toEqual([close(2, 6 * H)]);
+    expect(yours(click(byRule, open(4, 6 * H)))).toEqual([close(2, 6 * H)]);
   });
 
-  it('gives the run back when an action is undone at the same minute', () => {
-    const yours = actOn(rule, open(4, 11 * H), isOffice);
-    expect(sameActions(yours, rule)).toBe(false);
-    expect(sameActions(actOn(yours, close(4, 11 * H), isOffice), rule)).toBe(true);
-    const kept = actOn(rule, open(4, 6 * H), isOffice);
-    expect(sameActions(actOn(kept, close(4, 6 * H), isOffice), rule)).toBe(true); // whatever the order of the list
-    expect(sameActions(actOn(actOn([], close(3, 11 * H), isOffice), open(3, 11 * H), isOffice), [])).toBe(true);
+  it('gives the run back when the last action is undone at the same minute, at any time of day', () => {
+    for (const minute of [0, 5 * H, 5.5 * H]) {
+      const undone = click(byRule, close(4, minute), open(4, minute)); // before the rule acts
+      expect([shownRun(undone, A), yours(undone)]).toEqual(['rule', undefined]);
+    }
+    for (const minute of [6 * H, 11 * H]) {
+      const undone = click(byRule, open(4, minute), close(4, minute));
+      expect([shownRun(undone, A), yours(undone)]).toEqual(['rule', undefined]);
+    }
+    const undone = click(START, close(3, 11 * H), open(3, 11 * H));
+    expect([shownRun(undone, A), yours(undone)]).toEqual(['open', undefined]);
   });
 
-  it('names what the visitor changed, in time order', () => {
+  it('brings back what an earlier action had covered, when that one is undone', () => {
+    expect(yours(click(byRule, open(4, 11 * H), close(4, 5 * H), open(4, 5 * H)))).toEqual([...rule, open(4, 11 * H)]);
+    expect(yours(click(START, close(3, 14 * H), close(3, 11 * H), open(3, 11 * H)))).toEqual([close(3, 14 * H)]);
+  });
+
+  it('acts at every click, also where a covered action lies', () => {
+    expect(yours(click(START, close(3, 14 * H), close(3, 11 * H), open(3, 14 * H)))).toEqual([close(3, 11 * H), open(3, 14 * H)]);
+  });
+
+  it('leaves the rule its close at 06:00 when a floor is closed and reopened before that', () => {
+    expect(yours(click(byRule, close(4, 5 * H), open(4, 5.5 * H)))).toEqual([close(4, 5 * H), open(4, 5.5 * H), close(2, 6 * H), close(4, 6 * H)]);
+    // Undoing the first of the two leaves a reopening of an open floor: nothing changed, the rule is back.
+    expect(shownRun(click(byRule, close(4, 5 * H), open(4, 5.5 * H), open(4, 5 * H)), A)).toBe('rule');
+  });
+});
+
+describe('ownChanges: what the visitor changed', () => {
+  const changes = (...actions: FloorAction[]) => ownChanges(rule, yours(click(byRule, ...actions)) ?? rule);
+
+  it('is in time order', () => {
     expect(ownChanges(rule, rule)).toEqual([]);
-    const yours = [open(4, 11 * H), close(3, 14 * H)].reduce((list, a) => actOn(list, a, isOffice), rule);
-    expect(ownChanges(rule, yours)).toEqual([
+    expect(changes(close(3, 14 * H), open(4, 11 * H))).toEqual([
       { kind: 'reopened', floor: 4, minute: 11 * H },
       { kind: 'closed', floor: 3, minute: 14 * H },
     ]);
-    // On the "all open" run.
-    expect(ownChanges([], [close(3, 9 * H), open(3, 10 * H)])).toEqual([
-      { kind: 'closed', floor: 3, minute: 9 * H },
-      { kind: 'reopened', floor: 3, minute: 10 * H },
+    expect(changes(open(4, 6 * H), close(3, 5 * H))).toEqual([
+      { kind: 'closed', floor: 3, minute: 5 * H },
+      { kind: 'kept open', floor: 4, minute: 6 * H },
     ]);
   });
 
   it('says "kept open" for a floor whose close by the rule was taken back', () => {
-    const kept = actOn(rule, open(4, 6 * H), isOffice);
-    expect(ownChanges(rule, kept)).toEqual([{ kind: 'kept open', floor: 4, minute: 6 * H }]);
-    expect(ownChanges(rule, actOn(kept, close(4, 14 * H), isOffice))).toEqual([
+    expect(changes(open(4, 6 * H))).toEqual([{ kind: 'kept open', floor: 4, minute: 6 * H }]);
+    expect(changes(open(4, 6 * H), close(4, 14 * H))).toEqual([
       { kind: 'kept open', floor: 4, minute: 6 * H },
       { kind: 'closed', floor: 4, minute: 14 * H },
+    ]);
+    expect(changes(close(4, 5 * H), open(4, 5.5 * H), open(4, 6 * H))).toEqual([
+      { kind: 'closed', floor: 4, minute: 5 * H },
+      { kind: 'reopened', floor: 4, minute: 5.5 * H },
+      { kind: 'kept open', floor: 4, minute: 6 * H },
     ]);
   });
 
   it('does not say "kept open" when the visitor closed the floor before the rule did', () => {
-    const earlier = actOn(rule, close(4, 5 * H), isOffice); // the close at 06:00 changes nothing any more and goes
-    expect(earlier).toEqual([close(4, 5 * H), close(2, 6 * H)]);
-    expect(ownChanges(rule, earlier)).toEqual([{ kind: 'closed', floor: 4, minute: 5 * H }]);
+    expect(changes(close(4, 5 * H))).toEqual([{ kind: 'closed', floor: 4, minute: 5 * H }]);
+    expect(changes(close(4, 5 * H), open(4, 6 * H))).toEqual([
+      { kind: 'closed', floor: 4, minute: 5 * H },
+      { kind: 'reopened', floor: 4, minute: 6 * H },
+    ]);
   });
 });
 
