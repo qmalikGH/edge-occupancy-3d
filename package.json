@@ -2,6 +2,7 @@
   "name": "edge-occupancy-3d",
   "private": true,
   "version": "0.3.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18 <27"
