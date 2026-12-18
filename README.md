@@ -141,9 +141,10 @@ nobody without a desk and the AI always left some people without one.
 | 150 more people from 09:00 | 0 | 341 to 440 | 4,002 | 3,543 to 3,569 | 12,247 | 16,424 to 17,009 | 86 of 180 |
 | Most people leave early from 14:00 | 0 | 77 to 355 | 2,980 | 2,887 to 2,948 | 15,420 | 17,555 to 17,938 | 93 of 180 |
 
-- **The AI handled the failure itself well.** When the floor failed at 11:00, nobody was left without a desk in any of the 180
-  runs; when it failed at 09:00, 9 people in all 180 together. It reopened just enough floors, and on single days it
-  mostly did better than the rule, which opens more than needed.
+- **The AI mostly handled the failure itself well.** When the floor failed at 11:00, nobody lost their desk through it in any of
+  the 180 runs. When it failed at 09:00, the AI reopened too few floors in 3 of 180 runs: 9 people lost their desk at once, and
+  29 more found none when they arrived in the next two hours. In both cases it did better than the rule on most single days,
+  because the rule opens more floors than needed.
 - **It then closed floors again too early.** Most people without a desk come from later answers that closed floors although
   fewer desks looked free than people had to move (708 of 949 and 1,033 of 1,305 people in the two cases with a failed floor).
 - **It planned too tightly for announced people.** 914 of the 2,085 people without a desk are additional people who came
@@ -159,7 +160,8 @@ setting it did not have before.
 
 - At every full hour from 06:00 to 20:00 the model is shown what the building knows at that minute: the day's bookings,
   what the desk sensors have seen so far, and what its own decisions did. It never sees the future, and it is not told
-  about the rule or its plan. The rule's evening step reads the same numbers.
+  about the rule or its plan. The rule's evening step and its reaction
+  to a disturbance read the same numbers.
 - It answers which floors to close or reopen, with a reason. The simulation refuses what is not possible. The reasons
   are shown as the model wrote them; the numbers in them are its own and can be wrong.
 - Goal of both, in this order: nobody without a desk, few open floor hours, few people who have to move. Both know the

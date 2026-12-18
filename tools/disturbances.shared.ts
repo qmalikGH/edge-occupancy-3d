@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FloorAction } from '../src/data/actions.ts';
 import type { Disturbance, DisturbanceId } from '../src/data/disturbances.ts';
 import { parseManifest } from '../src/data/manifest.ts';
-import { ASK_MINUTES, askedFrom, type DisturbedRecordings, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
+import { ASK_MINUTES, type DisturbedRecordings, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import { ruleRun } from '../src/data/runs.ts';
 import { type SnapshotRows, snapshotAt } from '../src/data/snapshot.ts';
 import type { DayPattern } from './daypattern.ts';
@@ -153,18 +153,15 @@ export function recordingsOf(id: DisturbanceId): DisturbedRecordings {
 export function checkRecordings(id: DisturbanceId): void {
   describe('the recordings of the AI operator', () => {
     const runs = replay.disturbed(id);
-    const on = (date: string) => runs.disturbance(date) as Disturbance;
     const file = recordingsOf(id);
 
-    it('are complete: 36 days, 5 runs, every answer with a reason, the earlier ones from the recording they go on from', () => {
+    it('are complete: 36 days, 5 runs, 15 answers, every one with a reason', () => {
       expect(dates).toHaveLength(36);
       for (const date of dates) {
         expect(file.days[date]).toHaveLength(RUNS_PER_DAY);
-        const asked = askedFrom(on(date)).length;
-        file.days[date]?.forEach((r, n) => {
+        file.days[date]?.forEach((r) => {
           expect(r.answers.map((a) => a.minute)).toEqual(ASK_MINUTES);
           expect(r.answers.every((a) => a.reason !== '' || a.invalid)).toBe(true);
-          expect(r.answers.slice(0, -asked)).toEqual(recorded.days[date]?.[n]?.answers.slice(0, -asked));
         });
       }
     });

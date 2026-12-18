@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ASSUMPTIONS } from './assumptions.ts';
-import { checkDisturbance, dates, replay, type Span, TUESDAY } from './disturbances.shared.ts';
+import { checkDisturbance, dates, manifest, pattern, replay, type Span, TUESDAY } from './disturbances.shared.ts';
+import { buildWorld, simulateDay } from './simulate.ts';
 
 const { earlyLeave } = ASSUMPTIONS.disturbances;
 
@@ -22,8 +23,7 @@ describe('most people leave early', () => {
         if (now === end) continue;
         expect(now).toBeLessThan(end);
         expect(now).toBeGreaterThanOrEqual(earlyLeave.from);
-        // Later only after a late lunch: back for ten minutes.
-        if (now > earlyLeave.to) expect(after.presence.some((r) => r.person_id === person && r.end_min === now && r.end_min - r.start_min === earlyLeave.minutesAfterLunch)).toBe(true);
+        expect(now).toBeLessThanOrEqual(earlyLeave.to);
         if (end > earlyLeave.to + 30) left++;
       }
     }
@@ -47,5 +47,23 @@ describe('most people leave early', () => {
     });
     expect(shorter).toBeGreaterThan(300);
     expect(after.changes).toMatchObject({ moved: 0, withoutDesk: 0, moves: [] });
+  });
+
+  it('lets people at lunch come back for ten minutes first (at 14:00 nobody is at lunch any more, so here it starts at noon)', () => {
+    const noon = { ...earlyLeave, from: 12 * 60, to: 12 * 60 + 15 };
+    const world = buildWorld(manifest, pattern, { ...ASSUMPTIONS, disturbances: { ...ASSUMPTIONS.disturbances, earlyLeave: noon } });
+    const before = simulateDay(world, TUESDAY), after = simulateDay(world, TUESDAY, [], 'early-leave');
+    const rows = (day: typeof before, person: string) => day.presence.filter((r) => r.person_id === person);
+    let cameBack = 0;
+    for (const person of new Set(before.presence.map((r) => r.person_id))) {
+      if (!person) continue;
+      const was = rows(before, person), is = rows(after, person);
+      expect(is).toHaveLength(was.length); // nobody vanishes at lunch
+      const last = is.at(-1);
+      if (!last || last.end_min === was.at(-1)?.end_min || last.end_min <= noon.to) continue;
+      expect(last.end_min - last.start_min).toBe(noon.minutesAfterLunch);
+      cameBack++;
+    }
+    expect(cameBack).toBeGreaterThan(50);
   });
 });

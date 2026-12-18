@@ -143,7 +143,7 @@ Spec: `docs/specs/2026-12-18-disturbances.md`
 - ✅ The app shows how both reacted, works with the visitor's own changes, and adds up all 36 days with the disturbance.
 
 Result: the fixed rule did better in 5 of 5 recordings with every disturbance. It left nobody without a desk; the AI 55 to 492
-people over 36 days, depending on disturbance and recording. The AI dealt well with the failure itself, but closed floors again too
+people over 36 days, depending on disturbance and recording. The AI mostly dealt well with the failure itself, but closed floors again too
 early afterwards and planned too tightly for announced people. On single days it did better in 86 to 130 of 180 runs. So
 "only when something goes wrong" is not the answer either, at least for this model and this instruction. The recording
 cost $4.18, the trial before it $0.05.

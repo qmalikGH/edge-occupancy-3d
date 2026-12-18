@@ -9,25 +9,28 @@ import { aiReactions, answerText, disturbanceName, disturbanceText, RUN_NAME } f
 interface PickerProps {
   /** "Tue 21 Apr" */
   dayLabel: string;
+  /** The choice, and the disturbance in force on the day: the same, except while its recordings are loading. */
+  picked: DisturbanceId | null;
   disturbance: Disturbance | null;
   onPick: (id: DisturbanceId | null) => void;
 }
 
 /** "What goes wrong?": the visitor picks one of the disturbances (src/data/disturbances.ts) or none. */
-export function DisturbancePicker({ dayLabel, disturbance, onPick }: PickerProps) {
+export function DisturbancePicker({ dayLabel, picked, disturbance, onPick }: PickerProps) {
+  const loading = picked !== null && picked !== disturbance?.id;
   return (
     <section className="disturbance">
       <label>
         <span>What goes wrong?</span>
         <select
-          value={disturbance?.id ?? ''} aria-describedby="disturbance-text"
+          value={picked ?? ''} aria-describedby="disturbance-text"
           onChange={(e) => onPick(DISTURBANCE_IDS.find((id) => id === e.target.value) ?? null)}
         >
           <option value="">Nothing</option>
           {DISTURBANCE_IDS.map((id) => <option key={id} value={id}>{disturbanceName(id)}</option>)}
         </select>
       </label>
-      <p id="disturbance-text" className="muted" aria-live="polite">{disturbance && disturbanceText(disturbance, dayLabel)}</p>
+      <p id="disturbance-text" className="muted" aria-live="polite">{loading ? 'Loading…' : disturbance && disturbanceText(disturbance, dayLabel)}</p>
     </section>
   );
 }
@@ -62,8 +65,8 @@ export function Reactions({ disturbance, runs, rule, answers, recording }: React
         {rows.map(({ id, name, steps }) => (
           <div key={id}>
             <dt>{name}</dt>
+            {outage && wasClosed(id) && <dd className="aside">Level {outage.floor} was closed already at {slotLabel(outage.from)}.</dd>}
             {steps.map((s) => <dd key={s.minute}><time>{slotLabel(s.minute)}</time> {s.text}</dd>)}
-            {wasClosed(id) && <dd className="aside">Level {outage?.floor} was closed already.</dd>}
           </div>
         ))}
       </dl>

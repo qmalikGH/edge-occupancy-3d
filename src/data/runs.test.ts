@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { closureAt, closuresOf, type FloorAction, normalizeActions } from './actions';
 import { type DisturbanceId, disturbanceOn } from './disturbances';
 import {
-  actOnRun, type BaseActions, chooseRecording, chooseRun, EVENING_MINUTE, eveningPlan, morningActions, OPEN_HOURS, ownChanges, resetRun, RULE_MINUTE, ruleRun, runFigures, type RunState,
+  actOnRun, type BaseActions, chooseRecording, chooseRun, dayKey, EVENING_MINUTE, eveningPlan, morningActions, OPEN_HOURS, ownChanges, resetRun, RULE_MINUTE, ruleRun, runFigures, type RunState,
   settleRun, shownRun, START, yoursActions,
 } from './runs';
 import type { FloorSnapshot } from './snapshot';
@@ -147,6 +147,20 @@ describe('which run is shown', () => {
     const lookedAtC = settleRun(settleRun(chooseRun(back, 'yours'), A), C);
     expect([shownRun(lookedAtC, A), shownRun(lookedAtC, B), shownRun(lookedAtC, C)]).toEqual(['yours', 'open', 'yours']);
     expect(settleRun(lookedAtC, C)).toBe(lookedAtC); // nothing to do: the same object
+  });
+});
+
+describe('own changes on a day with a disturbance', () => {
+  it('belong to this disturbance: not to the undisturbed day or another one, and they are still there when it is picked again', () => {
+    const fails = dayKey(A, { id: 'floor-fails' }), leaves = dayKey(A, { id: 'early-leave' }), undisturbed = dayKey(A, null);
+    expect(undisturbed).toBe(A);
+    const state = actOnRun(byRule, fails, bases, close(3, 12 * H), offices);
+    expect([fails, leaves, undisturbed].map((key) => shownRun(state, key))).toEqual(['yours', 'rule', 'rule']);
+    const both = actOnRun(state, undisturbed, bases, open(2, 10 * H), offices);
+    expect(both.ownByDate.get(fails)?.actions).toEqual([close(3, 12 * H)]);
+    expect(both.ownByDate.get(undisturbed)?.actions).toEqual([open(2, 10 * H)]);
+    expect([fails, leaves, undisturbed].map((key) => shownRun(resetRun(both, undisturbed), key))).toEqual(['rule', 'rule', 'rule']);
+    expect(shownRun(chooseRun(resetRun(both, undisturbed), 'yours'), fails)).toBe('yours');
   });
 });
 

@@ -171,7 +171,7 @@ function afterClick(base: readonly FloorAction[], own: readonly FloorAction[], c
 
 /**
  * The run the visitor picked and their own changes per day (useRuns.ts keeps it in memory). The functions below take the day
- * as a key: the date, with a disturbance the date and its id, so own changes belong to one of the two.
+ * as a key, see dayKey.
  */
 export interface RunState {
   /** The run to show on days without own changes. */
@@ -182,6 +182,9 @@ export interface RunState {
   own: boolean;
   ownByDate: ReadonlyMap<string, Own>;
 }
+
+/** Own changes belong to a day with one disturbance, or without any. */
+export const dayKey = (date: string, disturbance: Pick<Disturbance, 'id'> | null) => (disturbance ? `${date} ${disturbance.id}` : date);
 
 export const START: RunState = { base: 'open', recording: 1, own: false, ownByDate: new Map() };
 

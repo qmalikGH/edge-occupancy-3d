@@ -173,7 +173,7 @@ function DisturbanceExplained({ dayLabel, disturbance }: { dayLabel: string; dis
         <li>{disturbanceText(disturbance, dayLabel)}</li>
         {outage && (
           <>
-            <li>It is the same floor in every run. If a run had it closed already, nobody there has to move.</li>
+            <li>It is the same floor in every run; if two floors have the most bookings, the lower one. If a run had it closed already, nobody there has to move.</li>
             <li>
               A floor without power is like a closed floor (see below), only nobody can reopen it. Floors opened at the same
               minute already count when its people look for a free desk. It does not count as open in the open floor hours.
@@ -190,7 +190,7 @@ function DisturbanceExplained({ dayLabel, disturbance }: { dayLabel: string; dis
           </li>
         )}
         {report.kind === 'early-leave' && (
-          <li>Their bookings end when they leave. Bookings of people who never came run on: the building cannot know. Meeting rooms and guests on level 1 are not affected.</li>
+          <li>Their bookings end with the half hour in which they leave. Bookings of people who never came run on: the building cannot know. Meeting rooms and guests on level 1 are not affected.</li>
         )}
         <li>Before {slotLabel(report.minute)} the day is exactly the one without a disturbance.</li>
       </ol>
@@ -249,7 +249,7 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, disturbance, rea
         </li>
         {reactions.map((r) => (
           <li key={r.minute}>
-            {RUN_NAME.rule}, told about the disturbance: at {slotLabel(r.minute)}, {WHY[r.report.kind]}. {neededText(r)} Result:{' '}
+            {RUN_NAME.rule}, because of the disturbance: at {slotLabel(r.minute)}, {WHY[r.report.kind]}. {neededText(r)} Result:{' '}
             {lower(answerText({ close: r.closed, open: r.opened }))}.
           </li>
         ))}

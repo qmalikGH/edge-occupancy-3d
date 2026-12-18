@@ -35,7 +35,7 @@ reaction" replays the recordings of step 7 although the disturbance happens; the
 | None (step 7) | – | – | 3,303 / 12,143 / 0 |
 | A floor fails at 11:00 | 3,155 | 4,305 to 5,199 | 3,695 / 15,134 / 0 |
 | A floor is out, 09:00 to 13:00 | not measured | not measured | 3,670 / 15,005 / 0 |
-| 150 more people from 09:00 | about 3,250 | about 3,550 to 4,340 | 4,002 / 12,247 / 0 |
+| 150 more people from 09:00 | about 3,250 | about 3,590 to 4,400 | 4,002 / 12,247 / 0 |
 | Most people leave early | 0 | 0 to 158 | 2,980 / 15,420 / 0 |
 
 So reacting matters a lot in the first three cases, and a simple rule is able to do it.
@@ -248,16 +248,20 @@ Decided while planning, for Q's OK with this plan: recording before the app is f
 Done differently from the plan, or added while building:
 
 - The trial went well, so neither the instruction nor the wording of the news was changed after it (Q, 2026-12-18).
-- "How they reacted" shows the AI's answer at the hour of the news and, if that changed nothing, its first change after it.
+- "How they reacted" shows the AI's answer at the hour of the news. If that changed nothing, it shows its first later answer
+  that does what the news calls for: closing when people leave early, otherwise reopening. An ordinary closing in the
+  afternoon is not shown as a reaction (after the review; section 5 says "its first change from the news on").
+- A picked disturbance comes into force when its recordings are there, so nothing jumps; after ten seconds without them it
+  works without the AI column, and the next pick tries again (after the review).
 - The recording stopped at the very end, when it wrote the files: the parser took a floor that had come back for still closed. All
   720 runs were kept; the parser was fixed (with a test) and the files were written without asking the model again.
 
 Result: 720 runs, none restarted, no refused answer, $4.18 (trial $0.05). Over all days the rule did better in 5 of 5
 recordings with every disturbance: nobody without a desk, the AI 55 to 266 people (a floor fails), 78 to 492 (a floor is out), 341 to 440
 (more people) and 77 to 355 (leaving early). The AI needed fewer floor hours in every case and moved more people. On single
-days it did better in 130, 115, 86 and 93 of 180 runs. Hardly anybody lost their desk at the failure itself (0 and 9
-people in 180 runs each); most did when the AI closed floors again although fewer desks looked free than people had to
-move. Part of the people were without a desk before the report, in the recording the run goes on from (95, 95, 95 and 400 in all
+days it did better in 130, 115, 86 and 93 of 180 runs. Few people lost their desk through the failure itself: nobody at 11:00;
+at 09:00 9 people at once and 29 who arrived in the next two hours, in 3 of 180 runs. Most did when the AI closed floors again
+although fewer desks looked free than people had to move. Part of the people were without a desk before the report, in the recording the run goes on from (95, 95, 95 and 400 in all
 180 runs together); without them the rule is still ahead in every recording.
 
 ## Done when
@@ -330,25 +334,23 @@ Must fix, confirmed, fixed:
 Refuted: none completely. "How they reacted" listing a later closing as the AI's reaction does what section 5 says; the
 tooltip of the fixed rule is incomplete, not wrong; "told about the disturbance: at 16:00" is ambiguous, not wrong.
 
-Optional, confirmed, left for Q:
+Optional, confirmed, fixed afterwards because Q asked for it:
 
-- README and ROADMAP are a little too kind to the AI: when a floor failed at 09:00, 9 people lost their desk at that minute, but 29 more
-  who arrived in the next two hours found none, in 3 of 180 runs. "Just enough floors" is not true there.
-- Texts in the app: "No change, then at 17:00 closed Level 9" reads like a reaction although it is an ordinary closing; "Level 7
-  was closed already" stands after the 13:00 line but is about 09:00; the column tooltips do not mention the disturbance; the view over
-  all days does not say that another floor fails every day; on 4 days two floors have the most bookings and the app does
-  not say that the lower one is taken; "Nobody can reopen it before."; bookings end with the half hour, not when people leave.
-- The failed floor lights up while the cleaning crew is there, like any closed floor, although it has no power.
-- While the recordings of a disturbance load for the first time, "All open" is shown instead of the AI; after a failed download
-  they are not asked for again until the page is reloaded.
-- `docs/DATA_CONTRACT.md` describes "All open" as without actions, 195 hours and 0 moved, which is only true without a failed floor;
-  one line (and the comment in `src/data/snapshot.ts`) names only the evening step as reading the snapshot. The table under
-  "Why" says 3,550 to 4,340 where the final simulation gives 3,594 to 4,395.
-- `tools/operate.ts`: after recording `ai-runs.json` again, finished runs with a disturbance are not compared with it, and writing the files
-  stops with an error; the estimate of the dry run `--trial --disturbances` is too low. The limit is not affected.
-- No test covers that own changes belong to one disturbance, the check of the disturbance figures in `loadRunFiles`, and the refusal
-  to go on from a recording with refused answers. "Back from lunch for ten minutes" applies to nobody on the 36 days, so its test
-  line never runs. One comparison in the recordings tests cannot fail.
+- README, ROADMAP and the "Result" above were a little too kind to the AI about the failure at 09:00. They now give the 29 people who
+  arrived in the next two hours, too.
+- Texts in the app: an ordinary closing in the afternoon no longer reads like a reaction; "was closed already" names its time and
+  stands first; the column tooltips are right with a disturbance; the view over all days says that the disturbance happens on
+  every day and that another floor can fail; the lower one of two equally booked floors; "before then"; bookings end with the half
+  hour; "because of the disturbance" instead of "told about the disturbance".
+- A floor without power stays dark in the evening, also while the cleaning crew is there.
+- A picked disturbance comes into force when its recordings are there, instead of showing "All open" for a moment; a failed download is
+  tried again with the next pick.
+- `docs/DATA_CONTRACT.md` and the comment in `src/data/snapshot.ts`: "All open" with a failed floor, and the rule's reaction reads the
+  snapshot, too. The figure under "Why" for 150 more people comes from the final simulation.
+- `tools/operate.ts` sets finished runs aside when the recording they go on from has been replaced (tried with a changed copy: 288 of
+  720), and the estimate for the trial is right.
+- New tests: own changes belong to one disturbance, `loadRunFiles`, refused answers in the recording to go on from, and "back from
+  lunch for ten minutes" (with the disturbance at noon; at 14:00 it applies to nobody). A comparison that could not fail is gone.
 
-Not checked: a real phone, a real screen reader. The two fixes were tested by the session that made them, not reviewed again by the
+Not checked: a real phone, a real screen reader. All fixes were tested by the session that made them, not reviewed again by the
 agents.

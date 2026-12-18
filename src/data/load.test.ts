@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadDisturbed } from './load';
+import { DISTURBANCE_IDS } from './disturbances';
+import { loadDisturbed, loadRunFiles } from './load';
 import { ASK_MINUTES, type Recordings, RUNS_PER_DAY } from './recordings';
 import type { Occupancy } from './types';
 
@@ -23,7 +24,7 @@ const file = (close: number[] = []) => ({
 afterEach(() => vi.unstubAllGlobals());
 /** The server gives this; undefined: not found. */
 const serve = (body: string | undefined) => {
-  const fetch = vi.fn(async (_url: string) => new Response(body ?? '', { status: body === undefined ? 404 : 200 }));
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(body ?? '', { status: body === undefined ? 404 : 200 }));
   vi.stubGlobal('fetch', fetch);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   return fetch;
@@ -35,7 +36,8 @@ describe('loadDisturbed', () => {
   it('loads the file of the disturbance and joins it with the recordings it goes on from', async () => {
     const fetch = serve(JSON.stringify(file([3])));
     const r = await load();
-    expect(fetch.mock.calls).toEqual([['./ai-runs-floor-fails.json']]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['./ai-runs-floor-fails.json']);
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal); // the app does not wait for ever
     expect(r?.days['2026-04-21']?.[0]?.answers).toHaveLength(ASK_MINUTES.length);
   });
 
@@ -44,5 +46,32 @@ describe('loadDisturbed', () => {
       serve(body);
       expect(await load()).toBeNull();
     }
+  });
+});
+
+describe('loadRunFiles', () => {
+  const day = { '2026-04-21': { open: figures, rule: figures } };
+  const complete = { synthetic: true, days: day, disturbances: Object.fromEntries(DISTURBANCE_IDS.map((id) => [id, day])) };
+  const load = async (figuresFile: unknown, recordingsFile: unknown = recordings) => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.endsWith('run-figures.json') ? figuresFile : recordingsFile)));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return loadRunFiles('./', occupancy);
+  };
+
+  it('loads the recordings and the figures over all days', async () => {
+    expect(await load(complete)).toEqual({ recordings, figures: complete });
+  });
+
+  it('takes the figures only when they are complete, with every disturbance on every open day', async () => {
+    for (const id of DISTURBANCE_IDS) {
+      expect((await load({ ...complete, disturbances: { ...complete.disturbances, [id]: {} } })).figures).toBeNull();
+    }
+    expect((await load({ ...complete, disturbances: undefined })).figures).toBeNull();
+    expect((await load({ ...complete, days: {} })).figures).toBeNull();
+  });
+
+  it('does without one of the two files, not without both', async () => {
+    expect(await load(complete, { version: 2 })).toEqual({ recordings: null, figures: complete });
+    expect(await load(null)).toEqual({ recordings, figures: null });
   });
 });

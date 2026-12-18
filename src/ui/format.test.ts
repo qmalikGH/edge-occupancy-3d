@@ -65,7 +65,7 @@ describe('what goes wrong, in words', () => {
   it('says what happens on the day: which floor, when, how many', () => {
     expect(DISTURBANCE_IDS.map((id) => disturbanceText(on(id), 'Tue 21 Apr'))).toEqual([
       'Level 5, the floor with the most bookings on Tue 21 Apr, has no power from 11:00 until the end of the day. Nobody can reopen it.',
-      'Level 5, the floor with the most bookings on Tue 21 Apr, has no power from 09:00 to 13:00. Nobody can reopen it before.',
+      'Level 5, the floor with the most bookings on Tue 21 Apr, has no power from 09:00 to 13:00. Nobody can reopen it before then.',
       'A neighbouring building is shut: 150 people without a booking arrive between 09:00 and 10:30. The building is told at 08:00.',
       'Storm warning at 14:00: 70% of the people go home between 14:00 and 15:30.',
     ]);
@@ -75,9 +75,12 @@ describe('what goes wrong, in words', () => {
   it('says what the AI did about each report: at once, later or not at all', () => {
     const answer = (hour: number, close: number[] = [], open: number[] = []) => ({ minute: hour * 60, close, open, reason: '' });
     const { reports } = on('floor-out'); // 09:00 and 13:00
-    expect(aiReactions(reports, [answer(8, [2]), answer(9, [], [11]), answer(12, [11]), answer(13), answer(16, [3])])).toEqual([
-      { minute: 540, text: 'Reopened Level 11' }, { minute: 780, text: 'No change, then at 16:00 closed Level 3' },
+    expect(aiReactions(reports, [answer(8, [2]), answer(9, [], [11]), answer(12, [11]), answer(13), answer(14, [3], [5])])).toEqual([
+      { minute: 540, text: 'Reopened Level 11' }, { minute: 780, text: 'No change, then at 14:00 closed Level 3, reopened Level 5' },
     ]);
+    // Closing a floor in the afternoon is no reaction to a failure, but it is when people leave early.
+    expect(aiReactions(reports, [answer(9), answer(11, [3]), answer(13), answer(16, [3])]).map((r) => r.text)).toEqual(['No change', 'No change']);
+    expect(aiReactions(on('early-leave').reports, [answer(13, [2]), answer(14), answer(15, [3])])).toEqual([{ minute: 840, text: 'No change, then at 15:00 closed Level 3' }]);
     // A change after the next report belongs to that one.
     expect(aiReactions(reports, [answer(9), answer(10), answer(13, [], [5])]).map((r) => r.text)).toEqual(['No change', 'Reopened Level 5']);
   });

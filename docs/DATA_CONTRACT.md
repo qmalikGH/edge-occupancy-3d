@@ -240,7 +240,7 @@ desks in use now, desks whose booking is running but nobody is there, desks that
 many of those were used earlier, desks without sensor data, desks wanted for the rest of the day (in use, or with a booking
 running or still to come); plus the people moved and left without a desk up to t. Bookings
 are known in the morning. Nothing in it depends on what happens after t: a test cuts everything later from the rows of all 36
-days and gets the same numbers. The fixed rule's evening step and the AI operator read only this.
+days and gets the same numbers. The fixed rule's evening step, its reaction to a disturbance and the AI operator read only this.
 
 "Looks free" is more than the simulation's "free": the building cannot know who is at lunch or who will still come without a
 booking.
@@ -250,7 +250,7 @@ booking.
 A **run** is a list of actions applied to the unchanged day (`src/data/runs.ts`); the app compares the runs of the
 selected day and shows one of them.
 
-- **All open:** no actions, the day as in the tables.
+- **All open:** no actions, the day as in the tables. Only a failed floor closes, and opens again as soon as it can be used.
 - **Fixed rule**, two steps, nothing in between:
   1. At 06:00 (`earliestArrival` in `tools/assumptions.ts`, before anybody can arrive) it closes every office floor the
      floors-needed plan of the unchanged day does not keep open. The bookings of the closed floors move at 06:00, people
@@ -275,8 +275,8 @@ The settings of the rule (20%, 18:00, 10%) were chosen by trying them on the sam
 Figures of a run:
 
 - **open floor hours** = the hours each office floor is open between 06:00 and 21:00 (`earliestArrival` to
-  `latestDeparture`), added up; all open: 13 × 15 = 195;
-- **moved** and **without a desk** = the counts in `DayChanges` above; all open: 0;
+  `latestDeparture`), added up; all open: 13 × 15 = 195, less when a floor fails;
+- **moved** and **without a desk** = the counts in `DayChanges` above; all open: 0, unless a floor fails;
 - **fullest half hour** = the highest share, over the half hours from 06:00 to 21:00, of office desks in state `1`, `2`
   or `3` among those not `x` or `-` (the first one on a tie). A booked desk counts when it is empty, too: nobody else
   can take it.

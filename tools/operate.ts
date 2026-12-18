@@ -108,16 +108,19 @@ const all: Job[] = published
   : days.flatMap((day) => Array.from({ length: runsPerDay }, (_, i): Job => (
     { key: `${day.date}#${i + 1}`, day, runs: replay, before: null, questions: ASK_MINUTES.length })));
 
-// Runs recorded on an earlier version of the simulation do not count any more. They stay in the file, set aside.
+// Runs recorded on an earlier version of the simulation do not count any more, and neither do runs that went on from a recording
+// that has been replaced. They stay in the file, set aside.
 if (mode === 'record') {
-  const outdated = all.filter(({ day, key, runs }) => own[key] && !stillFits(own[key].recording, day, runs));
+  const earlier = (r: Recording, questions: number) => JSON.stringify(r.answers.slice(0, -questions));
+  const outdated = all.filter(({ day, key, runs, before, questions }) => own[key]
+    && (!stillFits(own[key].recording, day, runs) || (before && earlier(own[key].recording, questions) !== earlier(before, questions))));
   if (outdated.length > 0) {
     const aside = (finished[`${version} outdated ${new Date().toISOString()}`] = {} as Record<string, Finished>);
     for (const { key } of outdated) {
       aside[key] = own[key] as Finished;
       delete own[key];
     }
-    console.log(`${outdated.length} finished runs no longer fit the simulation and have to be recorded again.`);
+    console.log(`${outdated.length} finished runs no longer fit the simulation or the recordings they go on from, and have to be recorded again.`);
   }
 }
 
@@ -128,11 +131,11 @@ const questions = jobs.reduce((s, j) => s + j.questions, 0);
 console.log(`${MODEL.name}, instruction ${version}. ${mode === 'trial' ? 'Trial' : 'Recording'}${disturbed ? ' with disturbances' : ''}: ${jobs.length} runs, ${questions} questions.`);
 console.log(`Spent so far: $${spent.toFixed(4)} of at most $${LIMIT}.`);
 // What earlier runs of the same kind cost per question (with a disturbance the earlier hours are sent, but not asked).
-const askedIn = new Map(all.map((j) => [j.key, j.questions]));
+const askedWith = new Map<string | undefined, number>(DISTURBANCE_IDS.map((id) => [id, askedFrom(replay.disturbed(id).disturbance(dates[0] ?? '') as Disturbance).length]));
 const measured = [
   ...Object.values(finished).flatMap((runs) => Object.entries(runs)).filter(([key]) => key.includes('/') === disturbed),
   ...readJson<{ key?: string; date: string; usd: number }[]>(TRIAL, []).map((t) => [t.key ?? `${t.date}#1`, t] as const),
-].map(([key, r]) => ({ usd: r.usd, questions: askedIn.get(key) ?? ASK_MINUTES.length }));
+].map(([key, r]) => ({ usd: r.usd, questions: askedWith.get(key.split('/')[0]) ?? ASK_MINUTES.length }));
 if (measured.length === 0) console.log(`Estimate: $${(questions * 0.0006).toFixed(2)}, from the recording of the undisturbed days.`);
 else {
   const each = measured.reduce((s, m) => s + m.usd, 0) / measured.reduce((s, m) => s + m.questions, 0);

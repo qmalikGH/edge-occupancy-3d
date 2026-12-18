@@ -182,6 +182,16 @@ describe('a day on which something goes wrong', () => {
     });
   });
 
+  it('does not go on from a recording with refused answers: they were not stored, so the conversation would be another one', async () => {
+    const before = await runDay(tuesday, replay, script({ '09:00': [decide([1], []), decide([14], [])] }).send);
+    expect(before.answers[3]?.refused).toBe(1);
+    const { send, requests } = script({});
+    await expect(runDay(tuesday, replay.disturbed('floor-fails'), send, before)).rejects.toThrow(/refused answers/);
+    expect(requests).toEqual([]);
+    // Refused after the news: those hours are asked again anyway.
+    expect((await runDay(tuesday, replay.disturbed('more-people'), send, before)).answers).toHaveLength(15);
+  });
+
   it('brings the news once, at its hour, and never before', async () => {
     const at: Record<DisturbanceId, number[]> = { 'floor-fails': [660], 'floor-out': [540, 780], 'more-people': [480], 'early-leave': [840] };
     for (const id of DISTURBANCE_IDS) {

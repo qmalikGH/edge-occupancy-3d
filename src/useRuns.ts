@@ -11,7 +11,7 @@ import { type Disturbance, openActions, withOutage } from './data/disturbances';
 import type { FloorPlan } from './data/floorsNeeded';
 import { type Recording, recordingActions, type Recordings } from './data/recordings';
 import {
-  actOnRun, type BaseActions, type BaseRun, chooseRecording, chooseRun, type OwnChange, ownChanges, type Reaction, resetRun, type RunFigures, runFigures, type RunId,
+  actOnRun, type BaseActions, type BaseRun, chooseRecording, chooseRun, dayKey, type OwnChange, ownChanges, type Reaction, resetRun, type RunFigures, runFigures, type RunId,
   ruleRun, settleRun, shownRun, START, yoursActions,
 } from './data/runs';
 import type { Manifest, Occupancy, OccupancyDay } from './data/types';
@@ -68,8 +68,7 @@ export function useRuns(
   const baseline = loaded?.occupancy ?? null;
   const day = baseline?.days[dayIndex];
   const date = day?.date ?? '';
-  /** The visitor's own changes belong to the day with this disturbance. */
-  const key = disturbance ? `${date} ${disturbance.id}` : date;
+  const key = dayKey(date, disturbance);
   const own = state.ownByDate.get(key);
   useEffect(() => setState((s) => settleRun(s, key)), [state, key]);
 

@@ -72,7 +72,7 @@ export function disturbanceText({ reports: [report] }: Disturbance, dayLabel: st
       const floor = `Level ${report.floor}, the floor with the most bookings on ${dayLabel}, has no power`;
       return report.until === null
         ? `${floor} from ${slotLabel(report.minute)} until the end of the day. Nobody can reopen it.`
-        : `${floor} from ${slotLabel(report.minute)} to ${slotLabel(report.until)}. Nobody can reopen it before.`;
+        : `${floor} from ${slotLabel(report.minute)} to ${slotLabel(report.until)}. Nobody can reopen it before then.`;
     }
     case 'back': return '';
     case 'more-people':
@@ -80,6 +80,11 @@ export function disturbanceText({ reports: [report] }: Disturbance, dayLabel: st
     case 'early-leave':
       return `Storm warning at ${slotLabel(report.minute)}: ${pct(report.share)} of the people go home between ${slotLabel(report.from)} and ${slotLabel(report.to)}.`;
   }
+}
+
+/** The same, for the view over all days. */
+export function everyDayText({ outage }: Disturbance): string {
+  return `With this disturbance on every day.${outage ? ' The floor that fails is the one with the most bookings of each day, so it is not always the same.' : ''}`;
 }
 
 /** A report in a few words, for the AI's list of decisions. */
@@ -95,14 +100,16 @@ export function reportText(report: Report): string {
 export const lower = (text: string) => text[0]?.toLowerCase() + text.slice(1);
 
 /**
- * What the AI did about each report: its answer at that hour, or, if that changed nothing, its first change before the next
- * report. "Reopened Level 11" · "No change, then at 15:00 closed Level 8".
+ * What the AI did about each report: its answer at that hour. If that changed nothing, the first later answer (before the next
+ * report) that does what the report calls for: closing floors when people leave early, otherwise reopening. An ordinary
+ * closing in the afternoon is no reaction. "Reopened Level 11" · "No change, then at 15:00 closed Level 8" · "No change".
  */
 export function aiReactions(reports: readonly Report[], answers: readonly Answer[]): { minute: number; text: string }[] {
   return reports.map((report, i) => {
     const until = reports[i + 1]?.minute ?? Infinity;
     const own = answers.filter((a) => a.minute >= report.minute && a.minute < until);
-    const first = own.find((a) => a.close.length + a.open.length > 0);
+    const now = own.find((a) => a.minute === report.minute && a.close.length + a.open.length > 0);
+    const first = now ?? own.find((a) => (report.kind === 'early-leave' ? a.close : a.open).length > 0);
     const text = !first ? 'No change' : first.minute === report.minute ? answerText(first) : `No change, then at ${slotLabel(first.minute)} ${lower(answerText(first))}`;
     return { minute: report.minute, text };
   });

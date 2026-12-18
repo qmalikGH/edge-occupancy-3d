@@ -19,8 +19,8 @@ export async function loadOccupancy(base: string, manifest: Manifest): Promise<{
   };
 }
 
-async function json(url: string): Promise<unknown> {
-  const res = await fetch(url);
+async function json(url: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(url, signal && { signal });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.json();
 }
@@ -56,14 +56,17 @@ export async function loadRunFiles(base: string, occupancy: Occupancy): Promise<
   return { recordings, figures };
 }
 
+/** The app waits for these recordings before it shows the disturbance, so not for ever. */
+const LONGEST_WAIT_MS = 10_000;
+
 /**
  * The AI's recordings of the days with a disturbance, loaded when the visitor picks it. They go on from `recordings`.
- * Null when the file is missing or damaged: the disturbance then works without the "AI" column.
+ * Null when the file is missing, damaged or does not come: the disturbance then works without the "AI" column.
  */
 export async function loadDisturbed(base: string, id: DisturbanceId, recordings: Recordings, occupancy: Occupancy): Promise<DisturbedRecordings | null> {
   const office = officeFloors(occupancy);
   try {
-    return parseDisturbed(await json(`${base}ai-runs-${id}.json`), id, recordings, (date) => disturbanceOn(id, floorDemand(occupancy, date, office)), office, openDays(occupancy));
+    return parseDisturbed(await json(`${base}ai-runs-${id}.json`, AbortSignal.timeout(LONGEST_WAIT_MS)), id, recordings, (date) => disturbanceOn(id, floorDemand(occupancy, date, office)), office, openDays(occupancy));
   } catch (e) {
     console.warn(`No AI recordings with a disturbance. ${(e as Error).message}`);
     return null;

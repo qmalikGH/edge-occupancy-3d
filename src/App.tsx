@@ -12,7 +12,7 @@ import { AiDecisions } from './ui/AiDecisions';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { DisturbancePicker, Reactions } from './ui/Disturbance';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
-import { fmtDate, pct } from './ui/format';
+import { everyDayText, fmtDate, pct } from './ui/format';
 import { RunComparison } from './ui/RunComparison';
 import { useRuns } from './useRuns';
 import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
@@ -74,8 +74,10 @@ export function App() {
   const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
   /** The recorded AI runs and the figures over all days; the app works without them. */
   const [runFiles, setRunFiles] = useState<RunFiles>({ recordings: null, figures: null });
-  /** What goes wrong, on every day the visitor looks at; null: nothing. */
+  /** What goes wrong, on every day the visitor looks at; null: nothing. Comes into force once its recordings are there. */
+  const [pickedDisturbance, setPickedDisturbance] = useState<DisturbanceId | null>(null);
   const [disturbanceId, setDisturbanceId] = useState<DisturbanceId | null>(null);
+  const lastPick = useRef<DisturbanceId | null>(null);
   /** The AI's recordings per disturbance, loaded when it is picked; null: missing or damaged. */
   const [disturbedRuns, setDisturbedRuns] = useState<Partial<Record<DisturbanceId, DisturbedRecordings | null>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -148,20 +150,21 @@ export function App() {
     () => (baseline && disturbanceId && !baseline.days[day]?.closed ? disturbanceOn(disturbanceId, floorDemand(baseline, baseline.days[day]?.date ?? '', office)) : null),
     [baseline, disturbanceId, day, office],
   );
-  useEffect(() => {
-    const recordings = runFiles.recordings;
-    if (!disturbanceId || !recordings || !baseline || disturbanceId in disturbedRuns) return;
-    let wanted = true;
-    void loadDisturbed(BASE, disturbanceId, recordings, baseline).then((r) => { if (wanted) setDisturbedRuns((x) => ({ ...x, [disturbanceId]: r })); });
-    return () => { wanted = false; };
-  }, [disturbanceId, runFiles, baseline, disturbedRuns]);
   const ai = disturbanceId ? (disturbedRuns[disturbanceId] ?? null) : runFiles.recordings;
-  const aiLoading = disturbanceId !== null && runFiles.recordings !== null && !(disturbanceId in disturbedRuns);
-  const pickDisturbance = useCallback((id: DisturbanceId | null) => {
+  const pickDisturbance = useCallback(async (id: DisturbanceId | null) => {
+    setPickedDisturbance(id);
+    lastPick.current = id;
+    // First the recordings, then everything switches at once. A failed download is tried again with the next pick.
+    const { recordings } = runFiles;
+    if (id && recordings && baseline && !disturbedRuns[id]) {
+      const loaded = await loadDisturbed(BASE, id, recordings, baseline);
+      setDisturbedRuns((x) => ({ ...x, [id]: loaded }));
+      if (lastPick.current !== id) return;
+    }
     setDisturbanceId(id);
     // To the minute it can be seen; at 21:30, when the app starts, nothing of it is left.
     if (id) setMinute(disturbanceOn(id, []).visibleFrom);
-  }, []);
+  }, [runFiles, baseline, disturbedRuns]);
 
   // Who runs the building: the runs of the selected day. Everything below reads `occupancy`, in which the selected day
   // is the shown run's (src/useRuns.ts). "Floors needed" above stays the morning plan of the unchanged day.
@@ -197,9 +200,11 @@ export function App() {
   const floorLights = useMemo(() => {
     if (!manifest || !occupancy) return new Map<number, number>();
     const lights = activityByFloor(occupancy, day, slot, manifest);
-    for (const f of cleaningAt(occupancy.cleaning[day] ?? [], minute)) lights.set(f, Math.max(lights.get(f) ?? 0, CLEANING_LIGHT));
+    for (const f of cleaningAt(occupancy.cleaning[day] ?? [], minute)) {
+      if (!isOut(disturbance?.outage, f, minute)) lights.set(f, Math.max(lights.get(f) ?? 0, CLEANING_LIGHT)); // no power, no light
+    }
     return lights;
-  }, [manifest, occupancy, day, slot, minute]);
+  }, [manifest, occupancy, day, slot, minute, disturbance]);
 
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
@@ -431,7 +436,7 @@ export function App() {
 
       <aside className="side">
         <div className="side-body">
-          <DisturbancePicker dayLabel={dayLabel} disturbance={disturbance} onPick={pickDisturbance} />
+          <DisturbancePicker dayLabel={dayLabel} picked={pickedDisturbance} disturbance={disturbance} onPick={(id) => void pickDisturbance(id)} />
           <RunComparison
             dayLabel={dayLabel}
             runs={runs}
@@ -441,9 +446,8 @@ export function App() {
             ai={ai}
             recordings={recordings}
             recording={recording}
-            aiMissing={aiLoading ? 'Loading the recordings of the AI operator…' : 'The recordings of the AI operator could not be loaded.'}
             allDays={(disturbanceId ? runFiles.figures?.disturbances[disturbanceId] : runFiles.figures?.days) ?? null}
-            disturbed={disturbanceId !== null}
+            everyDay={disturbance && everyDayText(disturbance)}
             onChoose={choose}
             onRecording={chooseRecording}
             onReset={reset}

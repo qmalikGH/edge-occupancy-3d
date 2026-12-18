@@ -1,8 +1,8 @@
 /**
  * What the building knows at one minute of the day, per office floor: the bookings, and what the desk sensors have
- * seen so far. Whoever runs the building during the day reads only this (roadmap step 7): the evening step of the fixed
- * rule (runs.ts) and the AI operator (tools/operator.ts). So neither can know more than the other, and neither can see
- * the future: nothing here depends on what happens after that minute (tested on every open day).
+ * seen so far. Whoever runs the building during the day reads only this (roadmap step 7): the fixed rule, for its evening
+ * step and when something goes wrong (runs.ts), and the AI operator (tools/operator.ts). So neither can know more than the
+ * other, and neither can see the future: nothing here depends on what happens after that minute (tested on every open day).
  *
  * No imports with values, so tools/ can run this file directly in Node.
  */
