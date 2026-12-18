@@ -53,11 +53,11 @@ change; use agents in this session for independent reading and reviewing.
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, the fixed rule, AI operator and recordings, legal page
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, disturbances, the fixed rule, AI operator and recordings, legal page
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables, meta.json and run-figures.json to public/data/ (git-ignored, deterministic)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
-npm run operate -- --trial | --record   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
+npm run operate -- --trial | --record [--disturbances]   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
 ```
 
 Node 22.18 to 26 (Vercel and CI build with 26; scripts in `tools/` are TypeScript run directly by Node: use `.ts` import extensions,
@@ -67,7 +67,7 @@ No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build o
 ## Layout
 
 ```
-public/            edge.glb, manifest.json (written by model/), ai-runs.json (AI recordings, written by tools/operate.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
+public/            edge.glb, manifest.json (written by model/), ai-runs.json and ai-runs-<disturbance>.json (AI recordings, written by tools/operate.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
                    og-image.jpg (link preview and no-WebGL picture, see docs/VIEWER.md)
 tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at a time, optionally with actions → tables, pure)
                    assumptions.ts (all invented numbers)
@@ -77,7 +77,7 @@ tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at 
 src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
                    states, the rules) · load.ts (app loader) · occupancy.ts (KPIs, type-only imports so Node can run it)
                    floorsNeeded.ts (how many floors would be enough) · types.ts · manifest.ts (parser, knows the German keys)
-                   actions.ts (close/open a floor) · whatIf.ts (a day recalculated in the browser with tools/simulate.ts)
+                   disturbances.ts (what can go wrong on a day, what rule and AI are told) · actions.ts (close/open a floor) · whatIf.ts (a day recalculated in the browser with tools/simulate.ts)
                    snapshot.ts (what the building knows at a minute, never the future; read by the rule and the AI)
                    runs.ts (who runs the building: all open, fixed rule, AI recording, the visitor's own changes; their four figures)
                    recordings.ts (format and parser of public/ai-runs.json) · allDays.ts (sums over all days, who did better)
@@ -85,7 +85,7 @@ src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (th
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
                    labels.ts (floor labels in the exploded view, pure geometry)
 src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
-                   src/ui/ (RunComparison, AiDecisions, FloorList, CalculationPanel, format) · src/styles.css
+                   src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, CalculationPanel, format) · src/styles.css
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
@@ -112,8 +112,9 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
   people on three Tuesdays). "Without a desk" does not count them; it is the same in every run (docs/DATA_CONTRACT.md).
 - A desk that somebody without a booking will use later that day is reserved from the start. So a closing in the morning can
   send people home although a desk still looks free. The AI operator sees it as free and is told that some are not.
-- Changing `tools/simulate.ts`, `src/data/snapshot.ts` or `tools/operator-instruction.md` invalidates the AI recordings (a test
-  fails). Recording again costs money and needs Q's OK.
+- Changing `tools/simulate.ts`, `src/data/snapshot.ts`, `src/data/disturbances.ts`, the questions in `tools/operator.ts` or
+  `tools/operator-instruction.md` invalidates the AI recordings (a test fails). Recording again costs money and needs Q's OK.
+  The recordings with a disturbance go on from `public/ai-runs.json`: if that is recorded again, so must they be.
 - The rule's settings (20%, 18:00, 10%) were chosen on the same 36 days the app shows, and the AI's instruction was tried on three.
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the

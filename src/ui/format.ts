@@ -1,6 +1,7 @@
 /** Number, date and text formats shared by the side panel. */
 import { slotLabel } from '../data/derive';
 import { type DayByDay, type Decider, spread, type Totals, verdict } from '../data/allDays';
+import { type Disturbance, type DisturbanceId, disturbanceOn, type Report } from '../data/disturbances';
 import { levelList } from '../data/levels';
 import type { Answer } from '../data/recordings';
 import type { BaseRun, OwnChange, RunId } from '../data/runs';
@@ -50,6 +51,61 @@ export function answerText(a: Pick<Answer, 'close' | 'open' | 'invalid'>): strin
   const parts = [a.close.length > 0 && `closed ${levelList(a.close)}`, a.open.length > 0 && `reopened ${levelList(a.open)}`].filter((x): x is string => !!x);
   const text = parts.join(', ') || 'no change';
   return text[0]?.toUpperCase() + text.slice(1);
+}
+
+/** The list of disturbances as the app calls them: "A floor fails at 11:00". */
+export function disturbanceName(id: DisturbanceId): string {
+  const { reports: [report], outage } = disturbanceOn(id, []);
+  switch (report.kind) {
+    case 'more-people': return `${report.people} more people from ${slotLabel(report.from)}`;
+    case 'early-leave': return `Most people leave early from ${slotLabel(report.from)}`;
+    default: return report.kind === 'out' && report.until !== null
+      ? `A floor is out from ${slotLabel(report.minute)} to ${slotLabel(report.until)}`
+      : `A floor fails at ${slotLabel(outage?.from ?? report.minute)}`;
+  }
+}
+
+/** What happens on the selected day, under the list. `dayLabel`: "Tue 21 Apr". */
+export function disturbanceText({ reports: [report] }: Disturbance, dayLabel: string): string {
+  switch (report.kind) {
+    case 'out': {
+      const floor = `Level ${report.floor}, the floor with the most bookings on ${dayLabel}, has no power`;
+      return report.until === null
+        ? `${floor} from ${slotLabel(report.minute)} until the end of the day. Nobody can reopen it.`
+        : `${floor} from ${slotLabel(report.minute)} to ${slotLabel(report.until)}. Nobody can reopen it before.`;
+    }
+    case 'back': return '';
+    case 'more-people':
+      return `A neighbouring building is shut: ${report.people} people without a booking arrive between ${slotLabel(report.from)} and ${slotLabel(report.to)}. The building is told at ${slotLabel(report.minute)}.`;
+    case 'early-leave':
+      return `Storm warning at ${slotLabel(report.minute)}: ${pct(report.share)} of the people go home between ${slotLabel(report.from)} and ${slotLabel(report.to)}.`;
+  }
+}
+
+/** A report in a few words, for the AI's list of decisions. */
+export function reportText(report: Report): string {
+  switch (report.kind) {
+    case 'out': return `Level ${report.floor} has no power`;
+    case 'back': return `Level ${report.floor} has power again`;
+    case 'more-people': return `${report.people} more people are announced`;
+    case 'early-leave': return 'Storm warning: most people leave early';
+  }
+}
+
+export const lower = (text: string) => text[0]?.toLowerCase() + text.slice(1);
+
+/**
+ * What the AI did about each report: its answer at that hour, or, if that changed nothing, its first change before the next
+ * report. "Reopened Level 11" · "No change, then at 15:00 closed Level 8".
+ */
+export function aiReactions(reports: readonly Report[], answers: readonly Answer[]): { minute: number; text: string }[] {
+  return reports.map((report, i) => {
+    const until = reports[i + 1]?.minute ?? Infinity;
+    const own = answers.filter((a) => a.minute >= report.minute && a.minute < until);
+    const first = own.find((a) => a.close.length + a.open.length > 0);
+    const text = !first ? 'No change' : first.minute === report.minute ? answerText(first) : `No change, then at ${slotLabel(first.minute)} ${lower(answerText(first))}`;
+    return { minute: report.minute, text };
+  });
 }
 
 /** "6 to 31", or "0" when all are equal. */

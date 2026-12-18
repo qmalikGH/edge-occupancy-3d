@@ -5,24 +5,26 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { FloorAction } from '../src/data/actions.ts';
-import type { DisturbanceId } from '../src/data/disturbances.ts';
+import type { Disturbance, DisturbanceId } from '../src/data/disturbances.ts';
 import { parseManifest } from '../src/data/manifest.ts';
-import { parseRecordings, recordingActions } from '../src/data/recordings.ts';
+import { ASK_MINUTES, askedFrom, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import { ruleRun } from '../src/data/runs.ts';
 import { type SnapshotRows, snapshotAt } from '../src/data/snapshot.ts';
 import type { DayPattern } from './daypattern.ts';
+import { questionsOf, seenHash } from './operator.ts';
 import { createReplay } from './replay.ts';
 import { buildWorld, type DayRows, officeDeskFloors, simulateDay } from './simulate.ts';
 
 // Every check goes through all 36 days; with several files side by side that can take longer than the usual 5 seconds.
 vi.setConfig({ testTimeout: 60_000 });
 
-const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
+export const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
 const calibration = JSON.parse(readFileSync('tools/calibration.json', 'utf8')) as { dayPattern: DayPattern };
-export const replay = createReplay(manifest, calibration.dayPattern);
+export const pattern = calibration.dayPattern;
+export const replay = createReplay(manifest, pattern);
 export const dates = replay.days.map((d) => d.date);
 const recorded = parseRecordings(JSON.parse(readFileSync('public/ai-runs.json', 'utf8')), replay.office, dates);
-const world = buildWorld(manifest, calibration.dayPattern);
+const world = buildWorld(manifest, pattern);
 const desks = officeDeskFloors(world);
 const floorOf = new Map(manifest.places.map((p) => [p.id, p.floor]));
 export const H = 60;
@@ -60,7 +62,7 @@ export function checkDisturbance(id: DisturbanceId): void {
 
     it('gives the same day for the same input', () => {
       const actions = runs.rule(TUESDAY).actions;
-      const again = createReplay(manifest, calibration.dayPattern).disturbed(id);
+      const again = createReplay(manifest, pattern).disturbed(id);
       expect(again.rule(TUESDAY)).toEqual(runs.rule(TUESDAY));
       expect(JSON.stringify(again.rows(TUESDAY, actions))).toBe(JSON.stringify(runs.rows(TUESDAY, actions)));
     });
@@ -134,6 +136,46 @@ export function checkFailedFloor(id: 'floor-fails' | 'floor-out'): void {
       const figures = runs.figures(TUESDAY, runs.open(TUESDAY));
       expect(figures).toMatchObject(id === 'floor-fails' ? { openFloorHours: 185, moved: 138, withoutDesk: 0 } : { openFloorHours: 191, moved: 141, withoutDesk: 0 });
       expect(runs.figures(TUESDAY, []).openFloorHours).toBe(id === 'floor-fails' ? 185 : 183);
+    });
+  });
+}
+
+/**
+ * The published recordings of the AI with this disturbance (public/ai-runs-<id>.json), replayed on the simulation as it is now.
+ * As in recordings.test.ts: if this fails, take the change back or record again (costs money, Q decides). Never edit the file.
+ */
+export function checkRecordings(id: DisturbanceId): void {
+  describe('the recordings of the AI operator', () => {
+    const runs = replay.disturbed(id);
+    const on = (date: string) => runs.disturbance(date) as Disturbance;
+    const json = JSON.parse(readFileSync(`public/ai-runs-${id}.json`, 'utf8')) as unknown;
+    const file = parseDisturbed(json, id, recorded, on, replay.office, dates);
+
+    it('are complete: 36 days, 5 runs, every answer with a reason, the earlier ones from the recording they go on from', () => {
+      expect(dates).toHaveLength(36);
+      for (const date of dates) {
+        expect(file.days[date]).toHaveLength(RUNS_PER_DAY);
+        const asked = askedFrom(on(date)).length;
+        file.days[date]?.forEach((r, n) => {
+          expect(r.answers.map((a) => a.minute)).toEqual(ASK_MINUTES);
+          expect(r.answers.every((a) => a.reason !== '' || a.invalid)).toBe(true);
+          expect(r.answers.slice(0, -asked)).toEqual(recorded.days[date]?.[n]?.answers.slice(0, -asked));
+        });
+      }
+    });
+
+    it('come from the same model and instruction as the ones they go on from', () => {
+      expect([file.model, file.modelId, file.instruction]).toEqual([recorded.model, recorded.modelId, recorded.instruction]);
+    });
+
+    it.each([0, 1, 2, 3])('give exactly the stored figures, and the AI would be shown exactly the same again (part %i of 0 to 3)', (part) => {
+      for (const day of replay.days.filter((_, i) => i % 4 === part)) {
+        file.days[day.date]?.forEach((r, n) => {
+          const name = `${day.date}, recording ${n + 1}`;
+          expect({ name, figures: runs.figures(day.date, recordingActions(r)) }).toEqual({ name, figures: r.figures });
+          expect({ name, seen: seenHash(questionsOf(r, day, runs)) }).toEqual({ name, seen: r.seen });
+        });
+      }
     });
   });
 }

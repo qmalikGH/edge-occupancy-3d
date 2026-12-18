@@ -4,9 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import { sumFigures } from '../src/data/allDays.ts';
-import { DISTURBANCE_IDS, type DisturbanceId, isOut } from '../src/data/disturbances.ts';
-import { dates, H, replay, TUESDAY } from './disturbances.shared.ts';
+import { makeDayDeriver } from '../src/data/derive.ts';
+import { DISTURBANCE_IDS, type DisturbanceId, disturbanceOn, isOut, openActions } from '../src/data/disturbances.ts';
+import { floorDemand } from '../src/data/floorsNeeded.ts';
+import { runFigures, ruleRun } from '../src/data/runs.ts';
+import { createWhatIf } from '../src/data/whatIf.ts';
+import { ASSUMPTIONS } from './assumptions.ts';
+import { dates, H, manifest, pattern, replay, TUESDAY } from './disturbances.shared.ts';
 import { figuresFile } from './replay.ts';
+import { simulate } from './simulate.ts';
 
 describe('the fixed rule with a disturbance', () => {
   const steps = (id: DisturbanceId, date: string) => replay.disturbed(id).rule(date).reactions.map((r) => [r.minute / H, r.opened, r.closed]);
@@ -57,6 +63,31 @@ describe('the fixed rule with a disturbance', () => {
           expect(r.plan.open.some((floor) => isOut(runs.disturbance(date)?.outage, floor, r.minute))).toBe(false);
           expect(r.plan.openDesks).toBeGreaterThanOrEqual(r.plan.needed);
         }
+      }
+    }
+  });
+});
+
+describe('the app (src/data/whatIf.ts)', () => {
+  it('works out the same runs in the browser as npm run generate', () => {
+    const tables = simulate(manifest, pattern);
+    const whatIf = createWhatIf(manifest, makeDayDeriver(tables.dim_slot, tables.dim_place, manifest.places.map((p) => p.id), ASSUMPTIONS.slots.minutes));
+    for (const date of ['2026-04-20', TUESDAY, '2026-04-24', '2026-05-26']) {
+      const day = replay.occupancy.days.find((d) => d.date === date);
+      const plan = replay.days.find((d) => d.date === date)?.plan;
+      if (!day || !plan) throw new Error(`no day ${date}`);
+      for (const id of DISTURBANCE_IDS) {
+        const runs = replay.disturbed(id);
+        const disturbance = disturbanceOn(id, floorDemand(replay.occupancy, date, replay.office));
+        expect(disturbance).toEqual(runs.disturbance(date));
+        const rule = ruleRun(plan, replay.office, (actions, minute) => whatIf.snapshot(date, actions, minute, disturbance), disturbance);
+        expect(rule).toEqual(runs.rule(date));
+        for (const actions of [openActions(disturbance.outage), rule.actions]) {
+          const changed = whatIf.recalculate(day, actions, disturbance);
+          expect(runFigures(changed, replay.occupancy, manifest, replay.office)).toEqual(runs.figures(date, actions));
+        }
+        // The same day without the disturbance is still the loaded one.
+        expect(whatIf.recalculate(day, [])).toBe(day);
       }
     }
   });

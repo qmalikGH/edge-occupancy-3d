@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { slotLabel } from '../data/derive';
+import type { Disturbance, Report } from '../data/disturbances';
 import { type DayFloorPlan, FLOOR_BUFFER, type FloorPlan } from '../data/floorsNeeded';
 import type { Kpis } from '../data/occupancy';
 import { ASK_MINUTES, type Recordings } from '../data/recordings';
-import { EVENING_BUFFER, EVENING_MINUTE, OPEN_HOURS, RULE_MINUTE, type RunId } from '../data/runs';
+import { EVENING_BUFFER, EVENING_MINUTE, OPEN_HOURS, type Reaction, RULE_MINUTE, type RunId } from '../data/runs';
 import { WALK_MINUTES } from '../data/whatIf';
 import type { Run, Yours } from '../useRuns';
-import { andList, levelList, num, ownText, pct, recordedText, RUN_NAME } from './format';
+import { andList, answerText, disturbanceText, levelList, lower, num, ownText, pct, recordedText, RUN_NAME } from './format';
 
 interface Props {
   /** "Fri 24 Apr" */
@@ -33,6 +34,9 @@ interface Props {
   shown: RunId;
   /** What the fixed rule worked out for 18:00. */
   evening: FloorPlan | null;
+  /** What goes wrong on the day, and what the fixed rule did about it. */
+  disturbance: Disturbance | null;
+  reactions: readonly Reaction[];
   /** The AI recordings (null: none) and the one in the "AI" column. */
   ai: Recordings | null;
   recording: number;
@@ -45,7 +49,7 @@ interface Props {
 }
 
 /** "How this is calculated": every number on screen with the rule and the counts behind it, for the selected day. */
-export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, ai, recording, allDays, yours, slots, onClose }: Props) {
+export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, disturbance, reactions, ai, recording, allDays, yours, slots, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const c = k.counts;
@@ -88,7 +92,9 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
         together, meeting rooms on the closed floors.
       </p>
 
-      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} evening={evening} ai={ai} recording={recording} allDays={allDays} yours={yours} slots={slots} />
+      {disturbance && <DisturbanceExplained dayLabel={dayLabel} disturbance={disturbance} />}
+
+      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} evening={evening} disturbance={disturbance} reactions={reactions} ai={ai} recording={recording} allDays={allDays} yours={yours} slots={slots} />
 
       {runs.some(closes) && (
         <>
@@ -157,15 +163,75 @@ function hoursText(run: Run, office: number[]): string {
   return `${open} ${open === 1 ? 'floor' : 'floors'} × ${perFloor} h = ${num(hours)} h`;
 }
 
+/** The section "What goes wrong": what happens in the simulation, with the invented numbers. */
+function DisturbanceExplained({ dayLabel, disturbance }: { dayLabel: string; disturbance: Disturbance }) {
+  const { outage, reports: [report] } = disturbance;
+  return (
+    <>
+      <h3>What goes wrong · {dayLabel}</h3>
+      <ol className="steps">
+        <li>{disturbanceText(disturbance, dayLabel)}</li>
+        {outage && (
+          <>
+            <li>It is the same floor in every run. If a run had it closed already, nobody there has to move.</li>
+            <li>
+              A floor without power is like a closed floor (see below), only nobody can reopen it. Floors opened at the same
+              minute already count when its people look for a free desk. It does not count as open in the open floor hours.
+            </li>
+            {report.kind === 'out' && report.until !== null && (
+              <li>From {slotLabel(report.until)} it can be used again, but stays closed until somebody opens it. With “{RUN_NAME.open}” that happens at once.</li>
+            )}
+          </>
+        )}
+        {report.kind === 'more-people' && (
+          <li>
+            They look for a free desk when they arrive, never at one that is booked or that somebody else will still need. Finding
+            their first desk does not count as moving. Who finds none goes home and counts as without a desk.
+          </li>
+        )}
+        {report.kind === 'early-leave' && (
+          <li>Their bookings end when they leave. Bookings of people who never came run on: the building cannot know. Meeting rooms and guests on level 1 are not affected.</li>
+        )}
+        <li>Before {slotLabel(report.minute)} the day is exactly the one without a disturbance.</li>
+      </ol>
+      <p className="muted">What goes wrong, when and how many people it affects is invented, like all occupancy values here.</p>
+    </>
+  );
+}
+
+/** How many desks the rule needed at a report, in words. */
+function neededText({ report, plan }: Reaction): string {
+  const early = report.kind === 'early-leave', people = report.kind === 'more-people' ? report.people : 0;
+  const buffer = early ? EVENING_BUFFER : FLOOR_BUFFER;
+  const desks = `${num(plan.booked - people)} ${early ? 'desks on the open floors are in use or have a booking that is still running' : 'desks are booked or in use'}`;
+  const all = plan.booked * (1 + buffer) > plan.desks;
+  return `${desks}${people > 0 ? `, and ${num(people)} people are announced` : ''}. With ${pct(buffer)} added that makes `
+    + `${all ? `more than the ${num(plan.desks)} desks there are` : `${num(plan.needed)} desks`}.`;
+}
+
+const WHY: Record<Report['kind'], string> = {
+  out: 'when the floor fails, it takes step 1 again, without that floor',
+  back: 'when the floor is back, it takes step 1 again',
+  'more-people': 'when the people are announced, it takes step 1 again',
+  'early-leave': 'when those who leave early are gone, it takes step 2 for the first time',
+};
+
 /** The section "Who runs the building": what each run does, and the four figures with the counts behind them. */
-function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, allDays, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'evening' | 'ai' | 'recording' | 'allDays' | 'yours' | 'slots'>) {
+function RunsExplained({ dayLabel, plan, office, runs, evening, disturbance, reactions, ai, recording, allDays, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'evening' | 'disturbance' | 'reactions' | 'ai' | 'recording' | 'allDays' | 'yours' | 'slots'>) {
   const rule = runs.find((r) => r.id === 'rule');
   if (!plan || !rule?.figures || !evening) return null;
-  const closedAt = (minute: number) => rule.actions.filter((a) => a.minute === minute).map((a) => a.floor);
+  const closedAt = (minute: number) => rule.actions.filter((a) => a.minute === minute && a.kind === 'close').map((a) => a.floor);
   const morning = closedAt(RULE_MINUTE), later = closedAt(EVENING_MINUTE);
   const { moved, withoutDesk } = rule.figures;
-  // Who had to move under the rule, by when it happened first.
-  const before = new Set((rule.day.changes?.moves ?? []).filter((m) => m.minute < EVENING_MINUTE).map((m) => m.person_id)).size;
+  // Who had to move under the rule, or found no desk, by when it happened first.
+  const first = new Map<string, number>();
+  for (const m of [...(rule.day.changes?.firstDesks ?? []).filter((d) => d.to === null), ...(rule.day.changes?.moves ?? [])]) {
+    first.set(m.person_id, Math.min(m.minute, first.get(m.person_id) ?? Infinity));
+  }
+  const movedAt = (minute: number) => [...first.values()].filter((m) => m === minute).length;
+  // The steps in between, only with a disturbance: the failure and the rule's reaction to each report.
+  const between = [...new Set([...(disturbance?.outage ? [disturbance.outage.from] : []), ...reactions.map((r) => r.minute)])];
+  const asTheyArrived = first.size - plan.moved - movedAt(EVENING_MINUTE) - between.reduce((s, m) => s + movedAt(m), 0);
   const name = (r: Run) => (r.id === 'ai' ? `AI recording ${recording}` : RUN_NAME[r.id]);
   const hours = `${slotLabel(OPEN_HOURS.from)} to ${slotLabel(OPEN_HOURS.to)}`;
   return (
@@ -176,11 +242,17 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, a
         differ.
       </p>
       <ol className="steps">
-        <li>{RUN_NAME.open}: every floor stays open.</li>
+        <li>{RUN_NAME.open}: every floor stays open{disturbance?.outage && ', except the one without power'}.</li>
         <li>
           {RUN_NAME.rule}, step 1: at {slotLabel(RULE_MINUTE)}, before anybody can arrive, it closes the office floors the
           plan above does not need{morning.length > 0 ? `: ${levelList(morning)}` : ', today none'}.
         </li>
+        {reactions.map((r) => (
+          <li key={r.minute}>
+            {RUN_NAME.rule}, told about the disturbance: at {slotLabel(r.minute)}, {WHY[r.report.kind]}. {neededText(r)} Result:{' '}
+            {lower(answerText({ close: r.closed, open: r.opened }))}.
+          </li>
+        ))}
         <li>
           {RUN_NAME.rule}, step 2: at {slotLabel(EVENING_MINUTE)}, when most people have left, {num(evening.booked)} desks on
           the open floors are in use or have a booking that is still running. Plus {pct(EVENING_BUFFER)}: {num(evening.needed)} desks.
@@ -203,15 +275,16 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, a
           {moved + withoutDesk > 0 && (
             <span className="count">
               {RUN_NAME.rule}: {num(plan.moved)} bookings at {slotLabel(RULE_MINUTE)} (from the plan above)
-              + {num(before - plan.moved)} people without a booking as they arrived
-              + {num(moved + withoutDesk - before)} more people at {slotLabel(EVENING_MINUTE)} = {num(moved + withoutDesk)}
+              + {num(asTheyArrived)} people without a booking as they arrived
+              {between.filter((m) => movedAt(m) > 0).map((m) => ` + ${num(movedAt(m))} more at ${slotLabel(m)}`)}
+              {' '}+ {num(movedAt(EVENING_MINUTE))} more people at {slotLabel(EVENING_MINUTE)} = {num(moved + withoutDesk)}
               {withoutDesk > 0 && `, of whom ${num(withoutDesk)} without a desk`}
             </span>
           )}
         </dd>
         <dt>Without a desk</dt>
         <dd>
-          People from a closed floor who found no free desk and went home. Not in any column: on three very busy days (7
+          People from a closed floor{disturbance?.id === 'more-people' && ', and additional people,'} who found no free desk and went home. Not in any column: on three very busy days (7
           April, 19 and 26 May) a few people without a booking find their own floor full and leave without looking on
           other floors. That happens in every run alike, so the difference between the runs is right.
         </dd>
@@ -247,6 +320,13 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, a
               what its own decisions did. Not who is still to come, who will not come, when people leave, or any other day.
               The fixed rule works with the same figures.
             </li>
+            {disturbance && (
+              <li>
+                It was told what went wrong at {andList(disturbance.reports.map((r) => slotLabel(r.minute)))}, with the same facts and at the same
+                time as the rule. Nobody had warned it that something could go wrong. Its answers before that come from the
+                recording with the same number of the day without a disturbance; from then on it was asked again.
+              </li>
+            )}
             <li>
               Its goal, in this order: nobody without a desk, few open floor hours, few people who have to move. It was told
               that desks for the bookings plus {pct(FLOOR_BUFFER)} were almost always enough, which is the rule’s experience,
@@ -269,7 +349,8 @@ function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, a
           )}
           <p className="muted">
             Not a test on unknown days: the rule’s settings ({pct(FLOOR_BUFFER)}, {slotLabel(EVENING_MINUTE)}, {pct(EVENING_BUFFER)}) were chosen by
-            trying them on these same days, and the AI’s instruction was tried on three of them before the recording.
+            trying them on these same days, and the AI’s instruction was tried on three of them before the recording
+            {disturbance && ', the wording of the news on two'}.
           </p>
         </>
       )}

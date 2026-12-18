@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { closureAt } from './data/actions';
 import { cleaningAt, type DayDeriver, slotLabel } from './data/derive';
-import { FLOOR_BUFFER, floorPlanForDay, officeFloors } from './data/floorsNeeded';
+import { type DisturbanceId, disturbanceOn, isOut } from './data/disturbances';
+import { FLOOR_BUFFER, floorDemand, floorPlanForDay, officeFloors } from './data/floorsNeeded';
 import { loadManifest } from './data/manifest';
-import { loadOccupancy, loadRunFiles, type RunFiles } from './data/load';
+import { loadDisturbed, loadOccupancy, loadRunFiles, type RunFiles } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
+import type { DisturbedRecordings } from './data/recordings';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
 import { AiDecisions } from './ui/AiDecisions';
 import { CalculationPanel } from './ui/CalculationPanel';
+import { DisturbancePicker, Reactions } from './ui/Disturbance';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
 import { fmtDate, pct } from './ui/format';
 import { RunComparison } from './ui/RunComparison';
@@ -71,6 +74,10 @@ export function App() {
   const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
   /** The recorded AI runs and the figures over all days; the app works without them. */
   const [runFiles, setRunFiles] = useState<RunFiles>({ recordings: null, figures: null });
+  /** What goes wrong, on every day the visitor looks at; null: nothing. */
+  const [disturbanceId, setDisturbanceId] = useState<DisturbanceId | null>(null);
+  /** The AI's recordings per disturbance, loaded when it is picked; null: missing or damaged. */
+  const [disturbedRuns, setDisturbedRuns] = useState<Partial<Record<DisturbanceId, DisturbedRecordings | null>>>({});
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   /** Set when the 3D view cannot run; the rest of the app keeps working. */
@@ -136,11 +143,31 @@ export function App() {
   }, [manifest, baseline, weekOf]);
   const plan = weekPlans.find((w) => w.index === day)?.plan ?? null;
 
+  // What goes wrong on the selected day, and the AI's recordings for it.
+  const disturbance = useMemo(
+    () => (baseline && disturbanceId && !baseline.days[day]?.closed ? disturbanceOn(disturbanceId, floorDemand(baseline, baseline.days[day]?.date ?? '', office)) : null),
+    [baseline, disturbanceId, day, office],
+  );
+  useEffect(() => {
+    const recordings = runFiles.recordings;
+    if (!disturbanceId || !recordings || !baseline || disturbanceId in disturbedRuns) return;
+    let wanted = true;
+    void loadDisturbed(BASE, disturbanceId, recordings, baseline).then((r) => { if (wanted) setDisturbedRuns((x) => ({ ...x, [disturbanceId]: r })); });
+    return () => { wanted = false; };
+  }, [disturbanceId, runFiles, baseline, disturbedRuns]);
+  const ai = disturbanceId ? (disturbedRuns[disturbanceId] ?? null) : runFiles.recordings;
+  const aiLoading = disturbanceId !== null && runFiles.recordings !== null && !(disturbanceId in disturbedRuns);
+  const pickDisturbance = useCallback((id: DisturbanceId | null) => {
+    setDisturbanceId(id);
+    // To the minute it can be seen; at 21:30, when the app starts, nothing of it is left.
+    if (id) setMinute(disturbanceOn(id, []).visibleFrom);
+  }, []);
+
   // Who runs the building: the runs of the selected day. Everything below reads `occupancy`, in which the selected day
   // is the shown run's (src/useRuns.ts). "Floors needed" above stays the morning plan of the unchanged day.
   const {
-    occupancy, runs, shown, evening, recordings, recording, yours, choose, chooseRecording, act, reset,
-  } = useRuns(manifest, loaded, runFiles.recordings, day, plan, office);
+    occupancy, runs, shown, evening, reactions, recordings, recording, yours, choose, chooseRecording, act, reset,
+  } = useRuns(manifest, loaded, ai, day, plan, office, disturbance);
 
   // The data has half-hour slots; the clock (and the sun) move in minutes.
   const slot = occupancy
@@ -196,6 +223,10 @@ export function App() {
   const closedNow = useMemo(() => new Set(closures.filter((c) => c.from <= minute && minute < c.to).map((c) => c.floor)), [closures, minute]);
   const listMinute = report.busiest && occupancy ? (occupancy.slotStarts[report.slot] ?? minute) : minute;
   const closedFrom = useMemo(() => new Map(closures.filter((c) => c.from <= listMinute && listMinute < c.to).map((c) => [c.floor, c.from])), [closures, listMinute]);
+  // The failed floor, while it is out of order at the same two times.
+  const outage = disturbance?.outage ?? null;
+  const outAt = (m: number) => (outage && isOut(outage, outage.floor, m) ? outage.floor : null);
+  const outInList = outAt(listMinute);
   // Close and reopen act from the start of the shown half hour, so the desk colours (half-hour states), the floor list,
   // the labels and the button always agree. The simulation itself takes any minute.
   const actMinute = occupancy?.slotStarts[slot] ?? minute;
@@ -203,9 +234,9 @@ export function App() {
   // Labels in the exploded view: the same names, values and marks as the floor list.
   const floorLabels = useMemo((): FloorLabel[] => (manifest?.floors ?? []).map((f) => {
     const u = byFloor.get(f.level);
-    const value = closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
+    const value = f.level === outInList ? 'out of order' : closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
     return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
-  }), [manifest, byFloor, plan, office, closedFrom]);
+  }), [manifest, byFloor, plan, office, closedFrom, outInList]);
   // Bookings nobody used all day, for the same desks as the four tiles (whole building or the open floor).
   // Always from the unchanged day: the counts are per desk, and a moved booking covers two desks.
   const wholeDay = useMemo(() => {
@@ -263,6 +294,7 @@ export function App() {
   const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
   // Moves from or to the selected desk in the shown run, in time order.
   const deskMoves = place ? (changes?.moves ?? []).filter((m) => m.from === place.id || m.to === place.id) : [];
+  const additional = place ? (changes?.firstDesks ?? []).filter((d) => d.to === place.id) : [];
   const floorInfo = openLevel !== undefined ? manifest.floors[openLevel] : undefined;
   const dayInfo = occupancy.days[day];
   const dayLabel = dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : '';
@@ -398,20 +430,27 @@ export function App() {
 
       <aside className="side">
         <div className="side-body">
+          <DisturbancePicker dayLabel={dayLabel} disturbance={disturbance} onPick={pickDisturbance} />
           <RunComparison
             dayLabel={dayLabel}
             runs={runs}
             shown={shown}
             yours={yours}
             slots={occupancy.slots}
-            ai={runFiles.recordings}
+            ai={ai}
             recordings={recordings}
             recording={recording}
-            allDays={runFiles.figures}
+            aiMissing={aiLoading ? 'Loading the recordings of the AI operator…' : 'The recordings of the AI operator could not be loaded.'}
+            allDays={(disturbanceId ? runFiles.figures?.disturbances[disturbanceId] : runFiles.figures?.days) ?? null}
+            disturbed={disturbanceId !== null}
             onChoose={choose}
             onRecording={chooseRecording}
             onReset={reset}
-          />
+          >
+            {disturbance && (
+              <Reactions disturbance={disturbance} runs={runs} rule={reactions} answers={recordings[recording - 1]?.answers ?? null} recording={recording} />
+            )}
+          </RunComparison>
           {shown === 'ai' && recordings[recording - 1] && !explaining && (
             <AiDecisions
               dayLabel={dayLabel}
@@ -419,6 +458,7 @@ export function App() {
               recording={recording}
               count={recordings.length}
               minute={minute}
+              reports={disturbance?.reports ?? []}
               onMinute={setMinute}
             />
           )}
@@ -438,7 +478,9 @@ export function App() {
               runs={runs}
               shown={shown}
               evening={evening}
-              ai={runFiles.recordings}
+              disturbance={disturbance}
+              reactions={reactions}
+              ai={ai}
               recording={recording}
               allDays={!!runFiles.figures}
               yours={yours}
@@ -450,11 +492,15 @@ export function App() {
               <section ref={place ? undefined : details}>
                 <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
                 <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
-                {floorInfo && office.includes(floorInfo.level) && (
+                {floorInfo && office.includes(floorInfo.level) && (outAt(actMinute) === floorInfo.level ? (
+                  <p className="out-of-order">
+                    Out of order {outage && outage.to < DAY_MINUTES ? `until ${slotLabel(outage.to)}` : `from ${slotLabel(outage?.from ?? 0)}`}. It cannot be opened.
+                  </p>
+                ) : (
                   closureAt(closures, floorInfo.level, actMinute)
                     ? <button className="floor-action" onClick={() => act({ kind: 'open', floor: floorInfo.level, minute: actMinute })}>Reopen from {slotLabel(actMinute)}</button>
                     : <button className="floor-action" onClick={() => act({ kind: 'close', floor: floorInfo.level, minute: actMinute })}>Close this floor from {slotLabel(actMinute)}</button>
-                )}
+                ))}
                 {report.busiest && (
                   <p className="note">
                     No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
@@ -490,6 +536,7 @@ export function App() {
                         : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
                     </p>
                   ))}
+                  {additional.map((d) => <p key={d.person_id} className="muted move">From {slotLabel(d.minute)}: one of the additional people</p>)}
                   <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
                   <div className="strip" aria-label="Day timeline">
                     {occupancy.slots.map((label, i) => {
@@ -505,6 +552,7 @@ export function App() {
                   floors={manifest.floors}
                   byFloor={byFloor}
                   closedFrom={closedFrom}
+                  out={outInList}
                   heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
                   openLevel={openLevel}
                   day={day}

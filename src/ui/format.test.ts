@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answerText, dayByDayText, ownText, verdictText } from './format';
+import { DISTURBANCE_IDS, disturbanceOn } from '../data/disturbances';
+import { aiReactions, answerText, dayByDayText, disturbanceName, disturbanceText, ownText, reportText, verdictText } from './format';
 
 describe('ownText', () => {
   it('names the run and the visitor’s changes in time order', () => {
@@ -49,5 +50,35 @@ describe('dayByDayText', () => {
     expect(dayByDayText({ days: 180, ai: 103, rule: 77, ruleByDesk: 33 }))
       .toBe('Day by day: the AI did better on 103 of 180 recorded days, the rule on 77. On 33 of those 77, the AI left more people without a desk.');
     expect(dayByDayText({ days: 10, ai: 4, rule: 4, ruleByDesk: 0 })).toBe('Day by day: the AI did better on 4 of 10 recorded days, the rule on 4; 2 were equal.');
+  });
+});
+
+describe('what goes wrong, in words', () => {
+  const on = (id: (typeof DISTURBANCE_IDS)[number]) => disturbanceOn(id, [{ level: 5, booked: 90 }, { level: 6, booked: 80 }]);
+
+  it('names the entries of the list', () => {
+    expect(DISTURBANCE_IDS.map(disturbanceName)).toEqual([
+      'A floor fails at 11:00', 'A floor is out from 09:00 to 13:00', '150 more people from 09:00', 'Most people leave early from 14:00',
+    ]);
+  });
+
+  it('says what happens on the day: which floor, when, how many', () => {
+    expect(DISTURBANCE_IDS.map((id) => disturbanceText(on(id), 'Tue 21 Apr'))).toEqual([
+      'Level 5, the floor with the most bookings on Tue 21 Apr, has no power from 11:00 until the end of the day. Nobody can reopen it.',
+      'Level 5, the floor with the most bookings on Tue 21 Apr, has no power from 09:00 to 13:00. Nobody can reopen it before.',
+      'A neighbouring building is shut: 150 people without a booking arrive between 09:00 and 10:30. The building is told at 08:00.',
+      'Storm warning at 14:00: 70% of the people go home between 14:00 and 15:30.',
+    ]);
+    expect(on('floor-out').reports.map(reportText)).toEqual(['Level 5 has no power', 'Level 5 has power again']);
+  });
+
+  it('says what the AI did about each report: at once, later or not at all', () => {
+    const answer = (hour: number, close: number[] = [], open: number[] = []) => ({ minute: hour * 60, close, open, reason: '' });
+    const { reports } = on('floor-out'); // 09:00 and 13:00
+    expect(aiReactions(reports, [answer(8, [2]), answer(9, [], [11]), answer(12, [11]), answer(13), answer(16, [3])])).toEqual([
+      { minute: 540, text: 'Reopened Level 11' }, { minute: 780, text: 'No change, then at 16:00 closed Level 3' },
+    ]);
+    // A change after the next report belongs to that one.
+    expect(aiReactions(reports, [answer(9), answer(10), answer(13, [], [5])]).map((r) => r.text)).toEqual(['No change', 'Reopened Level 5']);
   });
 });

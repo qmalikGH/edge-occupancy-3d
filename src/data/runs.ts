@@ -169,7 +169,10 @@ function afterClick(base: readonly FloorAction[], own: readonly FloorAction[], c
   return closed === (click.kind === 'close') ? rest : [...rest, click];
 }
 
-/** The run the visitor picked and their own changes per date (useRuns.ts keeps it in memory). */
+/**
+ * The run the visitor picked and their own changes per day (useRuns.ts keeps it in memory). The functions below take the day
+ * as a key: the date, with a disturbance the date and its id, so own changes belong to one of the two.
+ */
 export interface RunState {
   /** The run to show on days without own changes. */
   base: BaseRun;

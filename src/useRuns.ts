@@ -1,15 +1,17 @@
 /**
  * The runs of the selected day (src/data/runs.ts) and the one the app shows: all floors open, the fixed rule, a recorded
- * run of the AI operator, and "Yours" once the visitor closed or reopened a floor. Own changes are kept per date, in
- * memory, until Reset or a reload. Only the selected day is recalculated; every other day stays as loaded.
+ * run of the AI operator, and "Yours" once the visitor closed or reopened a floor. With a disturbance (disturbances.ts) it
+ * happens in every run. Own changes are kept per date and disturbance, in memory, until Reset or a reload. Only the
+ * selected day is recalculated; every other day stays as loaded.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FloorAction } from './data/actions';
 import type { DayDeriver } from './data/derive';
+import { type Disturbance, openActions, withOutage } from './data/disturbances';
 import type { FloorPlan } from './data/floorsNeeded';
 import { type Recording, recordingActions, type Recordings } from './data/recordings';
 import {
-  actOnRun, type BaseActions, type BaseRun, chooseRecording, chooseRun, type OwnChange, ownChanges, resetRun, type RunFigures, runFigures, type RunId,
+  actOnRun, type BaseActions, type BaseRun, chooseRecording, chooseRun, type OwnChange, ownChanges, type Reaction, resetRun, type RunFigures, runFigures, type RunId,
   ruleRun, settleRun, shownRun, START, yoursActions,
 } from './data/runs';
 import type { Manifest, Occupancy, OccupancyDay } from './data/types';
@@ -36,9 +38,12 @@ export interface Runs {
   occupancy: Occupancy | null;
   /** The runs of the selected day: all open, fixed rule, the AI if there are recordings, and "Yours" if there is one. */
   runs: Run[];
+  /** "open" when the picked run is the AI's and there is no recording (yet). */
   shown: RunId;
   /** What the fixed rule worked out for 18:00. Null on a day the building is closed. */
   evening: FloorPlan | null;
+  /** What the fixed rule did about the disturbance. */
+  reactions: readonly Reaction[];
   /** The AI recordings of the selected day (empty without recordings) and the one in the "AI" column (1, 2, …). */
   recordings: readonly Recording[];
   recording: number;
@@ -53,43 +58,49 @@ export interface Runs {
 }
 
 const NONE: readonly Recording[] = [];
+const NO_REACTION: readonly Reaction[] = [];
 
 export function useRuns(
   manifest: Manifest | null, loaded: { occupancy: Occupancy; deriveDay: DayDeriver } | null, ai: Recordings | null, dayIndex: number,
-  plan: FloorPlan | null, office: readonly number[],
+  plan: FloorPlan | null, office: readonly number[], disturbance: Disturbance | null,
 ): Runs {
   const [state, setState] = useState(START);
   const baseline = loaded?.occupancy ?? null;
   const day = baseline?.days[dayIndex];
   const date = day?.date ?? '';
-  const shown = shownRun(state, date);
-  const own = state.ownByDate.get(date);
-  useEffect(() => setState((s) => settleRun(s, date)), [state, date]);
+  /** The visitor's own changes belong to the day with this disturbance. */
+  const key = disturbance ? `${date} ${disturbance.id}` : date;
+  const own = state.ownByDate.get(key);
+  useEffect(() => setState((s) => settleRun(s, key)), [state, key]);
 
   const whatIf = useMemo(() => (manifest && loaded ? createWhatIf(manifest, loaded.deriveDay) : null), [manifest, loaded]);
   const rule = useMemo(
-    () => (plan && whatIf && date ? ruleRun(plan, office, (actions, minute) => whatIf.snapshot(date, actions, minute)) : null),
-    [plan, office, whatIf, date],
+    () => (plan && whatIf && date ? ruleRun(plan, office, (actions, minute) => whatIf.snapshot(date, actions, minute, disturbance), disturbance) : null),
+    [plan, office, whatIf, date, disturbance],
   );
   const recordings = ai?.days[date] ?? NONE;
   const baseActions = useMemo((): BaseActions => {
-    const recorded = recordings.map(recordingActions);
-    return (base, recording) => (base === 'rule' ? rule?.actions : base === 'ai' ? recorded[recording - 1] : undefined) ?? [];
-  }, [rule, recordings]);
+    const outage = disturbance?.outage;
+    const open = openActions(outage);
+    const recorded = recordings.map((r) => withOutage(recordingActions(r), outage));
+    return (base, recording) => (base === 'rule' ? rule?.actions : base === 'ai' ? recorded[recording - 1] : open) ?? [];
+  }, [rule, recordings, disturbance]);
   const ownActions = useMemo(() => (own ? yoursActions(own, baseActions, office) : null), [own, baseActions, office]);
   const runs = useMemo((): Run[] => {
     if (!manifest || !baseline || !whatIf || !day) return [];
     const run = (id: RunId, actions: readonly FloorAction[]): Run => {
-      const result = whatIf.recalculate(day, actions);
+      const result = whatIf.recalculate(day, actions, disturbance);
       return { id, actions, day: result, figures: runFigures(result, baseline, manifest, office) };
     };
     return [
-      run('open', []), run('rule', baseActions('rule', 1)),
+      run('open', baseActions('open', 1)), run('rule', baseActions('rule', 1)),
       ...(ai ? [run('ai', baseActions('ai', state.recording))] : []),
       ...(ownActions ? [run('yours', ownActions)] : []),
     ];
-  }, [manifest, baseline, whatIf, day, ai, baseActions, state.recording, ownActions, office]);
+  }, [manifest, baseline, whatIf, day, ai, baseActions, state.recording, ownActions, office, disturbance]);
 
+  const picked = shownRun(state, key);
+  const shown = runs.some((r) => r.id === picked) ? picked : 'open';
   const shownDay = runs.find((r) => r.id === shown)?.day;
   const occupancy = useMemo(() => {
     if (!baseline || !shownDay || shownDay === baseline.days[dayIndex]) return baseline;
@@ -103,10 +114,15 @@ export function useRuns(
 
   const choose = useCallback((id: RunId) => setState((s) => chooseRun(s, id)), []);
   const pick = useCallback((recording: number) => setState((s) => chooseRecording(s, recording)), []);
-  const act = useCallback((action: FloorAction) => setState((s) => actOnRun(s, date, baseActions, action, office)), [date, baseActions, office]);
-  const reset = useCallback(() => setState((s) => resetRun(s, date)), [date]);
+  // Without a recording to look at, the visitor sees and changes "All open".
+  const fallback = shown !== picked;
+  const act = useCallback(
+    (action: FloorAction) => setState((s) => actOnRun(fallback ? chooseRun(s, 'open') : s, key, baseActions, action, office)),
+    [key, baseActions, office, fallback],
+  );
+  const reset = useCallback(() => setState((s) => resetRun(s, key)), [key]);
 
   return {
-    occupancy, runs, shown, evening: rule?.evening ?? null, recordings, recording: state.recording, yours, choose, chooseRecording: pick, act, reset,
+    occupancy, runs, shown, evening: rule?.evening ?? null, reactions: rule?.reactions ?? NO_REACTION, recordings, recording: state.recording, yours, choose, chooseRecording: pick, act, reset,
   };
 }
