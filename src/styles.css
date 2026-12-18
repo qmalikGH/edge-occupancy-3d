@@ -101,6 +101,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .runs thead button:hover { border-color: var(--ink); }
 .runs thead th.on button { background: var(--ink); border-color: var(--ink); color: #fff; }
 .runs tbody td.on { background: #f3f5f8; font-weight: 600; }
+.runs small.range { font-weight: 400; white-space: normal; }
+/* The selected day or all open days; the 3D view stays with the day. */
+.runs .scope { display: flex; margin: 2px 0 6px; }
+.runs .scope button { flex: 1; padding: 4px 0; border: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+.runs .scope button:first-child { border-radius: 8px 0 0 8px; border-right-width: 0; }
+.runs .scope button:last-child { border-radius: 0 8px 8px 0; }
+.runs .scope button[aria-pressed='true'] { background: #f3f5f8; font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
+.runs .recordings { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.runs .recordings button { min-width: 22px; padding: 2px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.runs .recordings button[aria-pressed='true'] { border-color: var(--ink); font-weight: 600; }
+.runs .verdict { margin: 8px 0 0; padding: 8px 10px; background: #f3f5f8; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+.runs .verdict span { display: block; margin-top: 4px; }
+.runs .verdict small { margin-top: 4px; }
+/* What the AI decided (src/ui/AiDecisions.tsx). */
+.side section.decisions { padding: 12px 18px; }
+.decisions ol { position: relative; list-style: none; margin: 6px -8px; padding: 0 8px; max-height: 210px; overflow-y: auto; }
+.decisions li { display: flex; gap: 10px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; font-size: 12px; line-height: 1.4; }
+.decisions li.on { background: #f3f5f8; box-shadow: inset 2px 0 0 var(--ink); }
+.decisions li b { display: block; font-weight: 600; }
+.decisions li q { color: var(--muted); overflow-wrap: anywhere; }
+.decisions li small { display: block; color: var(--muted); font-size: 11px; }
+.decisions .link { flex: none; align-self: flex-start; margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .runs tbody tr:first-child td.on { border-radius: 6px 6px 0 0; }
 .runs tbody tr:last-child td.on { border-radius: 0 0 6px 6px; }
 .runs .own { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
@@ -183,6 +205,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .legend { background: none; border: 0; padding: 0 2px; }
   /* Room for a finger. */
   .floors button { padding: 6px 8px; }
-  .runs thead button { padding: 8px 0; }
+  .runs thead button, .runs .scope button { padding: 8px 0; }
+  .runs .recordings button { min-width: 34px; padding: 7px 0; }
+  .decisions li > .link { margin: -5px -8px; padding: 5px 8px; }
+  .decisions ol { max-height: none; } /* the page scrolls */
   .runs .own .link { margin: -8px -10px -8px 0; padding: 8px 10px; }
 }

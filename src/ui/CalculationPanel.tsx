@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { slotLabel } from '../data/derive';
-import type { DayFloorPlan } from '../data/floorsNeeded';
+import { type DayFloorPlan, FLOOR_BUFFER, type FloorPlan } from '../data/floorsNeeded';
 import type { Kpis } from '../data/occupancy';
-import { type BaseRun, OPEN_HOURS, type OwnChange, RULE_MINUTE, type RunId } from '../data/runs';
+import { ASK_MINUTES, type Recordings } from '../data/recordings';
+import { EVENING_BUFFER, EVENING_MINUTE, OPEN_HOURS, RULE_MINUTE, type RunId } from '../data/runs';
 import { WALK_MINUTES } from '../data/whatIf';
-import type { Run } from '../useRuns';
-import { andList, levelList, num, ownText, pct, RUN_NAME } from './format';
+import type { Run, Yours } from '../useRuns';
+import { andList, levelList, num, ownText, pct, recordedText, RUN_NAME } from './format';
 
 interface Props {
   /** "Fri 24 Apr" */
@@ -30,14 +31,21 @@ interface Props {
   /** The runs of the selected day, the shown one, and what the visitor changed (see useRuns.ts). */
   runs: Run[];
   shown: RunId;
-  yours: { base: BaseRun; changes: OwnChange[] } | null;
+  /** What the fixed rule worked out for 18:00. */
+  evening: FloorPlan | null;
+  /** The AI recordings (null: none) and the one in the "AI" column. */
+  ai: Recordings | null;
+  recording: number;
+  /** Whether the table can show the sums of all days. */
+  allDays: boolean;
+  yours: Yours | null;
   /** Label of each half hour. */
   slots: string[];
   onClose: () => void;
 }
 
 /** "How this is calculated": every number on screen with the rule and the counts behind it, for the selected day. */
-export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, yours, slots, onClose }: Props) {
+export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, ai, recording, allDays, yours, slots, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const c = k.counts;
@@ -74,13 +82,13 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
         <p>The building is closed on this day.</p>
       )}
       <p className="muted">
-        Office floors are levels {first} to {last}. {andList(alwaysOpen)} always stay open. The rule uses only the
+        Office floors are levels {first} to {last}. {andList(alwaysOpen)} always stay open. This plan uses only the
         bookings, which are known in the morning; the sensors are not asked. If several combinations have that few
         floors, it takes the one with the most bookings on it, so the fewest people move. Not considered: teams sitting
         together, meeting rooms on the closed floors.
       </p>
 
-      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} yours={yours} slots={slots} />
+      <RunsExplained dayLabel={dayLabel} plan={plan} office={office} runs={runs} evening={evening} ai={ai} recording={recording} allDays={allDays} yours={yours} slots={slots} />
 
       {runs.some(closes) && (
         <>
@@ -88,17 +96,20 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
           <ol className="steps">
             <li>
               People at a desk on a closed floor get up at the closing time and sit down at a free desk about{' '}
-              {WALK_MINUTES} minutes later. Free means nobody booked or used it that day, on an open office floor:
-              same wing first, then the nearest floor, then the lowest desk number. The fixed rule closes before
-              anybody is in, so nobody has to get up.
+              {WALK_MINUTES} minutes later, on an open office floor: same wing first, then the nearest floor, then the
+              lowest desk number. At {slotLabel(RULE_MINUTE)} nobody is in yet, so nobody has to get up.
+            </li>
+            <li>
+              A desk is free when no booking on it is running or still to come and nobody needs it any more that day. A
+              desk whose user is at lunch is not free, and neither is one that somebody without a booking will use later
+              that day.
             </li>
             <li>Bookings that have not ended move with them. People who arrive later go straight to their new desk; people without a booking look for one when they arrive.</li>
             <li>If no desk is free, the person goes home and the booking ends.</li>
             <li>Meetings on a closed floor end at the closing time; meetings that would start while it is closed do not take place.</li>
             <li>
-              A reopened floor can be used again: its own people without a booking go there when they arrive, others can
-              take the desks nobody had there that day. Nobody moves back, and the desks people moved away from stay
-              reserved.
+              A reopened floor can be used again: its own people without a booking go there when they arrive, and its free
+              desks are there for others. Nobody moves back.
             </li>
           </ol>
           <p>
@@ -147,11 +158,15 @@ function hoursText(run: Run, office: number[]): string {
 }
 
 /** The section "Who runs the building": what each run does, and the four figures with the counts behind them. */
-function RunsExplained({ dayLabel, plan, office, runs, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'yours' | 'slots'>) {
+function RunsExplained({ dayLabel, plan, office, runs, evening, ai, recording, allDays, yours, slots }: Pick<Props, 'dayLabel' | 'plan' | 'office' | 'runs' | 'evening' | 'ai' | 'recording' | 'allDays' | 'yours' | 'slots'>) {
   const rule = runs.find((r) => r.id === 'rule');
-  if (!plan || !rule?.figures) return null;
-  const closed = rule.actions.map((a) => a.floor);
+  if (!plan || !rule?.figures || !evening) return null;
+  const closedAt = (minute: number) => rule.actions.filter((a) => a.minute === minute).map((a) => a.floor);
+  const morning = closedAt(RULE_MINUTE), later = closedAt(EVENING_MINUTE);
   const { moved, withoutDesk } = rule.figures;
+  // Who had to move under the rule, by when it happened first.
+  const before = new Set((rule.day.changes?.moves ?? []).filter((m) => m.minute < EVENING_MINUTE).map((m) => m.person_id)).size;
+  const name = (r: Run) => (r.id === 'ai' ? `AI recording ${recording}` : RUN_NAME[r.id]);
   const hours = `${slotLabel(OPEN_HOURS.from)} to ${slotLabel(OPEN_HOURS.to)}`;
   return (
     <>
@@ -163,41 +178,42 @@ function RunsExplained({ dayLabel, plan, office, runs, yours, slots }: Pick<Prop
       <ol className="steps">
         <li>{RUN_NAME.open}: every floor stays open.</li>
         <li>
-          {RUN_NAME.rule}: at {slotLabel(RULE_MINUTE)}, before anybody can arrive, it closes the office floors the plan
-          above does not need{closed.length > 0 ? `: ${levelList(closed)}` : ', today none'}. It does not react during the day.
+          {RUN_NAME.rule}, step 1: at {slotLabel(RULE_MINUTE)}, before anybody can arrive, it closes the office floors the
+          plan above does not need{morning.length > 0 ? `: ${levelList(morning)}` : ', today none'}.
         </li>
-        {yours && <li>{RUN_NAME.yours}: {ownText(yours)}.</li>}
+        <li>
+          {RUN_NAME.rule}, step 2: at {slotLabel(EVENING_MINUTE)}, when most people have left, {num(evening.booked)} desks on
+          the open floors are in use or have a booking that is still running. Plus {pct(EVENING_BUFFER)}: {num(evening.needed)} desks.
+          It keeps {evening.open.length > 0 ? levelList(evening.open) : 'no floor'} ({num(evening.openDesks)} desks){' '}
+          {later.length > 0 ? `and closes ${levelList(later)}.` : 'and closes nothing more.'}
+        </li>
+        {ai && <li>{RUN_NAME.ai}: a recording of what an AI model decided, hour by hour. See below.</li>}
+        {yours && <li>{RUN_NAME.yours}: {ownText(yours)}. The run it is built on does not react to your changes.</li>}
       </ol>
       <dl className="rules">
         <dt>Open floor hours</dt>
         <dd>
           The hours each office floor is open from {hours}, when people can be in the building, added up.
-          {runs.map((r) => <span key={r.id} className="count">{RUN_NAME[r.id]}: {hoursText(r, office)}</span>)}
+          {runs.map((r) => <span key={r.id} className="count">{name(r)}: {hoursText(r, office)}</span>)}
         </dd>
         <dt>Moved to another floor</dt>
         <dd>
-          People whose desk or booking was on a closed floor and who got a free desk on another one. A booking moves even
-          if the person then does not come: nobody knows that yet.
-          {closed.length > 0 && (
+          People whose desk or booking was on a floor when it closed and who got a free desk on another one, each person
+          once. A booking moves even if the person then does not come: nobody knows that yet.
+          {moved + withoutDesk > 0 && (
             <span className="count">
-              {RUN_NAME.rule}: {num(plan.moved)} bookings (from the plan above) + {num(moved + withoutDesk - plan.moved)} people
-              without a booking = {num(moved)} moved + {num(withoutDesk)} without a desk
+              {RUN_NAME.rule}: {num(plan.moved)} bookings at {slotLabel(RULE_MINUTE)} (from the plan above)
+              + {num(before - plan.moved)} people without a booking as they arrived
+              + {num(moved + withoutDesk - before)} more people at {slotLabel(EVENING_MINUTE)} = {num(moved + withoutDesk)}
+              {withoutDesk > 0 && `, of whom ${num(withoutDesk)} without a desk`}
             </span>
           )}
         </dd>
         <dt>Without a desk</dt>
         <dd>
-          People from a closed floor who found no free desk and went home.
-          {withoutDesk > 0 && (
-            <span className="count">
-              {RUN_NAME.rule}: {num(plan.booked)} bookings + {num(plan.openDesks + withoutDesk - plan.booked)} people without a booking need
-              {' '}{num(plan.openDesks + withoutDesk)} desks, the open floors have {num(plan.openDesks)}. A booked desk stays reserved
-              even if nobody comes.
-            </span>
-          )}
-          {' '}Not in any column: on three very busy days (7 April, 19 and 26 May) a few people without a booking find their own
-          floor full and leave without looking on other floors. That happens in every run alike, so the difference between
-          the runs is right.
+          People from a closed floor who found no free desk and went home. Not in any column: on three very busy days (7
+          April, 19 and 26 May) a few people without a booking find their own floor full and leave without looking on
+          other floors. That happens in every run alike, so the difference between the runs is right.
         </dd>
         <dt>Fullest half hour</dt>
         <dd>
@@ -205,13 +221,58 @@ function RunsExplained({ dayLabel, plan, office, runs, yours, slots }: Pick<Prop
           nobody sits at it, because nobody else can take it. Desks on closed floors and desks without sensor data are
           left out. “Busiest” and “Peak today” count only desks in use, not empty booked ones, so they can name another
           half hour.
-          {runs.map(({ id, figures }) => figures?.fullest && (
-            <span key={id} className="count">
-              {RUN_NAME[id]}: {num(figures.fullest.taken)} of {num(figures.fullest.desks)} desks at {slots[figures.fullest.slot]} = {pct(figures.fullest.share)}
+          {runs.map((r) => r.figures?.fullest && (
+            <span key={r.id} className="count">
+              {name(r)}: {num(r.figures.fullest.taken)} of {num(r.figures.fullest.desks)} desks at {slots[r.figures.fullest.slot]} = {pct(r.figures.fullest.share)}
             </span>
           ))}
         </dd>
       </dl>
+
+      {ai && (
+        <>
+          <h3>The AI operator</h3>
+          <p>
+            An AI model ({ai.model}) ran this simulated building. These are recordings, made once {recordedText(ai.recorded)}: the
+            app replays the decisions and asks no AI.
+          </p>
+          <ol className="steps">
+            <li>
+              It was asked {ASK_MINUTES.length} times a day, at every full hour from {slotLabel(ASK_MINUTES[0] ?? 0)} to {slotLabel(ASK_MINUTES.at(-1) ?? 0)}:
+              which floors to close, which to reopen, and why. One answer an hour; the simulation refuses what is not possible.
+              The reasons are shown as the AI wrote them; the numbers in them are its own and can be wrong.
+            </li>
+            <li>
+              It saw what the building knows at that minute: the day’s bookings, what the desk sensors have seen so far, and
+              what its own decisions did. Not who is still to come, who will not come, when people leave, or any other day.
+              The fixed rule works with the same figures.
+            </li>
+            <li>
+              Its goal, in this order: nobody without a desk, few open floor hours, few people who have to move. It was told
+              that desks for the bookings plus {pct(FLOOR_BUFFER)} were almost always enough, which is the rule’s experience,
+              but not the rule or its plan.
+            </li>
+            <li>
+              It does not always decide the same. So there are {Object.values(ai.days)[0]?.length} recordings of every day: the table
+              starts with the first one, never the best one, until you pick another. Under it are the lowest and highest
+              figure of all. None was left out.
+            </li>
+          </ol>
+          {allDays && (
+            <p>
+              “All {Object.keys(ai.days).length} days” adds up each figure over all open days. The AI column adds up the recordings with the
+              same number, so there are {Object.values(ai.days)[0]?.length} sums. Each is compared with the rule’s sum by the goal above, in
+              its order: the run with fewer people without a desk wins, however many floor hours it has; if that is equal,
+              the one with fewer open floor hours; if those are equal too, the one with fewer moves. “Day by day” makes
+              the same comparison for every recording of every single day.
+            </p>
+          )}
+          <p className="muted">
+            Not a test on unknown days: the rule’s settings ({pct(FLOOR_BUFFER)}, {slotLabel(EVENING_MINUTE)}, {pct(EVENING_BUFFER)}) were chosen by
+            trying them on these same days, and the AI’s instruction was tried on three of them before the recording.
+          </p>
+        </>
+      )}
     </>
   );
 }

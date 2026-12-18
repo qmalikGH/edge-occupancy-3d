@@ -1,4 +1,7 @@
+import type { FiguresFile } from './allDays';
 import { type DayDeriver, deriveOccupancy, makeDayDeriver } from './derive';
+import { officeFloors } from './floorsNeeded';
+import { parseRecordings, type Recordings } from './recordings';
 import { loadTables } from './tables';
 import type { Manifest, Occupancy } from './types';
 
@@ -13,4 +16,37 @@ export async function loadOccupancy(base: string, manifest: Manifest): Promise<{
     occupancy: deriveOccupancy(tables, ids, meta.slotMinutes),
     deriveDay: makeDayDeriver(tables.dim_slot, tables.dim_place, ids, meta.slotMinutes),
   };
+}
+
+async function json(url: string): Promise<unknown> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res.json();
+}
+
+export interface RunFiles {
+  /** Null when the file is missing or damaged: the app then has no "AI" column and says so. */
+  recordings: Recordings | null;
+  /** Null when the file is missing: no view over all days. */
+  figures: FiguresFile | null;
+}
+
+/** The recorded runs of the AI operator and the figures of the other runs on all days. Never fails: the app works without. */
+export async function loadRunFiles(base: string, occupancy: Occupancy): Promise<RunFiles> {
+  const open = occupancy.days.filter((d) => !d.closed).map((d) => d.date);
+  const [recordings, figures] = await Promise.all([
+    json(`${base}ai-runs.json`).then((x) => parseRecordings(x, officeFloors(occupancy), open)).catch((e: Error) => {
+      console.warn(`No AI recordings. ${e.message}`);
+      return null;
+    }),
+    json(`${base}data/run-figures.json`).then((x) => {
+      const file = x as FiguresFile;
+      if (!open.every((date) => file.days?.[date]?.open && file.days[date]?.rule)) throw new Error('not complete');
+      return file;
+    }).catch((e: Error) => {
+      console.warn(`No figures over all days. ${e.message}`);
+      return null;
+    }),
+  ]);
+  return { recordings, figures };
 }

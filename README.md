@@ -30,12 +30,17 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
-- **Who runs the building:** the same day with all floors open and with a **fixed rule** that at 06:00 closes
-  the floors the day's bookings do not need, side by side in a table: open floor hours (06:00 to 21:00), people
-  who had to move to another floor, people without a desk, and the fullest half hour (office desks booked or in
-  use). On Tuesday 21 April the rule gets by with 150 instead of 195 floor hours, 204 people get a desk on
-  another floor (bookings of people who then do not come included) and nobody is left without one; on Monday 20
-  April 7 people find none. A click on a column shows that run in 3D, in the figures and in the floor list.
+- **Who runs the building:** the same simulated day run in different ways, side by side in a table: open floor hours
+  (06:00 to 21:00), people who had to move to another floor, people without a desk, and the fullest half hour
+  (office desks booked or in use). A click on a column shows that run in 3D, in the figures and in the floor list; a
+  switch shows the sums over all 36 open days.
+  - **All open:** every office floor stays open.
+  - **Fixed rule:** at 06:00 it closes the floors the day's bookings do not need, and at 18:00 the ones that are no
+    longer needed for the people still in and the bookings still running. On Tuesday 21 April it gets by with 126
+    instead of 195 floor hours; 330 people get a desk on another floor (bookings of people who then do not come
+    included) and nobody is left without one.
+  - **AI:** an AI model operates the simulated building, in five recordings per day; see below. A list shows every
+    decision with the reason the model gave, and follows the clock.
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
   changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
@@ -44,8 +49,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
   user went. The changes are kept per day until Reset or a reload.
 
-Status: steps 1 to 3, 5 and 6 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
-fixed rules run the day), the night look, and hosting on Vercel with link previews (step 4). See
+Status: steps 1 to 3 and 5 to 7 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+fixed rules run the day, the AI runs the day), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
@@ -55,7 +60,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, the fixed rule and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, the fixed rule, the AI recordings and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -93,6 +98,48 @@ Environment Variables for Production, and for Preview if previews should show th
 online; every other build shows "[not set: …]" in their place. An `IMPRINT_EMAIL` that is not an email address
 stops every build. For local builds, put them in `.env.local`
 (git-ignored). The page tells search engines not to index it (`noindex`).
+
+## The AI operator
+
+Does an AI do better than simple fixed rules on the same simulated day? A Claude model (Claude Haiku 5.5) ran all 36
+open days, five times each. These are **recordings**, made once on a developer's machine and stored in
+[`public/ai-runs.json`](public/ai-runs.json): the app replays the decisions on the simulation. Opening or building the app
+asks no AI and needs no key.
+
+**Result (December 2026): no, the fixed rule did better, in 5 of 5 recordings over all days.**
+
+| 36 open days | All open | Fixed rule | AI, lowest to highest of 5 |
+|---|---|---|---|
+| Without a desk | 0 | 0 | 21 to 190 |
+| Open floor hours | 7,020 | 3,303 | 3,146 to 3,211 |
+| Moved to another floor | 0 | 12,143 | 16,699 to 17,312 |
+
+The AI needed fewer floor hours, because it starts closing floors in the afternoon instead of waiting for 18:00. On single
+days it did better than the rule in 103 of 180 runs. But in 33 runs it left people without a desk, which counts more than
+any number of hours. Mostly it had miscounted: 597 of these 721 people come from answers that closed floors although fewer
+desks looked free than people had to move. Another 29 come from closing at lunchtime, when desks looked free whose users
+were only at lunch; the model had been told about that. The remaining 95 come from a simplification of the simulation: a
+desk that somebody without a booking will use later is already taken.
+
+How it works:
+
+- At every full hour from 06:00 to 20:00 the model is shown what the building knows at that minute: the day's bookings,
+  what the desk sensors have seen so far, and what its own decisions did. It never sees the future, and it is not told
+  about the rule or its plan. The rule's evening step reads the same numbers.
+- It answers which floors to close or reopen, with a reason. The simulation refuses what is not possible. The reasons
+  are shown as the model wrote them; the numbers in them are its own and can be wrong.
+- Goal of both, in this order: nobody without a desk, few open floor hours, few people who have to move. Both know the
+  same rule of thumb: desks for the bookings plus 20% were almost always enough.
+- The model does not always decide the same, so the app shows the first recording, not the best one, with the lowest and
+  highest figure of all five. No recording was left out because of its result.
+
+What this does not show: the settings of the rule (20%, 18:00, 10%) were chosen by trying them on these same 36 days, and
+the model's [instruction](tools/operator-instruction.md) was tried on three of them (20, 21 and 24 April) before the
+recording; nothing was changed after that. It is one model, one instruction and an invented building.
+
+Recording again (only needed when the simulation or the instruction changes) costs money and needs an Anthropic account:
+`npm run operate -- --trial` or `-- --record` says what it would do; only `--go` sends anything. Sign in with
+`ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). The script stops at $10.
 
 ## The data model
 
@@ -137,9 +184,9 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 - **Sensor gaps.** About one desk-day in 300 has no data.
 - **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
   through the floors from the top, 35–55 minutes per floor.
-- **A closed floor** (only when the fixed rule or a visitor closes one): people walk about 10 minutes to a free desk, one nobody has
-  booked or used that day. The search has no random draw, so the same actions always give the same day; the
-  rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
+- **A closed floor** (only when the fixed rule, the AI or a visitor closes one): people walk about 10 minutes to a free
+  desk, one with no booking still to run and nobody who needs it any more that day. The search has no random draw, so
+  the same actions always give the same day; the rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
 
 What comes out (ordinary days, whole building): peak desk utilisation of about 68% on Tuesdays, 62% on
 Thursdays, 57% on Wednesdays, 40% on Mondays and 18% on Fridays.
@@ -169,9 +216,10 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
 | Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) and the runs that are compared (`runs.ts`: all open, fixed rule, the visitor's own) |
+| AI operator | `tools/operate.ts`, `tools/operator.ts`, `tools/operator-instruction.md` | Records a Claude model running the simulated days; the only code that talks to an API, never part of the site |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, floor list and "How this is calculated" in `src/ui/` |
+| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

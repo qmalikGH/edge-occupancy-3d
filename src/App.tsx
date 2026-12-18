@@ -3,9 +3,10 @@ import { closureAt } from './data/actions';
 import { cleaningAt, type DayDeriver, slotLabel } from './data/derive';
 import { FLOOR_BUFFER, floorPlanForDay, officeFloors } from './data/floorsNeeded';
 import { loadManifest } from './data/manifest';
-import { loadOccupancy } from './data/load';
+import { loadOccupancy, loadRunFiles, type RunFiles } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
+import { AiDecisions } from './ui/AiDecisions';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
 import { fmtDate, pct } from './ui/format';
@@ -68,6 +69,8 @@ export function App() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   /** The data as loaded, and a deriver for days recalculated with actions. */
   const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
+  /** The recorded AI runs and the figures over all days; the app works without them. */
+  const [runFiles, setRunFiles] = useState<RunFiles>({ recordings: null, figures: null });
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   /** Set when the 3D view cannot run; the rest of the app keeps working. */
@@ -101,8 +104,12 @@ export function App() {
 
   useEffect(() => {
     loadManifest(`${BASE}manifest.json`)
-      .then(async (m) => [m, await loadOccupancy(`${BASE}data/`, m)] as const)
-      .then(([m, o]) => {
+      .then(async (m) => {
+        const o = await loadOccupancy(`${BASE}data/`, m);
+        return [m, o, await loadRunFiles(BASE, o.occupancy)] as const;
+      })
+      .then(([m, o, files]) => {
+        setRunFiles(files);
         setManifest(m);
         setLoaded(o);
         setDay(defaultDay(o.occupancy));
@@ -131,7 +138,9 @@ export function App() {
 
   // Who runs the building: the runs of the selected day. Everything below reads `occupancy`, in which the selected day
   // is the shown run's (src/useRuns.ts). "Floors needed" above stays the morning plan of the unchanged day.
-  const { occupancy, runs, shown, yours, choose, act, reset } = useRuns(manifest, loaded, day, plan, office);
+  const {
+    occupancy, runs, shown, evening, recordings, recording, yours, choose, chooseRecording, act, reset,
+  } = useRuns(manifest, loaded, runFiles.recordings, day, plan, office);
 
   // The data has half-hour slots; the clock (and the sun) move in minutes.
   const slot = occupancy
@@ -172,6 +181,12 @@ export function App() {
   const report = useMemo(() => (manifest && occupancy ? reportSlot(occupancy, day, slot, manifest) : { slot, busiest: false }), [manifest, occupancy, day, slot]);
   const byFloor = useMemo(() => (manifest && occupancy ? utilisationByFloor(occupancy, day, report.slot, manifest) : new Map<number, number>()), [manifest, occupancy, day, report.slot]);
   const openLevel = view.mode === 'floor' ? view.level : undefined;
+  // Next to the 3D view the side panel scrolls by itself, and the runs and the AI's decisions come first: bring the floor
+  // or desk that was just opened into view. On phones the page scrolls; there the 3D view stays where it is.
+  const details = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if ((openLevel !== undefined || selected) && window.matchMedia('(min-width: 861px)').matches) details.current?.scrollIntoView({ block: 'nearest' });
+  }, [openLevel, selected]);
   const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
   // What the shown run's closures did to the selected day.
@@ -389,9 +404,24 @@ export function App() {
             shown={shown}
             yours={yours}
             slots={occupancy.slots}
+            ai={runFiles.recordings}
+            recordings={recordings}
+            recording={recording}
+            allDays={runFiles.figures}
             onChoose={choose}
+            onRecording={chooseRecording}
             onReset={reset}
           />
+          {shown === 'ai' && recordings[recording - 1] && !explaining && (
+            <AiDecisions
+              dayLabel={dayLabel}
+              answers={recordings[recording - 1]?.answers ?? []}
+              recording={recording}
+              count={recordings.length}
+              minute={minute}
+              onMinute={setMinute}
+            />
+          )}
           {explaining ? (
             <CalculationPanel
               dayLabel={dayLabel}
@@ -407,13 +437,17 @@ export function App() {
               wholeDay={wholeDay}
               runs={runs}
               shown={shown}
+              evening={evening}
+              ai={runFiles.recordings}
+              recording={recording}
+              allDays={!!runFiles.figures}
               yours={yours}
               slots={occupancy.slots}
               onClose={closeExplanation}
             />
           ) : (
             <>
-              <section>
+              <section ref={place ? undefined : details}>
                 <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
                 <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
                 {floorInfo && office.includes(floorInfo.level) && (
@@ -436,7 +470,7 @@ export function App() {
               </section>
 
               {place ? (
-                <section>
+                <section ref={details}>
                   <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
                   <p className="muted">
                     {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
