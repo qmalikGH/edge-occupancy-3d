@@ -1,6 +1,6 @@
 # The AI runs the day (recorded)
 
-Status: draft · Date: 2026-12-18 · Branch: `feat/ai-runs-the-day`
+Status: approved · Date: 2026-12-18 · Branch: `feat/ai-runs-the-day`
 
 > Roadmap step 7. A Claude model operates the same simulated day as the fixed rule (step 6), once, on a developer's
 > machine. The app replays the recordings. To make the comparison fair, the desk rule of step 5 and the fixed rule of
