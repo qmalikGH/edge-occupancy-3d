@@ -30,16 +30,23 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   booked desks plus 20% for people who come without booking, then the fewest floors with that many desks. In the
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
-- **What if a floor closes:** open an office floor, set the clock and press "Close this floor from 11:00" (the
-  button acts from the start of the half hour on the clock, like the desk colours). The day is calculated again in
-  the browser: from 11:00 nobody sits there, the people from that floor walk to free desks on
-  other floors (same wing first, then the nearest floor), and those who find none go home. A line at the top of the
-  side panel says how many moved and how many found no desk; Reset brings the day back. Everything before 11:00 stays
-  as it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where
-  its user went. Several floors can be closed and reopened; the changes are kept per day until Reset or a reload.
+- **Who runs the building:** the same day with all floors open and with a **fixed rule** that at 06:00 closes
+  the floors the day's bookings do not need, side by side in a table: open floor hours (06:00 to 21:00), people
+  who had to move to another floor, people without a desk, and the fullest half hour (office desks booked or in
+  use). On Tuesday 21 April the rule gets by with 150 instead of 195 floor hours, 204 people get a desk on
+  another floor (bookings of people who then do not come included) and nobody is left without one; on Monday 20
+  April 7 people find none. A click on a column shows that run in 3D, in the figures and in the floor list.
+- **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
+  or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
+  changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
+  is calculated again in the browser: from 11:00 nobody sits on a closed floor, its people walk to free desks on other
+  floors (same wing first, then the nearest floor), and those who find none go home. Everything before 11:00 stays as
+  it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
+  user went. The changes are kept per day until Reset or a reload.
 
-Status: steps 1 to 3 and 5 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts),
-the night look, and hosting on Vercel with link previews (step 4). See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: steps 1 to 3, 5 and 6 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+fixed rules run the day), the night look, and hosting on Vercel with link previews (step 4). See
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
@@ -48,7 +55,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, the fixed rule and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 ```
@@ -113,7 +120,9 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
   usual arrival and leaving time that varies a little from day to day.
 - **Booking.** 80% always book, 10% book now and then, 10% never book and just sit down ("used without
   booking"). Six in ten bookings cover the whole working day, the rest the person's usual hours.
-- **Desks.** People book their usual desk; if it is taken, another desk of their team, then the nearest zone.
+- **Desks.** People book their usual desk; if it is taken, another desk of their team, then the nearest zone. People
+  without a booking who find their own floor full leave without looking on other floors (21 people in the eight weeks,
+  on three Tuesdays); "without a desk" in the app does not count them, because it happens in every run alike.
 - **No-shows.** Per team 5–20% of bookings are not used at all – more on Mondays, Fridays and in the school
   holiday.
 - **Lunch.** A desk sensor sees the desk empty while its user is at lunch, so a booked desk shows "booked, not
@@ -128,7 +137,7 @@ one file, [`tools/assumptions.ts`](tools/assumptions.ts).
 - **Sensor gaps.** About one desk-day in 300 has no data.
 - **Night.** Nobody arrives before 06:00 or stays after 21:00. From about 18:30 three cleaning crews work
   through the floors from the top, 35–55 minutes per floor.
-- **A closed floor** (only when a visitor closes one): people walk about 10 minutes to a free desk, one nobody has
+- **A closed floor** (only when the fixed rule or a visitor closes one): people walk about 10 minutes to a free desk, one nobody has
   booked or used that day. The search has no random draw, so the same actions always give the same day; the
   rules are in [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Actions.
 
@@ -160,9 +169,9 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | 3D model | `public/edge.glb` | Built by script in Blender from open data, see `model/` |
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
 | Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions), assumptions, calibration; writes the Parquet tables to `public/data/` |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`) and the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`) and the runs that are compared (`runs.ts`: all open, fixed rule, the visitor's own) |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/ui/`, `src/styles.css` | Plain React and CSS; floor list and "How this is calculated" in `src/ui/` |
+| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; the comparison table, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 

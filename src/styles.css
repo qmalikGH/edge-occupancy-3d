@@ -76,25 +76,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .daynote { font-size: 12px; color: var(--muted); }
 
 .side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.side section { padding: 16px 18px; border-bottom: 1px solid var(--line); }
-.side section.grow { flex: 1; min-height: 0; overflow: auto; }
+/* Everything above the footer. In a low window this part scrolls, so the attribution and the legal links stay in view. */
+.side-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.side section { flex: none; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+/* position: relative keeps the list's .sr-only texts inside it; otherwise they make the panel and the page scroll. */
+.side section.grow { position: relative; flex: 1 0 0; min-height: 200px; overflow: auto; }
 .side h2 { margin: 0 0 2px; font-size: 15px; }
 .muted { margin: 0; font-size: 12px; color: var(--muted); }
 /* The panel reports on another half hour than the clock shows (nobody in); see reportSlot. */
 .note { margin: 10px 0 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; background: #f3f5f8; border-radius: 8px; color: var(--ink); }
 .note .link { margin: 0; font-size: 12px; font-weight: 600; }
-/* What if (roadmap step 5): the selected day was recalculated with actions; a floor can be closed from the clock's time. */
-.side section.whatif { background: #eef2ff; border-bottom-color: #c7d2fe; }
-.whatif h2 { font-size: 13px; }
-.whatif-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 2px; font-size: 13px; }
-.whatif-row .link { margin: 0; font-size: 12px; font-weight: 600; }
+/* Who runs the building (src/ui/RunComparison.tsx): one column per run of the day, the shown one highlighted. */
+.side section.runs { padding: 12px 18px; }
+.runs h2 { margin-bottom: 6px; }
+.runs table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.runs th, .runs td { padding: 3px 0; font-weight: 400; }
+.runs tbody th { text-align: left; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.runs thead th, .runs tbody td { width: 60px; padding-inline: 4px; text-align: center; }
+.runs tbody td { cursor: pointer; vertical-align: top; }
+.runs small { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.runs thead th { padding: 0 1px 2px; }
+.runs thead button { width: 100%; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  font-size: 12px; white-space: nowrap; }
+.runs thead button:hover { border-color: var(--ink); }
+.runs thead th.on button { background: var(--ink); border-color: var(--ink); color: #fff; }
+.runs tbody td.on { background: #f3f5f8; font-weight: 600; }
+.runs tbody tr:first-child td.on { border-radius: 6px 6px 0 0; }
+.runs tbody tr:last-child td.on { border-radius: 0 0 6px 6px; }
+.runs .own { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
+.runs .own .link { margin: 0; font-size: 12px; font-weight: 600; }
+/* A floor can be closed or reopened from the clock's half hour. */
 .floor-action { margin-top: 10px; border: 1px solid var(--ink); background: var(--panel); padding: 5px 12px; border-radius: 8px; font-size: 13px; }
 .floor-action:hover { background: var(--ink); color: #fff; }
 .side p.move { margin-top: 4px; }
-.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.kpis div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.kpis b { display: block; font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.kpis span { font-size: 11px; color: var(--muted); }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.kpis div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; text-align: center; }
+.kpis b { display: block; font-size: 17px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpis span { display: block; font-size: 11px; line-height: 1.25; color: var(--muted); }
 
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .section-head .link { margin: 0; font-size: 12px; white-space: nowrap; }
@@ -133,6 +151,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .calc .rules { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
 .calc .rules dt { margin-top: 8px; font-size: 13px; font-weight: 600; }
 .calc .rules dd { margin: 2px 0 0; color: #374151; }
+.calc .rules .count { display: block; font-variant-numeric: tabular-nums; color: var(--ink); }
 .floors .closed-note { grid-column: span 2; text-align: right; font-size: 12px; color: var(--muted); }
 .bar { height: 6px; background: #eef1f5; border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
@@ -145,13 +164,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .strip-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
 .link { margin-top: 12px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; }
 
-.side footer { padding: 12px 18px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.side footer { flex: none; padding: 12px 18px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 .side footer .credit { display: block; margin-top: 6px; }
 .side footer a { color: var(--accent); }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
+  .side-body, .side section.grow { flex: none; min-height: 0; overflow: visible; } /* the page scrolls, not the panel */
   .badge { white-space: normal; }
   /* Phones: the 3D view gets its own block, legend and time panel sit below it instead of on top. */
   .app > * { min-width: 0; }
@@ -161,5 +181,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .hint { display: none; }
   .dock { position: static; padding: 10px 12px 12px; }
   .legend { background: none; border: 0; padding: 0 2px; }
-  .floors button { padding: 6px 8px; } /* room for a finger */
+  /* Room for a finger. */
+  .floors button { padding: 6px 8px; }
+  .runs thead button { padding: 8px 0; }
+  .runs .own .link { margin: -8px -10px -8px 0; padding: 8px 10px; }
 }

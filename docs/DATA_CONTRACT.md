@@ -199,4 +199,31 @@ Returned with the day's rows (`DayChanges`): the actions that took effect, the c
 including bookings of people who then do not come – the building cannot know that at t) and **without a desk**.
 Together they are everybody with a desk or booking on F after t.
 
+### Runs: who operates the building
+
+A **run** is a list of actions applied to the unchanged day (`src/data/runs.ts`); the app compares the runs of the
+selected day and shows one of them.
+
+- **All open:** no actions, the day as in the tables.
+- **Fixed rule:** one close at 06:00 (`earliestArrival` in `tools/assumptions.ts`, before anybody can arrive) for
+  every office floor the floors-needed plan of the unchanged day does not keep open. Nothing more during the day. All
+  moves are rules 1 and 2 above with nobody in the building yet: the bookings of the closed floors move at 06:00,
+  people without a booking look for a desk when they arrive.
+- **Yours:** the actions of the run the visitor was looking at plus their own. The opposite action on the same floor
+  at the same minute is taken back instead, also when it is the rule's (reopening at 06:00 keeps the floor open).
+  Taking one back brings back whatever it had covered, for example the rule's close at 06:00 after a close at 05:00.
+
+Figures of a run:
+
+- **open floor hours** = the hours each office floor is open between 06:00 and 21:00 (`earliestArrival` to
+  `latestDeparture`), added up; all open: 13 × 15 = 195;
+- **moved** and **without a desk** = the counts in `DayChanges` above; all open: 0;
+- **fullest half hour** = the highest share, over the half hours from 06:00 to 21:00, of office desks in state `1`, `2`
+  or `3` among those not `x` or `-` (the first one on a tie). A booked desk counts when it is empty, too: nobody else
+  can take it.
+
+Not in "without a desk": the drawn day already turns away people without a booking who find their own floor full; they
+do not look on other floors (21 people: 12 on 7 April, 5 on 19 May, 4 on 26 May). It happens before any action, so it
+is the same in every run.
+
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

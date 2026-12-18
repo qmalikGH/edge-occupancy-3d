@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Closure, closureAt, type FloorAction, normalizeActions, toggleAction } from './data/actions';
+import { closureAt } from './data/actions';
 import { cleaningAt, type DayDeriver, slotLabel } from './data/derive';
 import { FLOOR_BUFFER, floorPlanForDay, officeFloors } from './data/floorsNeeded';
 import { loadManifest } from './data/manifest';
 import { loadOccupancy } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
-import { createWhatIf, WALK_MINUTES } from './data/whatIf';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
-import { fmtDate, num, pct } from './ui/format';
+import { fmtDate, pct } from './ui/format';
+import { RunComparison } from './ui/RunComparison';
+import { useRuns } from './useRuns';
 import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
 import type { FloorLabel } from './viewer/labels';
@@ -54,16 +55,6 @@ function defaultDay(occ: Occupancy): number {
   return i >= 0 ? i : Math.max(0, occ.days.findIndex((d) => !d.closed));
 }
 
-/** "Level 8 closed from 11:00 · Level 5 closed 11:40–14:00": closures per floor, the earliest first. */
-function closureText(closures: readonly Closure[], manifest: Manifest): string {
-  const floors = [...new Set([...closures].sort((a, b) => a.from - b.from || a.floor - b.floor).map((c) => c.floor))];
-  return floors.map((floor) => {
-    const spans = closures.filter((c) => c.floor === floor)
-      .map((c) => (c.to >= DAY_MINUTES ? `from ${slotLabel(c.from)}` : `${slotLabel(c.from)}–${slotLabel(c.to)}`));
-    return `${manifest.floors[floor]?.name ?? `Level ${floor}`} closed ${spans.join(' and ')}`;
-  }).join(' · ');
-}
-
 /** Links to legal.html; on every screen, including loading and errors, so they are always reachable. */
 function LegalLinks() {
   return (
@@ -77,8 +68,6 @@ export function App() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   /** The data as loaded, and a deriver for days recalculated with actions. */
   const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
-  /** Actions per date ("What if"): kept in memory until Reset or a reload. */
-  const [actions, setActions] = useState<Map<string, FloorAction[]>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   /** Set when the 3D view cannot run; the rest of the app keeps working. */
@@ -121,14 +110,28 @@ export function App() {
       .catch((e: Error) => setError(e.message));
   }, []);
 
-  // What the app shows: the loaded days, with the days that have actions recalculated (src/data/whatIf.ts).
-  // "Floors needed" keeps using the loaded data: it is the morning plan of the unchanged day.
+  // The data as loaded, and the calendar.
   const baseline = loaded?.occupancy ?? null;
-  const whatIf = useMemo(() => (manifest && loaded ? createWhatIf(manifest, loaded.deriveDay) : null), [manifest, loaded]);
-  const occupancy = useMemo(() => {
-    if (!baseline || !whatIf || actions.size === 0) return baseline;
-    return { ...baseline, days: baseline.days.map((d) => whatIf(d, actions.get(d.date) ?? [])) };
-  }, [baseline, whatIf, actions]);
+  const weeks = useMemo(() => (baseline ? groupWeeks(baseline) : []), [baseline]);
+
+  // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only, on the loaded data.
+  const office = useMemo(() => (baseline ? officeFloors(baseline) : []), [baseline]);
+  const weekOf = useMemo(() => weeks.find((w) => w.includes(day)) ?? [], [weeks, day]);
+  const weekPlans = useMemo((): WeekDayPlan[] => {
+    if (!manifest || !baseline) return [];
+    return weekOf.flatMap((i) => {
+      const d = baseline.days[i];
+      if (!d) return [];
+      const w: WeekDayPlan = { index: i, label: d.label, date: d.date, plan: floorPlanForDay(baseline, i, manifest) };
+      if (d.closed) w.closed = d.closed;
+      return [w];
+    });
+  }, [manifest, baseline, weekOf]);
+  const plan = weekPlans.find((w) => w.index === day)?.plan ?? null;
+
+  // Who runs the building: the runs of the selected day. Everything below reads `occupancy`, in which the selected day
+  // is the shown run's (src/useRuns.ts). "Floors needed" above stays the morning plan of the unchanged day.
+  const { occupancy, runs, shown, yours, choose, act, reset } = useRuns(manifest, loaded, day, plan, office);
 
   // The data has half-hour slots; the clock (and the sun) move in minutes.
   const slot = occupancy
@@ -162,7 +165,6 @@ export function App() {
     return lights;
   }, [manifest, occupancy, day, slot, minute]);
 
-  const weeks = useMemo(() => (baseline ? groupWeeks(baseline) : []), [baseline]);
   const teams = useMemo(() => new Map<string, TeamInfo>((occupancy?.teams ?? []).map((t) => [t.id, t])), [occupancy]);
   const states = useMemo(() => (manifest && occupancy ? statesAt(occupancy, day, slot, manifest.places) : {}), [manifest, occupancy, day, slot]);
   // The side panel reports on the selected half hour, or on the building's busiest one of the day while nobody is in
@@ -172,22 +174,7 @@ export function App() {
   const openLevel = view.mode === 'floor' ? view.level : undefined;
   const k = useMemo(() => (manifest && occupancy ? kpis(occupancy, day, report.slot, manifest, openLevel) : null), [manifest, occupancy, day, report.slot, openLevel]);
 
-  // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only, on the loaded data.
-  const office = useMemo(() => (baseline ? officeFloors(baseline) : []), [baseline]);
-  const weekOf = useMemo(() => weeks.find((w) => w.includes(day)) ?? [], [weeks, day]);
-  const weekPlans = useMemo((): WeekDayPlan[] => {
-    if (!manifest || !baseline) return [];
-    return weekOf.flatMap((i) => {
-      const d = baseline.days[i];
-      if (!d) return [];
-      const w: WeekDayPlan = { index: i, label: d.label, date: d.date, plan: floorPlanForDay(baseline, i, manifest) };
-      if (d.closed) w.closed = d.closed;
-      return [w];
-    });
-  }, [manifest, baseline, weekOf]);
-  const plan = weekPlans.find((w) => w.index === day)?.plan ?? null;
-
-  // What if: the selected day's actions and what they did.
+  // What the shown run's closures did to the selected day.
   const changes = occupancy?.days[day]?.changes;
   const closures = useMemo(() => changes?.closures ?? [], [changes]);
   // Floors closed at the shown time (3D: dark windows) and at the time the floor list reports on.
@@ -197,22 +184,6 @@ export function App() {
   // Close and reopen act from the start of the shown half hour, so the desk colours (half-hour states), the floor list,
   // the labels and the button always agree. The simulation itself takes any minute.
   const actMinute = occupancy?.slotStarts[slot] ?? minute;
-  const act = useCallback((kind: FloorAction['kind'], floor: number) => {
-    setActions((prev) => {
-      const list = normalizeActions(toggleAction(prev.get(date) ?? [], { kind, floor, minute: actMinute }), (f) => office.includes(f));
-      const next = new Map(prev);
-      if (list.length > 0) next.set(date, list);
-      else next.delete(date);
-      return next;
-    });
-  }, [date, actMinute, office]);
-  const resetDay = useCallback(() => {
-    setActions((prev) => {
-      const next = new Map(prev);
-      next.delete(date);
-      return next;
-    });
-  }, [date]);
 
   // Labels in the exploded view: the same names, values and marks as the floor list.
   const floorLabels = useMemo((): FloorLabel[] => (manifest?.floors ?? []).map((f) => {
@@ -220,7 +191,7 @@ export function App() {
     const value = closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
     return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
   }), [manifest, byFloor, plan, office, closedFrom]);
-  // Bookings nobody used all day, for the same desks as the figures at the top (whole building or the open floor).
+  // Bookings nobody used all day, for the same desks as the four tiles (whole building or the open floor).
   // Always from the unchanged day: the counts are per desk, and a moved booking covers two desks.
   const wholeDay = useMemo(() => {
     const counts = baseline?.days[day]?.floorCounts?.filter((c) => openLevel === undefined || c.floor === openLevel);
@@ -275,10 +246,11 @@ export function App() {
 
   const place = selected ? manifest.places.find((p) => p.id === selected) : undefined;
   const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
-  // Moves from or to the selected desk (What if), in time order.
+  // Moves from or to the selected desk in the shown run, in time order.
   const deskMoves = place ? (changes?.moves ?? []).filter((m) => m.from === place.id || m.to === place.id) : [];
   const floorInfo = openLevel !== undefined ? manifest.floors[openLevel] : undefined;
   const dayInfo = occupancy.days[day];
+  const dayLabel = dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : '';
   const weekIdx = Math.max(0, weeks.findIndex((w) => w.includes(day)));
   const week = weeks[weekIdx] ?? [];
   const goWeek = (delta: number) => {
@@ -398,7 +370,7 @@ export function App() {
                 type="range" min={0} max={DAY_MINUTES - 10} step={10} value={minute}
                 onChange={(e) => setMinute(Number(e.target.value))} aria-label="Time of day"
               />
-              <span className="clock">{dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''} · {slotLabel(minute)}</span>
+              <span className="clock">{dayLabel} · {slotLabel(minute)}</span>
             </div>
             <div className="daynote">
               {dayInfo?.note ? `${dayInfo.note} · ` : ''}
@@ -410,107 +382,110 @@ export function App() {
       </main>
 
       <aside className="side">
-        {changes && (
-          <section className="whatif" aria-live="polite">
-            <h2>What if · {closureText(closures, manifest)}</h2>
-            <div className="whatif-row">
-              <span>
-                {num(changes.moved)} {changes.moved === 1 ? 'person' : 'people'} moved · {num(changes.withoutDesk)} without a desk
-              </span>
-              <button className="link" onClick={resetDay}>Reset</button>
-            </div>
-          </section>
-        )}
-        {explaining ? (
-          <CalculationPanel
-            dayLabel={dayInfo ? `${dayInfo.label} ${fmtDate(dayInfo.date)}` : ''}
-            plan={plan}
-            buffer={FLOOR_BUFFER}
-            office={office}
-            alwaysOpen={manifest.floors.filter((f) => !office.includes(f.level)).map((f) => f.name)}
-            scope={floorInfo ? floorInfo.name : 'Whole building'}
-            k={k}
-            reportLabel={reportLabel}
-            busiest={report.busiest}
-            clockLabel={slotLabel(minute)}
-            wholeDay={wholeDay}
-            whatIf={changes ? { title: closureText(closures, manifest), changes, walkMinutes: WALK_MINUTES } : null}
-            onClose={closeExplanation}
+        <div className="side-body">
+          <RunComparison
+            dayLabel={dayLabel}
+            runs={runs}
+            shown={shown}
+            yours={yours}
+            slots={occupancy.slots}
+            onChoose={choose}
+            onReset={reset}
           />
-        ) : (
-          <>
-            <section>
-              <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
-              <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
-              {floorInfo && office.includes(floorInfo.level) && (
-                closureAt(closures, floorInfo.level, actMinute)
-                  ? <button className="floor-action" onClick={() => act('open', floorInfo.level)}>Reopen from {slotLabel(actMinute)}</button>
-                  : <button className="floor-action" onClick={() => act('close', floorInfo.level)}>Close this floor from {slotLabel(actMinute)}</button>
-              )}
-              {report.busiest && (
-                <p className="note">
-                  No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
-                  busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
-                </p>
-              )}
-              <div className="kpis">
-                <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
-                <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
-                <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
-                <div><b>{pct(k.peak)}</b><span>Peak today, {k.peakSlot}</span></div>
-              </div>
-            </section>
-
-            {place ? (
+          {explaining ? (
+            <CalculationPanel
+              dayLabel={dayLabel}
+              plan={plan}
+              buffer={FLOOR_BUFFER}
+              office={office}
+              alwaysOpen={manifest.floors.filter((f) => !office.includes(f.level)).map((f) => f.name)}
+              scope={floorInfo ? floorInfo.name : 'Whole building'}
+              k={k}
+              reportLabel={reportLabel}
+              busiest={report.busiest}
+              clockLabel={slotLabel(minute)}
+              wholeDay={wholeDay}
+              runs={runs}
+              shown={shown}
+              yours={yours}
+              slots={occupancy.slots}
+              onClose={closeExplanation}
+            />
+          ) : (
+            <>
               <section>
-                <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
-                <p className="muted">
-                  {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
-                  {place.seats ? ` · ${place.seats} seats` : ''}
-                </p>
-                {place.kind === 'desk' && (
-                  <p className="muted">
-                    {team
-                      ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
-                      : 'Guest desk, no fixed team'}
+                <h2>{floorInfo ? floorInfo.name : 'Whole building'}</h2>
+                <p className="muted">{floorInfo ? `${floorInfo.use} · ${k.desks} desks` : `${manifest.floors.length} floors · ${k.desks} desks`}</p>
+                {floorInfo && office.includes(floorInfo.level) && (
+                  closureAt(closures, floorInfo.level, actMinute)
+                    ? <button className="floor-action" onClick={() => act({ kind: 'open', floor: floorInfo.level, minute: actMinute })}>Reopen from {slotLabel(actMinute)}</button>
+                    : <button className="floor-action" onClick={() => act({ kind: 'close', floor: floorInfo.level, minute: actMinute })}>Close this floor from {slotLabel(actMinute)}</button>
+                )}
+                {report.busiest && (
+                  <p className="note">
+                    No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
+                    busiest. <button className="link" onClick={showReportSlot}>Show {reportLabel}</button>
                   </p>
                 )}
-                {deskMoves.map((m, i) => (
-                  <p key={i} className="muted move">
-                    {m.from === place.id
-                      ? (m.to ? `${slotLabel(m.minute)}: moved to ${m.to}` : `${slotLabel(m.minute)}: no free desk, went home`)
-                      : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
-                  </p>
-                ))}
-                <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
-                <div className="strip" aria-label="Day timeline">
-                  {occupancy.slots.map((label, i) => {
-                    const s = stateAt(occupancy, day, i, place.id);
-                    return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
-                  })}
+                <div className="kpis">
+                  <div><b>{pct(k.utilisation)}</b><span>Utilisation</span></div>
+                  <div><b>{pct(k.bookingRate)}</b><span>Booking rate</span></div>
+                  <div><b>{pct(k.noShowRate)}</b><span>No-show rate</span></div>
+                  <div><b>{pct(k.peak)}</b><span>Peak today{k.peak > 0 && `, ${k.peakSlot}`}</span></div>
                 </div>
-                <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
-                <button className="link" onClick={() => setSelected(null)}>Close</button>
               </section>
-            ) : (
-              <FloorList
-                floors={manifest.floors}
-                byFloor={byFloor}
-                closedFrom={closedFrom}
-                heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
-                openLevel={openLevel}
-                day={day}
-                plan={plan}
-                office={office}
-                week={weekPlans}
-                onSelectDay={setDay}
-                onOpenFloor={(level) => { setSelected(null); setView({ mode: 'floor', level }); }}
-                onExplain={openExplanation}
-                explainRef={explainButton}
-              />
-            )}
-          </>
-        )}
+
+              {place ? (
+                <section>
+                  <h2>{place.kind === 'desk' ? 'Desk' : 'Room'} {place.id}</h2>
+                  <p className="muted">
+                    {manifest.floors[place.floor]?.name} · wing {place.wing} · zone {place.zone}
+                    {place.seats ? ` · ${place.seats} seats` : ''}
+                  </p>
+                  {place.kind === 'desk' && (
+                    <p className="muted">
+                      {team
+                        ? `Team ${team.id}: ${team.people} people share ${team.desks} desks · team day${team.anchorDays.length > 1 ? 's' : ''} ${team.anchorDays.join(', ')}`
+                        : 'Guest desk, no fixed team'}
+                    </p>
+                  )}
+                  {deskMoves.map((m, i) => (
+                    <p key={i} className="muted move">
+                      {m.from === place.id
+                        ? (m.to ? `${slotLabel(m.minute)}: moved to ${m.to}` : `${slotLabel(m.minute)}: no free desk, went home`)
+                        : `From ${slotLabel(m.minute)}: somebody from ${m.from}`}
+                    </p>
+                  ))}
+                  <p className="state"><i style={{ background: STATE_COLOR[states[place.id] ?? 'unknown'] }} />{STATE_LABEL[states[place.id] ?? 'unknown']}</p>
+                  <div className="strip" aria-label="Day timeline">
+                    {occupancy.slots.map((label, i) => {
+                      const s = stateAt(occupancy, day, i, place.id);
+                      return <span key={label} className={i === slot ? 'now' : ''} style={{ background: STATE_COLOR[s] }} title={`${label} · ${STATE_LABEL[s]}`} />;
+                    })}
+                  </div>
+                  <div className="strip-labels"><span>{occupancy.slots[0]}</span><span>{occupancy.slots[occupancy.slots.length - 1]}</span></div>
+                  <button className="link" onClick={() => setSelected(null)}>Close</button>
+                </section>
+              ) : (
+                <FloorList
+                  floors={manifest.floors}
+                  byFloor={byFloor}
+                  closedFrom={closedFrom}
+                  heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
+                  openLevel={openLevel}
+                  day={day}
+                  plan={plan}
+                  office={office}
+                  week={weekPlans}
+                  onSelectDay={setDay}
+                  onOpenFloor={(level) => { setSelected(null); setView({ mode: 'floor', level }); }}
+                  onExplain={openExplanation}
+                  explainRef={explainButton}
+                />
+              )}
+            </>
+          )}
+        </div>
 
         <footer>
           Building outline: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Surroundings: © OpenStreetMap contributors (ODbL).

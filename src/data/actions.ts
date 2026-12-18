@@ -86,12 +86,3 @@ export function closuresOf(normalized: readonly FloorAction[]): Closure[] {
 export function closureAt(closures: readonly Closure[] | undefined, floor: number, minute: number): Closure | undefined {
   return closures?.find((c) => c.floor === floor && c.from <= minute && minute < c.to);
 }
-
-/**
- * Adds an action from the UI. If the floor already has the opposite action at the same minute, that one is taken
- * back instead: closing and reopening without moving the clock gives the unchanged day back.
- */
-export function toggleAction(actions: readonly FloorAction[], action: FloorAction): FloorAction[] {
-  const undo = actions.find((a) => a.floor === action.floor && a.minute === action.minute && a.kind !== action.kind);
-  return undo ? actions.filter((a) => a !== undo) : [...actions, action];
-}
