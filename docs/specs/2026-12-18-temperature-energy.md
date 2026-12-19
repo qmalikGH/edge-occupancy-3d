@@ -1,6 +1,6 @@
 # Temperature and energy
 
-Status: draft · Date: 2026-12-18 · Branch: `feat/temperature-energy`
+Status: approved · Date: 2026-12-18 · Branch: `feat/temperature-energy`
 
 > Roadmap step 9. A simple climate model works out, for every run of a day, how warm the office floors are and how much
 > electricity they need. Builds on step 8 (`docs/specs/2026-12-18-disturbances.md`); all 900 AI recordings stay valid.
@@ -24,6 +24,7 @@ Q's decisions on 2026-12-18:
 - Energy is shown, but does not decide who did better. Neither the rule nor the AI knew about it, so the goal and its order stay,
   and nothing is recorded again.
 - All climate numbers are invented. Nothing from Building 59 is added; rule 7 in `CLAUDE.md` stays as it is.
+- The electricity to bring every wing back to 23° at the end of the day is counted in full (2026-12-19).
 
 Measured before this spec with a trial model outside the repository (section 2; electricity of the office floors, sums over 36 days):
 
@@ -278,12 +279,9 @@ What Q looks at in the browser:
 
 ## Open questions
 
-For Q to decide, after the check by Codex on 2026-12-19:
-
-- **Back to 23° at the end of the day.** The draft before counted only heat above 24°, so every run got some cooling for nothing. Codex
-  found this and asked for the effect to be calculated; it would also accept the old way if its effect is stated. This version counts
-  it in full, which is Claude's proposal. It makes the saving a little smaller: rule 16% instead of 17%, AI 17% instead of 18%, range 3%
-  to 20% instead of 5% to 22%. The order is the same.
+None. Decided by Q on 2026-12-19, after the check by Codex: the way back to 23° is counted in full. The draft before counted only heat
+above 24°, so every run got some cooling for nothing (rule 17% instead of 16%, AI 18% instead of 17%, range 5% to 22% instead of 3% to
+20%; the same order).
 
 Calls made by Claude, for Q to correct:
 
@@ -305,6 +303,6 @@ Not rebuilt that way: the days with a disturbance.
 Check by Codex (GPT-6.3-Astra, reasoning high, read-only) on 2026-12-19, first with the requirements alone, then with the whole spec and the
 code: 11 findings, all confirmed against the code or by calculation. Ten are taken in as clarifications (inputs of the model, "Yours" over 36
 days, light variants, time on the clock, fingerprint, rounding, browser checks, wording about comfort and about people who are missing);
-the one that changes the figures is under "Open questions".
+the one that changes the figures was decided by Q, see "Open questions".
 
 The review of the finished change is filled in by `/review-branch`.
