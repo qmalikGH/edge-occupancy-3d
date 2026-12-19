@@ -232,7 +232,45 @@ Moved to another floor           0          447       460
 
 ## Plan
 
-Filled in by the implementing session before any code is written, approved by Q.
+Written on 2026-12-19 after reading the code, before any of it is changed. Steps 1 to 4 are pure calculation and are finished and tested
+before anything on screen changes.
+
+1. **Numbers and weather.** `tools/assumptions.ts`: block `climate` with every value of section 2, the sun and the weather, and how the
+   light is switched (`zone`, `desk` or `wing`). `src/data/weather.ts` (new): weather of a date, outside temperature at a minute, sun on a wall.
+   `src/viewer/sun.ts`: the time zone offset once per date. Tests: the points about the weather under "Done when".
+2. **Climate model.** `src/data/manifest.ts` and `types.ts`: the outline per wing. `src/data/climate.ts` (new): the 36 wings with area, outer
+   walls and team zones; `climateOfDay({ date, states, closures, cleaning, outage }, assumptions)` gives the temperatures (49 values per
+   wing, 00:00 to 24:00), the parts in kWh and the desk hours outside 20° to 26°; `temperatureAt(minute)` on a straight line between two
+   half hours. It reads the half-hour states, so the app, the tools and the tests feed it the same way. Tests first, one per point under
+   "Done when"; then the expected figures of 20, 21 and 24 April and the parts.
+3. **Runs and file.** `tools/replay.ts`: the climate of a run, with the cleaning rounds of its date and the outage. `src/data/energyFile.ts` (new): type,
+   parser, sums, and a fingerprint of the block `climate`. `tools/energy.ts` (new) and `npm run energy` write `public/energy.json` with all 1,260
+   runs. A file whose fingerprint does not fit is treated like a missing one.
+4. **Tests over all runs.** The replay tests of the recordings also compare the energy, in the same pass; a new `tools/energy.test.ts` checks all
+   open and the rule for the five cases, the sums in "Why", the fingerprint, and the range over the variants of section 2. Its own
+   file, so it runs next to the others.
+5. **Table.** `src/data/load.ts` loads the file; `src/useRuns.ts` works out the climate of every shown run; `src/ui/RunComparison.tsx` gets the row
+   with "less", "the same" or "more" and the sentence over 36 days; `src/ui/format.ts` the texts, with tests.
+6. **Temperature view, panel.** `src/ui/Temperature.tsx` (new): switch and scale, in the place of the legend and in one row with it, also without
+   WebGL. `src/ui/FloorList.tsx` and the labels: temperature and marks at the time on the clock, "–" for the ground floor and level 1.
+   `src/App.tsx`: the state of the switch, the simulated outside temperature, the footer. The desks turn neutral by getting the
+   colour of a free desk.
+7. **Temperature view, 3D.** `src/viewer/EdgeScene.ts`: one block per wing in the group of its floor, so it moves with the exploded view, and one
+   plate per wing for the open floor; made once, afterwards only their colours change. `setTemperatures(null)` hides them and shows
+   the facades again. Clicks hit the blocks. `src/viewer/look.ts`: glow and ambient occlusion are turned to zero in this view without touching the
+   automatic quality step. Colours are corrected for the tone mapping by its inverse, with a test. The scale's colours are checked by
+   calculation for equal steps, colour vision deficiency and brightness.
+8. **Explanation.** `src/ui/EnergyExplained.tsx` (new), used by `CalculationPanel.tsx`: parts of the shown run next to "All open", assumptions read
+   from the block `climate`, what is left out, the range.
+9. **Browser check** of the points under "Done when", 1440 × 900 and 375 × 812, with captured images; build; time of `npm run generate` before and
+   after.
+10. **Docs:** README, ROADMAP, DATA_CONTRACT, VIEWER, `CLAUDE.md` (layout, commands, known rough edges); spec status `implemented`.
+11. **Checks before the pull request.** Codex reads the finished diff before it is committed (`/codex-check diff`); its test cases become
+    tests. Then the commit, then `/review-branch` with the agents of this repository. No push before Q says so.
+
+Decided while planning, for Q's OK with this plan: the model reads the half-hour states instead of the exact minutes; the temperature view turns
+glow and ambient occlusion off for the whole picture; everything is committed at the end, after the check by Codex, instead of step by
+step.
 
 ## Done when
 
