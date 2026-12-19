@@ -192,5 +192,6 @@ export function comfortText({ cold, warm, deskHours }: Pick<ClimateDay, 'cold' |
   if (deskHours === 0) return 'No desk on the office floors is in use today.';
   if (cold + warm === 0) return `All day between ${from}° and ${to}° at the desks in use.`;
   const hours = (x: number) => (x < 1 ? 'less than 1' : num(Math.round(x)));
-  return `${andList([cold > 0 && `${hours(cold)} below ${from}°`, warm > 0 && `${hours(warm)} above ${to}°`].filter((x): x is string => !!x))} of ${num(Math.round(deskHours))} desk hours today.`;
+  const parts = [cold > 0 && `below ${from}° for ${hours(cold)}`, warm > 0 && `above ${to}° for ${hours(warm)}`].filter((x): x is string => !!x);
+  return `At the desks in use it was ${andList(parts)} of ${num(Math.round(deskHours))} hours today (all desks added up).`;
 }

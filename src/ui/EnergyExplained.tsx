@@ -72,8 +72,9 @@ export function EnergyExplained({ dayLabel, runs, shown, weather, days }: Props)
         </li>
         <li>
           A closed floor, and every floor at night, gets no fresh air and no cooling and is heated only below {c.closedHeatBelow}°. So
-          it warms up during the day: from the sun, the people who were there ({A.person} W each), light, devices and what is always on. A floor
-          without power needs nothing at all, not even what is always on.
+          it warms up during the day: from the sun, the people who were there ({A.person} W each), light, devices and what is always on. Until
+          noon it is usually cooler than an open floor, which its people warm up; on sunny days it ends up warmer, because nothing cools
+          it. A floor without power needs nothing at all, not even what is always on.
         </li>
         <li>
           {Math.round(b.windowShare * 100)}% of every outer wall is window and lets {Math.round(b.sunThroughWindow * 100)}% of the sun in. Per m² and

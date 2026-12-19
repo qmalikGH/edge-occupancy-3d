@@ -117,8 +117,8 @@ describe('electricity and temperature, in words', () => {
 
   it('says whether it was too cold or too warm at the desks', () => {
     expect(comfortText({ cold: 0, warm: 0, deskHours: 5000 })).toBe('All day between 20° and 26° at the desks in use.');
-    expect(comfortText({ cold: 0, warm: 12.5, deskHours: 5000 })).toBe('13 above 26° of 5,000 desk hours today.');
-    expect(comfortText({ cold: 3, warm: 0.5, deskHours: 5000 })).toBe('3 below 20° and less than 1 above 26° of 5,000 desk hours today.');
+    expect(comfortText({ cold: 0, warm: 12.5, deskHours: 5000 })).toBe('At the desks in use it was above 26° for 13 of 5,000 hours today (all desks added up).');
+    expect(comfortText({ cold: 3, warm: 0.5, deskHours: 5000 })).toBe('At the desks in use it was below 20° for 3 and above 26° for less than 1 of 5,000 hours today (all desks added up).');
     expect(comfortText({ cold: 0, warm: 0, deskHours: 0 })).toBe('No desk on the office floors is in use today.');
     expect(degrees(24)).toBe('24.0°');
   });

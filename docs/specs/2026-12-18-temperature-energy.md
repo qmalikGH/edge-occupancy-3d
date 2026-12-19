@@ -374,14 +374,14 @@ Must fix, confirmed, fixed:
 5. This spec said that no wing ends a day below 23°. In 10 runs with a disturbance one does, by at most 0.3°. The sentence about heating in
    the app is exact now, too.
 
-Optional, confirmed, left for Q to decide:
+Optional, confirmed, fixed afterwards because Q asked for it:
 
 - In the first half of the day, floors closed in the morning are usually cooler than open ones, where people, light and devices warm the air; on dull
-  days they stay cooler until the evening. README and explanation say only that they get warmer.
-- Clicks on the lower floors in the exploded view often do nothing, because they hit the invisible atrium glass. It is the same on `main`.
-- No test exercises heating, which is 0 in every run.
-- The sentence about desk hours outside 20° to 26° is hard to read (no recorded run shows it), and the README has a grammar slip ("The
-  price are").
+  days they stay cooler until the evening. README and explanation say so now.
+- Clicks on the lower floors in the exploded view often did nothing, because they hit the invisible atrium glass (on `main`, too). The glass now
+  counts in the building view only (`src/viewer/EdgeScene.ts`). Tried in the browser: 1,932 of 1,932 clicks open the floor that is seen.
+- Heating is 0 in every run and had no test. Now it has one, and the energy test checks the zero for all open and the rule.
+- The sentence about desk hours outside 20° to 26° is easier to read; a grammar slip in the README is gone.
 
 Not checked: a real phone, a real screen reader, a laptop without its own graphics card. The fixes were tested by the session that made them, not
 reviewed again.

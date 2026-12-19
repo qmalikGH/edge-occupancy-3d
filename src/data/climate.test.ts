@@ -182,6 +182,30 @@ describe('temperature', () => {
     expect(model.floorsAt(d, 11 * H).get(5)).toBeCloseTo(level5.reduce((s, t, i) => s + t.celsius * (areas[i] ?? 0), 0) / areas.reduce((s, x) => s + x, 0));
   });
 
+  it('is kept up by heating: below 21 °C on an open floor, below 17 °C on a closed one, at a quarter of the heat in electricity', () => {
+    const frost: Weather = { mean: -10, swing: 0, clear: 0.1 };
+    const run = (start: number, input: ClimateInput) => modelWith(frost, (a) => { a.start = start; }).day(input);
+    const closed = day(undefined, 9, 17, { closures: allClosed });
+    const area = model.wings.reduce((s, w) => s + w.area, 0);
+    // Closed all day: at 18 °C nothing, from 16 °C full power (40 W per m²) in the first half hour. 40 ÷ 4 × 0.5 h = 5 Wh per m².
+    const noHeat = (start: number) => modelWith(frost, (a) => { a.start = start; a.control.heating = 0; }).day(closed);
+    const first = (d: ReturnType<typeof run>) => d.temperatures[36] ?? 0;
+    expect(first(run(18, closed))).toBe(first(noHeat(18)));
+    expect(first(run(16, closed))).toBeGreaterThan(first(noHeat(16)));
+    const only = modelWith(frost, (a) => { a.start = 16; a.control.closedHeatBelow = 17; a.building.stores = 1e9; }).day(closed); // stays at 16 °C
+    expect(only.parts.heating).toBeCloseTo((area * 40 * 24) / 4 / 1000);
+    // Open from 06:00 to 21:00 and held at 20 °C: full power for 15 hours, nothing at night.
+    const open = modelWith(frost, (a) => { a.start = 20; a.building.stores = 1e9; }).day(day());
+    expect(open.parts.heating).toBeCloseTo((area * 40 * 15) / 4 / 1000);
+    expect(open.parts.cooling).toBe(0);
+    // Half a degree below the limit: half power.
+    const half = modelWith(frost, (a) => { a.start = 20.5; a.building.stores = 1e9; }).day(day());
+    expect(half.parts.heating).toBeCloseTo((area * 20 * 15) / 4 / 1000);
+    // No heating without power.
+    const out = modelWith(frost, (a) => { a.start = 16; a.building.stores = 1e9; }).day({ ...closed, outage: { floor: 5, from: 0, to: DAY } });
+    expect(only.parts.heating - out.parts.heating).toBeCloseTo((areaOf(5) * 40 * 24) / 4 / 1000);
+  });
+
   it('counts desk hours outside the range only beyond its limits', () => {
     const hot: Weather = { mean: 38, swing: 5, clear: 1 };
     const full = day((_, floor) => floor === 5);

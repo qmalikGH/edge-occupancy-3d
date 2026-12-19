@@ -45,6 +45,8 @@ describe('public/energy.json', () => {
     const runs = id === 'none' ? replay : replay.disturbed(id);
     for (const date of dates) {
       const { kwh, uncomfortable } = file.cases[id][date] ?? {};
+      // The app says that no floor needs heating during the day.
+      for (const actions of [runs.open(date), runs.rule(date).actions]) expect(replay.climate.day(runs.climateInput(date, actions)).parts.heating).toBe(0);
       expect({ date, ...runEnergy(replay, runs, date, runs.open(date)) }).toEqual({ date, kwh: kwh?.open, uncomfortable: uncomfortable?.open });
       expect({ date, ...runEnergy(replay, runs, date, runs.rule(date).actions) }).toEqual({ date, kwh: kwh?.rule, uncomfortable: uncomfortable?.rule });
     }

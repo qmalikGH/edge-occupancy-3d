@@ -828,7 +828,9 @@ export class EdgeScene {
       return;
     }
     const shells = this.floors.map((f) => f?.shell).filter((o): o is THREE.Object3D => !!o?.visible);
-    const hit = this.raycaster.intersectObjects([...shells, ...this.heat.blocks, ...this.atriumGlass], true)[0];
+    // The glass belongs to the building view only; a click on the atrium counts there, also while the temperature view hides it.
+    const glass = v.mode === 'building' ? this.atriumGlass : [];
+    const hit = this.raycaster.intersectObjects([...shells, ...this.heat.blocks, ...glass], true)[0];
     if (!hit) return;
     if (v.mode === 'building') this.cb.onViewRequest({ mode: 'exploded' });
     else if (typeof hit.object.userData.level === 'number') this.cb.onViewRequest({ mode: 'floor', level: hit.object.userData.level });

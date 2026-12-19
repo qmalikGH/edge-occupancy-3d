@@ -45,8 +45,9 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   people come, or most people leave early. It then happens in every run of the day, and the app shows how the fixed rule and
   the AI reacted, for the day and over all 36 days. The clock jumps to it; before it, nothing differs from the normal day.
 - **Temperature:** a switch next to the legend colours the building by temperature, every wing of every office floor for
-  itself, for the run and the time you are looking at. Closed floors get warmer during the day, open ones are kept cool, and on
-  clear mornings the east side warms up first. Labels and floor list show the degrees. See
+  itself, for the run and the time you are looking at. In the morning closed floors are usually the cooler ones, because people,
+  light and devices warm the open floors. On sunny days they end up the warmest, because nothing cools them; on dull days they
+  stay cooler. On clear mornings the east side warms up first. Labels and floor list show the degrees. See
   [Energy and temperature](#energy-and-temperature).
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
@@ -203,7 +204,7 @@ it, so it does not count for who did better.
 - **Closing more than half of the floor hours saves about a sixth of the electricity.** On a closed floor the ventilation stops and
   less light is on. What is always on stays on, and people take their devices with them. Single days range from 4% (19 May)
   to 34% (1 May).
-- **The AI needs a little less than the rule,** because it keeps fewer floors open. The price are the people without a desk; that
+- **The AI needs a little less than the rule,** because it keeps fewer floors open. The price is people without a desk; that
   they need no electricity either explains less than a tenth of the difference.
 - **How much is saved depends on the assumptions, who needs less does not.** Changing one assumption at a time gives 3% to 20% for the
   rule: least when the light is switched desk by desk, most when little is always on. All five AI recordings need less

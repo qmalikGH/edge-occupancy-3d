@@ -18,7 +18,7 @@ How the 3D view is put together, so changes do not have to rediscover it. Code: 
 - Orthographic camera, `OrbitControls`, `NeutralToneMapping` (AgX washed out the state colours).
 - `PCFSoftShadowMap` no longer exists in three 0.187 – use `PCFShadowMap`.
 - Picking: a pointer-up closer than 5 px to the pointer-down counts as a click. Hidden shells are left out; in the temperature view
-  its blocks take their place.
+  its blocks take their place. The atrium glass counts in the building view only.
 - The real sun comes from the south, so a north-west camera sees shaded façades by day; that is intended
   (realistic), the hemisphere light keeps them readable.
 
