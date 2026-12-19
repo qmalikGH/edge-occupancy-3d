@@ -8,7 +8,8 @@ Status: draft · Date: 2026-12-18 · Branch: `feat/temperature-energy`
 ## Goal
 
 The comparison table gets one more row: the electricity the office floors need on the selected day, for all open, fixed rule, AI
-and the visitor's own changes, also summed over all 36 days and with every disturbance. A switch "Occupancy / Temperature" colours
+and the visitor's own changes, also with every disturbance. For all open, rule and AI it is also summed over all 36 days (as for the
+other figures, "Yours" belongs to one day). A switch "Occupancy / Temperature" colours
 the building by temperature: closed floors get warmer and warmer during the day while open ones are kept cool, and on clear
 mornings the east side warms up first. "How this is calculated" explains every assumption.
 
@@ -28,23 +29,24 @@ Measured before this spec with a trial model outside the repository (section 2; 
 
 | Disturbance | All open | Fixed rule | AI, five recordings | AI needed less than the rule on |
 |---|---|---|---|---|
-| None | 155.4 MWh | 128.9 (−17%) | 126.8 to 127.5 (−18%) | 133 of 180 single days |
-| A floor fails at 11:00 | 148.6 | 127.3 (−14%) | 124.1 to 124.6 (−16%) | 158 |
-| A floor is out, 09:00 to 13:00 | 151.1 | 130.5 (−14%) | 126.4 to 127.1 (−16%) | 158 |
-| 150 more people from 09:00 | 159.6 | 139.9 (−12%) | 134.4 to 135.2 (−15% to −16%) | 167 |
-| Most people leave early | 147.5 | 121.2 (−18%) | 119.7 to 120.5 (−18% to −19%) | 128 |
+| None | 162.6 MWh | 137.0 (−16%) | 135.0 to 135.7 (−17%) | 131 of 180 single days |
+| A floor fails at 11:00 | 155.8 | 135.4 (−13%) | 132.2 to 132.8 (−15%) | 157 |
+| A floor is out, 09:00 to 13:00 | 158.2 | 138.6 (−12%) | 134.5 to 135.3 (−14% to −15%) | 158 |
+| 150 more people from 09:00 | 166.9 | 148.1 (−11%) | 142.6 to 143.4 (−14% to −15%) | 167 |
+| Most people leave early | 154.5 | 129.4 (−16%) | 127.9 to 128.7 (−17%) | 127 |
 
 What this says, and what the app should make clear:
 
 - **Closing more than half of the floor hours saves about a sixth of the electricity.** Ventilation stops on a closed floor and fewer
-  places are lit. What is always on stays on, and people take their devices with them. Single days differ a lot: 5% (19 May) to 38% (1 May).
+  places are lit. What is always on stays on, and people take their devices with them. Single days differ a lot: 4% (19 May) to 34% (1 May).
 - **The AI needs a little less than the rule,** because it keeps fewer floors open. The price is known from step 7: people without a
-  desk.
-- **The percentage depends on the assumptions, the order does not.** Changing one assumption at a time (the list in section 2) gives 5%
-  to 22% for the rule. Two matter most: how finely the light is switched, and what is always on. All five recordings
+  desk. That these people are missing saves electricity, too, but little: at most 0.24 of the 4.7 to 5.5 MWh with 150 more people, less
+  than 0.1 without a disturbance. The figures are for the use that is left, in every run.
+- **The percentage depends on the assumptions, the order does not.** Changing one assumption at a time (the list in section 2) gives 3%
+  to 20% for the rule. Two matter most: how finely the light is switched, and what is always on. All five recordings
   of the AI needed less than the rule in every variant.
-- **At the desks on the office floors it stays between 20° and 26°** in every run. This rests on the assumption that the heat left in
-  closed floors is cooled away overnight; that cooling is counted. It is not proof that closing floors costs no comfort.
+- **At the desks in use on the office floors it stays between 20° and 26°** in every run. This rests on the assumption that every floor
+  is brought back to 23° overnight; the electricity for that is counted. It is not proof that closing floors costs no comfort.
 - **The sun shows less than expected.** On clear mornings the east wings are up to 1.5° warmer than the west wings; in the evening the
   west is at most 0.5° ahead, because open floors are cooled from 24° on. What is easy to see are the closed floors: up to 27.5°,
   while open ones stay below 25° (a floor that was without power: 25.5° when it opens again).
@@ -90,10 +92,14 @@ atrium or another wing. Left out as well: the north wall of the east wing above 
 
 **Input per wing and half hour,** from what the app already shows:
 
-- Desks in use: states `1` and `3`. People in meeting rooms are not added; they are already counted at their desks.
+- Desks in use: states `1` and `3`. A desk whose sensor delivers nothing counts as empty (about 1 in 300). Meeting rooms have no head count in
+  the simulation; the model assumes that the people in them are the ones counted at their desks.
 - Light: the share of the wing's team zones (all `zone` values of its desks and rooms) with a desk or room in use. While a floor is cleaned
   all of it is lit: the larger of that share and the share of the half hour the cleaning takes. No data and closed count as not in use.
 - Open, cleaned, without power: the exact share of the half hour. Desks in use and their light count for the whole half hour.
+- Cleaning rounds and the power failure are not part of a finished day (`OccupancyDay`); they are handed over separately, the rounds by date
+  (the list of open days and `Occupancy.cleaning` count differently). A floor can be closed and without power, or closed with the power
+  back.
 
 **Assumptions** (new block `climate` in `tools/assumptions.ts`), and the variants for the range in the explanation:
 
@@ -101,7 +107,7 @@ atrium or another wing. Left out as well: the north wall of the east wing above 
 |---|---|---|
 | Always on (network, sensors, emergency light, extract fans), day and night, also on closed floors | 2 W per m² | 1, 4 |
 | Light where it is on | 5 W per m² | 3, 8 |
-| Light is switched | per team zone | per desk, per wing |
+| Light is switched | per team zone, all zones of a wing the same size | per desk: the share of the wing's desks in use, rooms left out; per wing: all of it as soon as a desk or room is in use. Cleaning as above |
 | Laptop and screen, per desk in use | 60 W | 40, 120 |
 | Warmth of a person | 75 W | – |
 | Fresh air on an open floor, 06:00 to 21:00 | 0.7 l/s per m² and 7 l/s per person | 0.35, 1.4 per m² |
@@ -120,28 +126,30 @@ atrium or another wing. Left out as well: the north wall of the east wing above 
 **One step** (half hour; air 1200 J per m³ and degree, leaks 0.33 Wh per m³ and degree). Heating or cooling depends on the temperature at the start
 of the step. With K = walls + leaks + fresh air (all per degree) and G = sun + light + devices + always on + people + heating − cooling:
 `target = (K_outside · outside + K_air · incoming + G) / K`, `new = target + (old − target) · exp(−K · 0.5 h / stored)`. The sun and the outside
-temperature are taken at the middle of the step; the temperature of a half hour is the one at its end. On a floor that is open for a part of the half hour, air and cooling count for that part.
+temperature are taken at the middle of the step; the temperature of a half hour is the one at its
+end. On a floor that is open for a part of the half hour, air and cooling count for that part.
 
-**Every day stands on its own,** like everything else in the app. So that a closed floor does not look cheaper than it is, the heat that
-is left above 24° at midnight counts as cooling still to come (for the rule 5.4 of 128.9 MWh), and what is missing below 21° as heating.
+**Every day stands on its own,** like everything else in the app: it starts with 23° everywhere. So that no run gets warmth or cooling for
+nothing, the electricity to bring every wing back from its temperature at midnight to 23° is counted, with the heat pump's two
+factors ("back to 23°": 13.6 of 137.0 MWh for the rule, 7.4 of 162.6 MWh for all open). No wing ends a day below 23°.
 
 **A floor without power** has no light, no air, no heating or cooling and nothing that is always on, also while it would be cleaned.
 
 **Figures of a run:** electricity in kWh for the whole day (00:00 to 24:00), split into always on, light,
-devices, fresh air, cooling, heating and cooling still to come. The total is rounded to whole kWh before runs are added up or compared; the
-parts are rounded one by one for display and can differ from it by 1. Also the hours people worked below 20° or above 26°
-(desks in use × time). Heating is 0 in every run of these eight weeks; the explanation says so.
+devices, fresh air, cooling, heating and back to 23°. The total is rounded to whole kWh before runs are added up or compared; the
+parts are rounded one by one for display and can add up to a few kWh more or less. Also the hours people worked below 20° or above 26°
+(desks in use × time, with the unrounded temperature of their wing; exactly 20° and 26° are fine). Heating is 0 in every run of these eight weeks; the explanation says so.
 
 Expected figures (from the trial, to be confirmed by tests; a deviation needs a named cause):
 
 | Day | All open | Fixed rule | AI, recordings 1 to 5 |
 |---|---|---|---|
-| Mon 20 Apr | 4,343 | 3,384 | 3,508 · 3,406 · 3,437 · 3,561 · 3,480 |
-| Tue 21 Apr | 4,602 | 4,224 | 4,140 · 4,264 · 4,269 · 4,238 · 4,230 |
-| Fri 24 Apr | 3,979 | 2,792 | 2,820 · 2,844 · 2,776 · 2,943 · 2,771 |
+| Mon 20 Apr | 4,550 | 3,612 | 3,737 · 3,636 · 3,667 · 3,791 · 3,708 |
+| Tue 21 Apr | 4,811 | 4,451 | 4,369 · 4,493 · 4,498 · 4,468 · 4,459 |
+| Fri 24 Apr | 4,186 | 3,021 | 3,051 · 3,074 · 3,006 · 3,173 · 3,001 |
 
 Parts on Tue 21 April, all open and fixed rule: always on 1,477 and 1,477, light 1,802 and 1,525, devices 482 and 482, fresh air 569 and
-425, cooling 273 and 207, still to come 0 and 108.
+425, cooling 273 and 207, back to 23° 209 and 335.
 
 ## 3. The file with the figures
 
@@ -150,9 +158,10 @@ Parts on Tue 21 April, all open and fixed rule: always on 1,477 and 1,477, light
 - The app works out the shown day itself (about 1 ms per run). The spread of the five recordings and the sums over 36 days need all 900
   recorded runs, about 23 seconds of computing. That is too slow for the browser and for `npm run generate`.
 - So there is one small file, `public/energy.json` (about 10 KB), committed: for every open day, without and with each disturbance, the kWh
-  and the hours outside 20° to 26° of all open, the rule and the five recordings. `npm run energy` writes it. It asks no model and costs nothing.
-- The tests that already replay all runs also check it. If an assumption changes and the file was not written again, they fail and say
-  which command to run.
+  and the hours outside 20° to 26° of all open, the rule and the five recordings, plus a fingerprint of the climate assumptions. `npm run
+  energy` writes it. It asks no model and costs nothing.
+- The tests that already replay all runs also check it: 900 recorded ones and 360 of all open and the rule. If an assumption changes and the
+  file was not written again, the fingerprint no longer fits, even when no figure changes; the test fails and says which command to run.
 - Without a valid file the app shows the energy of the selected day without the spread, and no energy over all days.
 
 ## 4. What it looks like
@@ -163,8 +172,8 @@ Who runs the building
                           All open   Fixed rule        AI
 Open floor hours               195          140       131
                                                   126–139
-Energy, estimate             4,602        4,224     4,140
-kWh, office floors                      8% less  7–10% less
+Energy, estimate             4,811        4,451     4,369
+kWh, office floors                      7% less  7–9% less
 Moved to another floor           0          447       460
 ...
 ```
@@ -172,31 +181,35 @@ Moved to another floor           0          447       460
 (Open floor hours and moves above are invented examples, the energy is from the trial.)
 
 - **Row "Energy, estimate"** below the open floor hours, "kWh, office floors" in small print; over all days in MWh with one decimal. Small
-  under the value, in words: how much less than "All open"; for the AI the range of the five recordings.
+  under the value, in words: how much less than "All open" ("the same" and "more" are possible, for example for "Yours"); for the AI the range
+  of the five recordings.
 - **All 36 days:** the sentence about who did better stays. One more line says who needed less electricity, and that neither the
   rule nor the AI knew about energy.
 - **Switch "Occupancy / Temperature"** above the time, next to the legend. It starts with "Occupancy" and then everything looks as today.
   With "Temperature":
   - The legend becomes a colour scale from 22° to 28° in steps of 0.5° with numbers, in the same height, so the picture does not jump.
+    A step includes its lower limit; below 22° and from 28° on the end colours are used.
+  - Every temperature shown is the one at the time on the clock: exact at the full and half hours, in between on a straight line. So a floor
+    that is opened at 11:00 still shows at 11:00 how warm it had become.
     The colours are not those of the desk states and can be told apart with a colour vision deficiency.
   - **3D, building and floors:** every wing of an office floor is a plain block in its colour, like a picture from a thermal camera.
-    Not lit, without ambient occlusion and glow, and corrected for the tone mapping of the picture (`src/viewer/look.ts`), so it looks the
+    A click on a block does what a click on the facade does. Not lit, without ambient occlusion and glow, and corrected for the tone mapping of the picture (`src/viewer/look.ts`), so it looks the
     same by day and by night.
-  - **3D, one floor open:** the floor of each wing has its colour; the desks turn neutral.
-  - **Labels and floor list** show the mean temperature of the floor with one decimal instead of the utilisation. Heading, closed marks
+  - **3D, one floor open:** the floor of each wing has its colour; desks and rooms turn neutral.
+  - **Labels and floor list** show the mean temperature of the floor (by area) with one decimal instead of the utilisation. Heading, closed marks
     and "out of order" follow the clock, also at night when the list otherwise reports on the busiest half hour. A closed floor
     says "closed" and its temperature.
   - **Ground floor and level 1** keep their normal look and show "–". With one of them open, its desks turn neutral and a note says
     that no temperature is calculated there.
-  - A line above the floor list: "On the office floors nobody works below 20° or above 26° today", or for how many hours somebody does.
-  - It also works without WebGL: the floor list then is the temperature view.
+  - A line above the floor list: "All day between 20° and 26° at the desks in use", or for how many desk hours it is not.
+  - It also works without WebGL, where the legend is missing today: the switch stays, and the floor list is the temperature view.
 - **Outside temperature** in the line with sunrise and sunset, marked as invented: "simulated weather: 14°".
 - **Footer:** "… all occupancy, weather, temperature and energy values are invented."
 - **"How this is calculated"** gets a section "Energy and temperature": the parts of the shown run as a small table next to "All open"; the
-  assumptions in plain words; that this is a simple model and not the real building's consumption; what is left out; that the heat
-  left in closed floors is assumed to be cooled away overnight and is counted. And the range, worded as what it is: "Over all 36
-  days, with nothing going wrong, the rule saves 17%. With other assumptions it is 5% to 22%: least when the light is switched desk by
-  desk. Single days differ more."
+  assumptions in plain words; that this is a simple model and not the real building's consumption; what is left out; that every
+  floor is assumed to be back at 23° by the next morning and that this is counted; that people who went home need no electricity here.
+  And the range, worded as what it is: "Over all 36 days, with nothing going wrong, the rule saves 16%. With other assumptions it is 3% to
+  20%: least when the light is switched desk by desk. Single days differ more."
 - On a day the building is closed there is no energy and no temperature, like the other figures.
 - Wording: "simulated", "estimate"; never "measured", never "digital twin".
 - Phone width (375 px) and 1440 px with four columns: no sideways scrolling, no number cut off.
@@ -229,20 +242,23 @@ Checks Claude can run itself, each with a pass/fail result:
       `tools/recordings.test.ts` still compares the same four figures
 - [ ] Weather: the same seed gives the same weather; highs between 8° and 26°; changing it changes no occupancy value
 - [ ] Climate model, each with a small test: more people need more electricity; a closed floor needs less than the same floor open; a
-      floor without power needs nothing while it is out; no sun at night; on a clear day with all floors open and nobody in, east is
-      warmest before south and south before west; a closed floor gets warmer from morning to evening on such a day; the parts add up
-      to the total; the day given to it is unchanged
+      floor without power needs nothing while it is out, also while it is cleaned, and what is always on comes back with the power although the
+      floor stays closed; a made-up hot day gives hours above 26°, and exactly 26° gives none; no sun at night; on a clear day with all floors open and nobody in, east is
+      warmest before south and south before west; a closed floor gets warmer from morning to evening on such a day; the
+      unrounded parts add up to the total; the day given to it is unchanged
 - [ ] The figures in sections "Why" and 2, and no hour at a desk below 20° or above 26° in any of the 1,260 runs
-- [ ] The range in the explanation (5% to 22%) comes out of a test that goes through the variants in section 2, and in each of them all
+- [ ] The range in the explanation (3% to 20%) comes out of a test that goes through the variants in section 2, and in each of them all
       five recordings need less than the rule
-- [ ] `public/energy.json` equals the replay of all runs; changing one assumption makes a test fail that names `npm run energy`; a missing or
-      damaged file leaves the app working as described in section 3
+- [ ] `public/energy.json` equals the replay of all 1,260 runs; changing any one climate assumption, also one without effect on the figures,
+      makes a test fail that names `npm run energy`; a missing or damaged file leaves the app working as described in section 3
 - [ ] The energy of the selected day in the app equals the file, for every run and disturbance
 - [ ] `npm run generate` is not slower than before; one run of a day takes at most 5 ms for the climate model in Node
 - [ ] Browser, Tue 21 and Fri 24 April, without and with a disturbance: table, floor list, labels, blocks and explanation agree; the colours
       follow the clock, also in the time-lapse, without stutter; switching back gives exactly the look of today
-- [ ] Browser, Fri 24 April: with all floors open, east is at least two colour steps warmer than west at 10:00; with the fixed rule, closed
-      floors are at least two steps warmer than open ones at 18:00
+- [ ] Browser, Fri 24 April, means by area: with all floors open, the east wings are at least two colour steps warmer than the west wings at
+      11:00; with the fixed rule, the floors closed since 06:00 are at least two steps warmer at 17:30 than the three still open
+- [ ] Browser, temperature view: clicking blocks, a floor opened and closed, switching during the time-lapse, after the automatic quality step,
+      and "Yours" with a floor reopened; afterwards "Occupancy" is the normal picture again
 - [ ] Browser: colours on captured images by day and by night differ from the scale by at most 8 of 255 per channel; 375 × 812 and
       1440 × 900 without sideways scrolling or cut-off numbers; keyboard use of the switch; without WebGL; no console errors
 
@@ -262,11 +278,18 @@ What Q looks at in the browser:
 
 ## Open questions
 
-None. Calls made by Claude, for Q to correct:
+For Q to decide, after the check by Codex on 2026-12-19:
+
+- **Back to 23° at the end of the day.** The draft before counted only heat above 24°, so every run got some cooling for nothing. Codex
+  found this and asked for the effect to be calculated; it would also accept the old way if its effect is stated. This version counts
+  it in full, which is Claude's proposal. It makes the saving a little smaller: rule 16% instead of 17%, AI 17% instead of 18%, range 3%
+  to 20% instead of 5% to 22%. The order is the same.
+
+Calls made by Claude, for Q to correct:
 
 - Electricity only, in kWh and percent. Euros and CO₂ would need prices and factors that are soon outdated.
 - "Always on" is included although it makes the saving look smaller. Without it the app would promise too much.
-- Light is switched per team zone, as motion sensors in newer offices do. Per wing would give 21%, per desk 5%.
+- Light is switched per team zone, as motion sensors in newer offices do. Per wing would give 19%, per desk 3%.
 - The temperature view starts switched off, and the app still opens with the evening picture.
 - Comfort is one sentence, not a row in the table: it is zero everywhere.
 
@@ -276,7 +299,12 @@ The draft was checked on 2026-12-18 by three agents (model, code base, visitor) 
 refuted, all taken in. The important ones: the formulas were missing, light per wing made the saving look too big, the sun's way
 around the building is much less visible than first claimed, the range was given without its conditions, and the invented weather
 was not marked as such. A seventh agent then built the model from sections 1 and 2 alone, without seeing the trial: after the wall height, the
-rule for outer walls and the light during cleaning were made precise, it got every figure of the undisturbed days, the sums and the range
-of 5% to 22%. Not rebuilt that way: the days with a disturbance.
+rule for outer walls and the light during cleaning were made precise, it got every figure of the undisturbed days, the sums and the range.
+Not rebuilt that way: the days with a disturbance.
+
+Check by Codex (GPT-6.3-Astra, reasoning high, read-only) on 2026-12-19, first with the requirements alone, then with the whole spec and the
+code: 11 findings, all confirmed against the code or by calculation. Ten are taken in as clarifications (inputs of the model, "Yours" over 36
+days, light variants, time on the clock, fingerprint, rounding, browser checks, wording about comfort and about people who are missing);
+the one that changes the figures is under "Open questions".
 
 The review of the finished change is filled in by `/review-branch`.
