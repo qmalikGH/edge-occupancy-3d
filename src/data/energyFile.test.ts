@@ -36,7 +36,7 @@ describe('public/energy.json', () => {
   it('has a fingerprint that changes with every single climate assumption', () => {
     const now = fingerprint();
     expect(fingerprint({ ...ASSUMPTIONS, climate: structuredClone(ASSUMPTIONS.climate) })).toBe(now);
-    // Every number and word in the block, however deep; the heating factor changes no figure, but it counts as well.
+    // Every number and word in the block, however deep; also one that changes hardly any figure, like the heating factor.
     const paths: string[][] = [];
     const walk = (x: unknown, path: string[]) => {
       if (typeof x === 'object' && x !== null) for (const [k, v] of Object.entries(x)) walk(v, [...path, k]);

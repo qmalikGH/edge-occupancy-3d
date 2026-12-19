@@ -159,14 +159,18 @@ export const mwh = (kwh: number) => (kwh / 1000).toLocaleString('en-GB', { minim
 const savedPercent = (kwh: number, base: number) => Math.round((1 - kwh / base) * 100) || 0;
 
 /**
- * Electricity of one or several runs compared with all floors open: "7% less", "7–9% less", "the same". Null when there is
- * nothing to compare with.
+ * Electricity of one or several runs compared with all floors open: "7% less", "7–9% less", "under 1% less"; "the same" only
+ * when it is. Null when there is nothing to compare with.
  */
 export function savedText(kwh: readonly number[], base: number): string | null {
   if (kwh.length === 0 || base <= 0) return null;
   const saved = kwh.map((x) => savedPercent(x, base));
   const min = Math.min(...saved), max = Math.max(...saved);
   const side = (p: number) => (p > 0 ? `${p}% less` : p < 0 ? `${-p}% more` : 'the same');
+  if (min === 0 && max === 0) {
+    const less = kwh.some((x) => x < base), more = kwh.some((x) => x > base);
+    return less && more ? 'about the same' : less ? 'under 1% less' : more ? 'under 1% more' : 'the same';
+  }
   if (min === max) return side(min);
   if (min >= 0) return `${min}–${max}% less`;
   if (max <= 0) return `${-max}–${-min}% more`;

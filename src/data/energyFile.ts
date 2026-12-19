@@ -34,7 +34,7 @@ export interface EnergyFile {
  */
 export const RULE_SAVES = { usual: 16, least: 3, most: 20, days: [4, 34] } as const;
 
-/** Changes with every climate assumption, also with one that changes no figure. */
+/** Changes with every climate assumption, also when no figure in the file does. */
 export function fingerprint(a: Pick<typeof ASSUMPTIONS, 'climate' | 'seed' | 'earliestArrival' | 'latestDeparture'> = ASSUMPTIONS): string {
   return hash(JSON.stringify([a.climate, a.seed, a.earliestArrival, a.latestDeparture])).toString(16).padStart(8, '0');
 }

@@ -132,14 +132,15 @@ end. On a floor that is open for a part of the half hour, air and cooling count 
 
 **Every day stands on its own,** like everything else in the app: it starts with 23° everywhere. So that no run gets warmth or cooling for
 nothing, the electricity to bring every wing back from its temperature at midnight to 23° is counted, with the heat pump's two
-factors ("back to 23°": 13.6 of 137.0 MWh for the rule, 7.4 of 162.6 MWh for all open). No wing ends a day below 23°.
+factors ("back to 23°": 13.6 of 137.0 MWh for the rule, 7.4 of 162.6 MWh for all open). In 10 of the
+1,260 runs, all with a disturbance on a cool day, a wing ends slightly below 23° (at most 0.3°); that is counted as heat.
 
 **A floor without power** has no light, no air, no heating or cooling and nothing that is always on, also while it would be cleaned.
 
 **Figures of a run:** electricity in kWh for the whole day (00:00 to 24:00), split into always on, light,
 devices, fresh air, cooling, heating and back to 23°. The total is rounded to whole kWh before runs are added up or compared; the
 parts are rounded one by one for display and can add up to a few kWh more or less. Also the hours people worked below 20° or above 26°
-(desks in use × time, with the unrounded temperature of their wing; exactly 20° and 26° are fine). Heating is 0 in every run of these eight weeks; the explanation says so.
+(desks in use × time, with the unrounded temperature of their wing; exactly 20° and 26° are fine). Heating during the day is 0 in every run of these eight weeks; the explanation says so.
 
 Expected figures (from the trial, to be confirmed by tests; a deviation needs a named cause):
 
@@ -359,3 +360,28 @@ changed in between. By Q's rule that is no approval; Q decided to go on without 
 tests: ventilation, light and devices on an open floor without power (does not happen in the app, a failed floor is always closed), a day too many
 in the energy file, and equal figures counted as the rule's advantage.
 
+Review on 2026-12-19 of commit f11f416: three agents that saw only the spec and the diff (spec, rules and docs; bug hunt; texts and use), then
+a fourth that tried to refute every finding. 13 findings, two of them found twice, none refuted. Confirmed along the way: every figure in
+the README table, the ranges, and the electricity of all 1,260 runs.
+
+Must fix, confirmed, fixed:
+
+1. Exploded temperature view: a click just below the lower edge of a floor opened the floor above, because three.js counts a click up to 1 m beside
+   a line as a hit (`src/viewer/heatView.ts`). New test; it fails without the fix.
+2. "The same" stood under a number that differs, when "Yours" saves less than half a percent. Now "under 1% less" (`src/ui/format.ts`).
+3. The explanation left out the assumptions about the building: windows, walls, leaks, stored heat, full power.
+4. The notice at the top of the README said that everything but the building's shape is invented; the surroundings are open data.
+5. This spec said that no wing ends a day below 23°. In 10 runs with a disturbance one does, by at most 0.3°. The sentence about heating in
+   the app is exact now, too.
+
+Optional, confirmed, left for Q to decide:
+
+- In the first half of the day, floors closed in the morning are usually cooler than open ones, where people, light and devices warm the air; on dull
+  days they stay cooler until the evening. README and explanation say only that they get warmer.
+- Clicks on the lower floors in the exploded view often do nothing, because they hit the invisible atrium glass. It is the same on `main`.
+- No test exercises heating, which is 0 in every run.
+- The sentence about desk hours outside 20° to 26° is hard to read (no recorded run shows it), and the README has a grammar slip ("The
+  price are").
+
+Not checked: a real phone, a real screen reader, a laptop without its own graphics card. The fixes were tested by the session that made them, not
+reviewed again.

@@ -6,8 +6,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
 ![An open floor with desk states](docs/screenshot-floor.png)
 
-> **Simulated data.** The building's outer shape comes from open geodata. Everything else – floor layout,
-> desk numbers, bookings, sensor readings, weather, temperatures, electricity – is invented. This project is not affiliated with the building's
+> **Simulated data.** The building's outer shape and its surroundings come from open geodata. Everything inside – floor
+> layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
 ## What it does

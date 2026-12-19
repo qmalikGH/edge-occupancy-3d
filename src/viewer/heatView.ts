@@ -45,7 +45,7 @@ export class HeatView {
         block.castShadow = true;
         block.userData.level = f.level;
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(solid), new THREE.LineBasicMaterial({ color: EDGE }));
-        edges.userData.level = f.level; // a click on an edge is a click on the block
+        edges.raycast = () => {}; // three.js counts a click up to 1 m beside a line as a hit; the block itself is enough
         block.add(edges);
         const plate = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), material);
         plate.position.y = f.zFloor + LIFT;

@@ -92,7 +92,10 @@ describe('electricity and temperature, in words', () => {
     expect(savedText([4369, 4493, 4498, 4468, 4459], 4811)).toBe('7–9% less');
     expect(savedText([900, 900], 1000)).toBe('10% less');
     expect(savedText([1000], 1000)).toBe('the same');
-    expect(savedText([1001], 1000)).toBe('the same'); // less than half a percent
+    // Less than half a percent is still not the same: the numbers above the text differ.
+    expect(savedText([4796], 4811)).toBe('under 1% less');
+    expect(savedText([1001], 1000)).toBe('under 1% more');
+    expect(savedText([999, 1001], 1000)).toBe('about the same');
     expect(savedText([1100], 1000)).toBe('10% more');
     expect(savedText([1100, 1200], 1000)).toBe('10–20% more');
     expect(savedText([1100, 800], 1000)).toBe('10% more to 20% less');

@@ -33,7 +33,7 @@ interface Props {
 /** The section "Energy and temperature" of "How this is calculated": the parts of the shown run and every assumption. */
 export function EnergyExplained({ dayLabel, runs, shown, weather, days }: Props) {
   const columns = runs.filter((r) => r.climate && (r.id === 'open' || r.id === shown));
-  const { air, control: c, heatPump } = A;
+  const { air, control: c, heatPump, building: b } = A;
   const hours = `${slotLabel(earliestArrival)} to ${slotLabel(latestDeparture)}`;
   return (
     <>
@@ -76,7 +76,14 @@ export function EnergyExplained({ dayLabel, runs, shown, weather, days }: Props)
           without power needs nothing at all, not even what is always on.
         </li>
         <li>
-          1 kWh of electricity gives {heatPump.heating} kWh of heat or {heatPump.cooling} kWh of cooling. In these eight weeks no floor needs heating.
+          {Math.round(b.windowShare * 100)}% of every outer wall is window and lets {Math.round(b.sunThroughWindow * 100)}% of the sun in. Per m² and
+          degree, {b.window} W go out through a window and {b.wall} W through a wall; leaks change {b.leaks} of the air per hour (rooms {b.height} m
+          high). The building stores {b.stores} Wh per m² and degree, so its temperature changes slowly.
+        </li>
+        <li>
+          Heating gives at most {c.heating} W per m² and cooling {c.cooling}, reached {c.fullPowerAfter}° beyond the limit. 1 kWh of electricity
+          gives {heatPump.heating} kWh of heat or {heatPump.cooling} kWh of cooling. In these eight weeks no floor gets cold enough during the day to
+          need heating.
         </li>
         <li>
           Every day starts with {A.start}° everywhere. The electricity to get every floor back to that at midnight is counted, so a closed
