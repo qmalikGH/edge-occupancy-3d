@@ -17,7 +17,8 @@ How the 3D view is put together, so changes do not have to rediscover it. Code: 
   below n, interior and desks of n, atrium pieces with `z_max` below the open floor).
 - Orthographic camera, `OrbitControls`, `NeutralToneMapping` (AgX washed out the state colours).
 - `PCFSoftShadowMap` no longer exists in three 0.187 – use `PCFShadowMap`.
-- Picking: a pointer-up closer than 5 px to the pointer-down counts as a click.
+- Picking: a pointer-up closer than 5 px to the pointer-down counts as a click. Hidden shells are left out; in the temperature view
+  its blocks take their place.
 - The real sun comes from the south, so a north-west camera sees shaded façades by day; that is intended
   (realistic), the hemisphere light keeps them readable.
 
@@ -69,13 +70,27 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 
 - three.js throws when it cannot get a WebGL 2 context. `EdgeViewer` catches that, shows
   `public/og-image.jpg` with a short message and a reload button inside `.viewer`, and reports
-  `onUnavailable('unsupported')`; the app then hides the loading text, the view buttons, the hint and the legend.
+  `onUnavailable('unsupported')`; the app then hides the loading text, the view buttons, the hint and the legend. The switch to the
+  temperature view stays: the floor list follows it.
   Header, side panel, time controls and footer keep working. Try it with Chromium started with
   `--disable-gpu --disable-3d-apis`.
 - A context lost at runtime (`webglcontextlost`, e.g. after sleep or a driver reset) shows the same picture with
   "The 3D view stopped" (`onUnavailable('lost')`). three.js could restore the context, but the environment maps
   would be gone, so the message offers a reload instead. Try it with
   `canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`.
+
+## Temperature view
+
+- `setTemperatures(list)` switches it on and recolours it, `null` switches it off (`heatView.ts`). Every wing with a temperature is a plain
+  block (its outline from the catalogue, extruded to the storey height minus 0.35 m) in the group of its floor, so it moves with the
+  exploded view; the facades of these floors are hidden. An open floor gets a coloured plate per wing, and desks and rooms take the
+  colour of a free desk. The blocks are built once at load; afterwards only material colours and visibility change.
+- Colours must match the scale (`heat.ts`: 22° to 28° in half degrees, one hue, equal steps of lightness). So the blocks are not lit
+  (`MeshBasicMaterial`), `setMood(…, plain)` turns bloom and ambient occlusion down to zero without touching the frame-rate probe's
+  switches, the atrium glass in front of them is hidden, and `beforeToneMapping` undoes the neutral tone mapping. That only works for
+  colours whose brightest channel stays below 0.76 (linear); a test checks it. Measured on captured images, by day and by night:
+  within 1 of 255.
+- Labels and floor list show degrees for the time on the clock, not for the busiest half hour of the day.
 
 ## Floor labels
 

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { DeskState, Manifest, Place, View } from '../data/types';
+import { HeatView, type WingTemperature } from './heatView';
 import { convexHull, type FloorLabel, layoutLabels, leftTip } from './labels';
 import { Backdrop, createPost, lanternPools, MOON, nightEnvironmentScene, type Post, RIM, WARM } from './look';
 import { FrameProbe } from './quality';
@@ -154,6 +155,9 @@ export class EdgeScene {
   private floorLights = new Map<number, number>();
   /** Floors closed by an action: no base glow at night, only the cleaning crew lights them. */
   private closedFloors = new Set<number>();
+  /** Temperature view: blocks in place of the facades (heatView.ts). */
+  private heat = new HeatView();
+  private states: Record<string, DeskState> = {};
   private view: View = { mode: 'building' };
   /** Zoom at which the whole island fits the view (depends on the aspect ratio). */
   private islandZoom = 1;
@@ -408,6 +412,7 @@ export class EdgeScene {
       f.desks = d.mesh; f.deskIds = d.ids;
       f.rooms = r.mesh; f.roomIds = r.ids;
     }
+    this.heat.build(manifest.floors, (level) => this.floors[level]?.group);
     this.applyView(this.view, false);
     this.applyDaylight();
     // Measure the frame rate for a moment; ambient occlusion goes off if the machine struggles.
@@ -461,7 +466,7 @@ export class EdgeScene {
       this.water.mat.color.copy(this.water.day).lerp(WATER_NIGHT, n);
       this.water.mat.envMapIntensity = THREE.MathUtils.lerp(1.2, 2.2, n);
     }
-    this.post?.setMood(d, focus);
+    this.post?.setMood(d, focus, this.heat.on);
     this.applyFloorLights();
   }
 
@@ -570,14 +575,30 @@ export class EdgeScene {
     return new THREE.Matrix4().compose(pos, rot, new THREE.Vector3(along + grow, height + grow, across + grow));
   }
 
+  /**
+   * Temperature view: the temperature of every wing at the shown time, or null for the normal look. The wings are plain
+   * blocks then, desks and rooms are neutral, and glow and ambient occlusion are off so the colours match the scale.
+   */
+  setTemperatures(temperatures: readonly WingTemperature[] | null): void {
+    const switched = this.heat.on !== (temperatures !== null);
+    this.heat.set(temperatures);
+    if (switched) {
+      this.applyVisibility();
+      this.applyDaylight();
+      this.setStates(this.states);
+    }
+    this.invalidate();
+  }
+
   setStates(states: Record<string, DeskState>): void {
+    this.states = states;
     const c = new THREE.Color();
     for (const f of this.floors) {
       if (!f) continue;
       const paint = (mesh: THREE.InstancedMesh | null, ids: string[], soften: number) => {
         if (!mesh) return;
         ids.forEach((id, i) => {
-          c.set(STATE_COLOR[states[id] ?? 'unknown']);
+          c.set(STATE_COLOR[this.heat.on ? 'free' : (states[id] ?? 'unknown')]);
           if (soften) c.lerp(new THREE.Color('#ffffff'), soften);
           mesh.setColorAt(i, c);
         });
@@ -602,25 +623,34 @@ export class EdgeScene {
     this.applyView(view, true);
   }
 
-  private applyView(view: View, animate: boolean): void {
-    this.view = view;
+  /** Which floors, interiors and parts of the atrium the view shows. */
+  private applyVisibility(): void {
+    const { view } = this;
     const open = view.mode === 'floor' ? view.level : null;
     const zOpen = open !== null ? (this.floors[open]?.zFloor ?? 0) : 0;
+    const closedUp = (level: number) => open === null || level < open;
+    this.heat.show(closedUp, open);
     for (const f of this.floors) {
       if (!f) continue;
-      const shellOn = open === null || f.level < open;
       const insideOn = open !== null && f.level === open;
-      if (f.shell) f.shell.visible = shellOn;
+      if (f.shell) f.shell.visible = closedUp(f.level) && !this.heat.covers(f.level);
       if (f.interior) f.interior.visible = insideOn;
       if (f.desks) f.desks.visible = insideOn;
       if (f.rooms) f.rooms.visible = insideOn;
     }
-    for (const o of this.atriumGlass) o.visible = view.mode === 'building';
+    // The glass in front of them would change the colours of the temperature view.
+    for (const o of this.atriumGlass) o.visible = view.mode === 'building' && !this.heat.on;
     for (const o of this.atriumInside) {
       const zMax = typeof o.userData.z_max === 'number' ? o.userData.z_max : 999;
       o.visible = view.mode === 'building' || (open !== null && zMax <= zOpen + 1.3);
     }
     if (open === null) this.marker.visible = false;
+  }
+
+  private applyView(view: View, animate: boolean): void {
+    this.view = view;
+    const zOpen = view.mode === 'floor' ? (this.floors[view.level]?.zFloor ?? 0) : 0;
+    this.applyVisibility();
 
     const toOff = this.floors.map((f) => (view.mode === 'exploded' && f ? f.level * GAP : 0));
     const top = this.floors.length;
@@ -797,8 +827,8 @@ export class EdgeScene {
       } else this.cb.onSelect(null);
       return;
     }
-    const shells = this.floors.map((f) => f?.shell).filter((o): o is THREE.Object3D => !!o);
-    const hit = this.raycaster.intersectObjects([...shells, ...this.atriumGlass], true)[0];
+    const shells = this.floors.map((f) => f?.shell).filter((o): o is THREE.Object3D => !!o?.visible);
+    const hit = this.raycaster.intersectObjects([...shells, ...this.heat.blocks, ...this.atriumGlass], true)[0];
     if (!hit) return;
     if (v.mode === 'building') this.cb.onViewRequest({ mode: 'exploded' });
     else if (typeof hit.object.userData.level === 'number') this.cb.onViewRequest({ mode: 'floor', level: hit.object.userData.level });
@@ -815,6 +845,7 @@ export class EdgeScene {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.controls.removeEventListener('change', this.invalidate);
     this.controls.dispose();
+    this.heat.dispose();
     this.post.dispose();
     this.backdrop.texture.dispose();
     this.dayEnv.dispose();

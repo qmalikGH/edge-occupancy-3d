@@ -152,11 +152,19 @@ cost $4.18, the trial before it $0.05.
 
 Done when: every disturbance on the list has a rules run and recorded AI runs.
 
-## Step 9 – Temperature and energy
+## Step 9 – Temperature and energy ✅ (done)
 
-- A simple climate model per floor or zone, shown in 3D; energy becomes one more number in the comparison.
-- Building 59 also has indoor climate, HVAC and energy measurements that could calibrate it. That needs a
-  change of rule 7 in `CLAUDE.md` first (Q decides).
+Spec: `docs/specs/2026-12-18-temperature-energy.md`
+
+- ✅ A simple climate model (`src/data/climate.ts`) works out temperature and electricity afterwards, for every wing of every office
+  floor, from the finished day and an invented weather. Rule and AI do not know about it; the 900 recordings stay valid.
+- ✅ Electricity is a row in the comparison, for the day, over all 36 days and with every disturbance. It does not decide who did
+  better (Q's decision).
+- ✅ A switch colours the building, the labels and the floor list by temperature.
+- ✅ All climate numbers are invented (Q's decision); nothing from Building 59 was added and rule 7 stays as it is.
+
+Result: closing more than half of the floor hours saves the rule 16% of the electricity, the AI 17%. With other assumptions it is 3% to
+20% for the rule, and the AI needs less than the rule every time. At the desks in use it stays between 20° and 26° in every run.
 
 Done when: the comparison shows energy and comfort next to the numbers from step 6, with the assumptions explained.
 

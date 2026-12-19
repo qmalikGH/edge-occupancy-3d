@@ -11,6 +11,7 @@
     "generate": "node tools/generate.ts",
     "calibrate": "node tools/calibrate.ts",
     "operate": "node tools/operate.ts",
+    "energy": "node tools/energy.ts",
     "predev": "npm run generate",
     "dev": "vite",
     "prebuild": "npm run generate",

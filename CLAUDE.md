@@ -53,9 +53,10 @@ change; use agents in this session for independent reading and reviewing.
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, disturbances, the fixed rule, AI operator and recordings, legal page
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, disturbances, the fixed rule, AI operator and recordings, temperature and energy, legal page
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables, meta.json and run-figures.json to public/data/ (git-ignored, deterministic)
+npm run energy      # rewrites public/energy.json from the recordings (free, half a minute); after every change of the climate assumptions
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 npm run operate -- --trial | --record [--disturbances]   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
 ```
@@ -67,11 +68,12 @@ No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build o
 ## Layout
 
 ```
-public/            edge.glb, manifest.json (written by model/), ai-runs.json and ai-runs-<disturbance>.json (AI recordings, written by tools/operate.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
+public/            edge.glb, manifest.json (written by model/), ai-runs.json and ai-runs-<disturbance>.json (AI recordings, written by tools/operate.ts, committed), energy.json (electricity of all runs, written by tools/energy.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
                    og-image.jpg (link preview and no-WebGL picture, see docs/VIEWER.md)
 tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at a time, optionally with actions → tables, pure)
                    assumptions.ts (all invented numbers)
                    operate.ts (records the AI operator, the only file that calls an API) · operator.ts (one day with the AI, pure)
+                   energy.ts (writes public/energy.json) · energyRuns.ts (the 1,260 runs behind it)
                    operator-instruction.md (what the AI is told) · budget.ts (spending limit) · replay.ts (runs outside the browser)
                    parquet.ts (writer) · calendar.ts · daypattern.ts · random.ts (seeded) · calibrate.ts + calibration.json
 src/data/          tables.ts (THE schema: table/column specs, row types, Parquet reader) · derive.ts (events → half-hour
@@ -81,11 +83,12 @@ src/data/          tables.ts (THE schema: table/column specs, row types, Parquet
                    snapshot.ts (what the building knows at a minute, never the future; read by the rule and the AI)
                    runs.ts (who runs the building: all open, fixed rule, AI recording, the visitor's own changes; their four figures)
                    recordings.ts (format and parser of public/ai-runs.json) · allDays.ts (sums over all days, who did better)
+                   weather.ts (invented weather) · climate.ts (temperature and electricity of a finished day) · energyFile.ts (public/energy.json)
 src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (thin React wrapper, no-WebGL fallback) · sun.ts
                    (sun position, daylight) · look.ts (backdrop, lamp pools, post-processing) · quality.ts (frame-rate probe)
-                   labels.ts (floor labels in the exploded view, pure geometry)
+                   labels.ts (floor labels in the exploded view, pure geometry) · heatView.ts, heat.ts (temperature view and its colour scale)
 src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
-                   src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, CalculationPanel, format) · src/styles.css
+                   src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, Temperature, CalculationPanel, EnergyExplained, format) · src/styles.css
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
@@ -116,10 +119,13 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
   `tools/operator-instruction.md` invalidates the AI recordings (a test fails). Recording again costs money and needs Q's OK.
   The recordings with a disturbance go on from `public/ai-runs.json`: if that is recorded again, so must they be.
 - The rule's settings (20%, 18:00, 10%) were chosen on the same 36 days the app shows, and the AI's instruction was tried on three.
+- Temperature and energy are a simple model with invented numbers. The saving depends most on how finely the light is switched and on what is
+  always on (3% to 20%); every day starts at 23°, so floors closed for days in a row do not heat up further. Changing
+  `tools/assumptions.ts › climate` needs `npm run energy`; it does not touch the AI recordings.
 - Building 59 is a US lab before the pandemic; only its time-of-day shape is used, not its weekday levels.
 - Model: top floors under the sloped roof have little headroom in places; the stepped atrium terraces and the
   landing points of the bridges are estimates; surroundings are flat although motorway and railway are raised.
-- Bundle is ~1 MB (three.js, hyparquet). Fine for now; lazy-load the viewer if it matters.
+- Bundle is ~1.1 MB (three.js, hyparquet). Fine for now; lazy-load the viewer if it matters.
 - The data is ~0.7 MB of Parquet (snappy); the server cannot compress it further. A stronger codec would need
   `hyparquet-compressors` in the app.
 - Very few people stay after 19:00 (calibrated curve ends at 18:30); evenings are lit mainly by cleaning.

@@ -1,5 +1,6 @@
 import type { FiguresFile } from './allDays';
 import { type DayDeriver, deriveOccupancy, makeDayDeriver } from './derive';
+import { type EnergyFile, parseEnergy } from './energyFile';
 import { DISTURBANCE_IDS, type DisturbanceId, disturbanceOn } from './disturbances';
 import { floorDemand, officeFloors } from './floorsNeeded';
 import { type DisturbedRecordings, parseDisturbed, parseRecordings, type Recordings } from './recordings';
@@ -30,6 +31,8 @@ export interface RunFiles {
   recordings: Recordings | null;
   /** Null when the file is missing: no view over all days. */
   figures: FiguresFile | null;
+  /** Null when the file is missing, damaged or outdated: no spread of the AI's electricity and none over all days. */
+  energy: EnergyFile | null;
 }
 
 const openDays = (occupancy: Occupancy) => occupancy.days.filter((d) => !d.closed).map((d) => d.date);
@@ -37,7 +40,7 @@ const openDays = (occupancy: Occupancy) => occupancy.days.filter((d) => !d.close
 /** The recorded runs of the AI operator and the figures of the other runs on all days. Never fails: the app works without. */
 export async function loadRunFiles(base: string, occupancy: Occupancy): Promise<RunFiles> {
   const open = openDays(occupancy);
-  const [recordings, figures] = await Promise.all([
+  const [recordings, figures, energy] = await Promise.all([
     json(`${base}ai-runs.json`).then((x) => parseRecordings(x, officeFloors(occupancy), open)).catch((e: Error) => {
       console.warn(`No AI recordings. ${e.message}`);
       return null;
@@ -52,8 +55,12 @@ export async function loadRunFiles(base: string, occupancy: Occupancy): Promise<
       console.warn(`No figures over all days. ${e.message}`);
       return null;
     }),
+    json(`${base}energy.json`).then((x) => parseEnergy(x, open)).catch((e: Error) => {
+      console.warn(`No electricity of all runs. ${e.message}`);
+      return null;
+    }),
   ]);
-  return { recordings, figures };
+  return { recordings, figures, energy };
 }
 
 /** The app waits for these recordings before it shows the disturbance, so not for ever. */

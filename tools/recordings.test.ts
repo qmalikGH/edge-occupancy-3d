@@ -6,8 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseManifest } from '../src/data/manifest.ts';
+import { parseEnergy } from '../src/data/energyFile.ts';
 import { ASK_MINUTES, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import type { DayPattern } from './daypattern.ts';
+import { runEnergy } from './energyRuns.ts';
 import { questionsOf, seenHash, shortHash } from './operator.ts';
 import { createReplay } from './replay.ts';
 
@@ -16,6 +18,7 @@ const calibration = JSON.parse(readFileSync('tools/calibration.json', 'utf8')) a
 const replay = createReplay(manifest, calibration.dayPattern);
 const dates = replay.days.map((d) => d.date);
 const file = parseRecordings(JSON.parse(readFileSync('public/ai-runs.json', 'utf8')), replay.office, dates);
+const energy = parseEnergy(JSON.parse(readFileSync('public/energy.json', 'utf8')), dates).cases.none;
 
 describe('the recordings of the AI operator', () => {
   it('are complete: 36 days, 5 runs, 15 answers, every one with a reason', () => {
@@ -41,6 +44,9 @@ describe('the recordings of the AI operator', () => {
         const name = `${day.date}, recording ${n + 1}`;
         expect({ name, figures: replay.figures(day.date, recordingActions(r)) }).toEqual({ name, figures: r.figures });
         expect({ name, seen: seenHash(questionsOf(r, day, replay)) }).toEqual({ name, seen: r.seen });
+        // public/energy.json; if only this differs: npm run energy (free).
+        const { kwh, uncomfortable } = energy[day.date] ?? {};
+        expect({ name, ...runEnergy(replay, replay, day.date, recordingActions(r)) }).toEqual({ name, kwh: kwh?.ai[n], uncomfortable: uncomfortable?.ai[n] });
       });
     }
   }, 60_000);

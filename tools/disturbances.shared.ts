@@ -6,11 +6,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { FloorAction } from '../src/data/actions.ts';
 import type { Disturbance, DisturbanceId } from '../src/data/disturbances.ts';
+import { parseEnergy } from '../src/data/energyFile.ts';
 import { parseManifest } from '../src/data/manifest.ts';
 import { ASK_MINUTES, type DisturbedRecordings, parseDisturbed, parseRecordings, recordingActions, RUNS_PER_DAY } from '../src/data/recordings.ts';
 import { ruleRun } from '../src/data/runs.ts';
 import { type SnapshotRows, snapshotAt } from '../src/data/snapshot.ts';
 import type { DayPattern } from './daypattern.ts';
+import { runEnergy } from './energyRuns.ts';
 import { questionsOf, seenHash } from './operator.ts';
 import { createReplay } from './replay.ts';
 import { buildWorld, type DayRows, officeDeskFloors, simulateDay } from './simulate.ts';
@@ -154,6 +156,7 @@ export function checkRecordings(id: DisturbanceId): void {
   describe('the recordings of the AI operator', () => {
     const runs = replay.disturbed(id);
     const file = recordingsOf(id);
+    const energy = parseEnergy(JSON.parse(readFileSync('public/energy.json', 'utf8')), dates).cases[id];
 
     it('are complete: 36 days, 5 runs, 15 answers, every one with a reason', () => {
       expect(dates).toHaveLength(36);
@@ -176,6 +179,9 @@ export function checkRecordings(id: DisturbanceId): void {
           const name = `${day.date}, recording ${n + 1}`;
           expect({ name, figures: runs.figures(day.date, recordingActions(r)) }).toEqual({ name, figures: r.figures });
           expect({ name, seen: seenHash(questionsOf(r, day, runs)) }).toEqual({ name, seen: r.seen });
+          // public/energy.json; if only this differs: npm run energy (free).
+          const { kwh, uncomfortable } = energy[day.date] ?? {};
+          expect({ name, ...runEnergy(replay, runs, day.date, recordingActions(r)) }).toEqual({ name, kwh: kwh?.ai[n], uncomfortable: uncomfortable?.ai[n] });
         });
       }
     });

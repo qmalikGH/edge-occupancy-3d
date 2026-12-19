@@ -53,6 +53,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dock > * { pointer-events: auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px;
   background: rgba(255,255,255,.9); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+.dock-top { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; max-width: 100%; }
+/* What the colours show, and the colour scale in place of the legend (src/ui/Temperature.tsx): as high as the legend. */
+.shows { display: flex; }
+.shows button { padding: 0 10px; min-height: 33px; border: 1px solid var(--line); background: rgba(255,255,255,.9); font-size: 12px; }
+.shows button:first-child { border-radius: 8px 0 0 8px; border-right-width: 0; }
+.shows button:last-child { border-radius: 0 8px 8px 0; }
+.shows button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.legend.scale { gap: 0; font-variant-numeric: tabular-nums; }
+.legend.scale span { gap: 4px; }
+.legend.scale span + span { margin-left: 2px; }
+.legend.scale i { width: 14px; border-radius: 2px; margin-right: 2px; }
 .legend span, .state { display: inline-flex; align-items: center; gap: 6px; }
 .legend i, .state i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
@@ -108,8 +119,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .runs h2 { margin-bottom: 6px; }
 .runs table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .runs th, .runs td { padding: 3px 0; font-weight: 400; }
-.runs tbody th { text-align: left; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.runs thead th, .runs tbody td { width: 60px; padding-inline: 4px; text-align: center; }
+.runs tbody th { text-align: left; font-size: 12px; line-height: 1.25; color: var(--muted); }
+.runs thead th, .runs tbody td { width: 58px; padding-inline: 4px; text-align: center; }
+.runs .four thead th, .runs .four tbody td { width: 47px; padding-inline: 1px; }
 .runs tbody td { cursor: pointer; vertical-align: top; }
 .runs small { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
 .runs thead th { padding: 0 1px 2px; }
@@ -189,11 +201,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .calc p.muted { font-size: 12px; }
 .calc .steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 .calc .steps li + li { margin-top: 2px; }
+/* Electricity by part (src/ui/EnergyExplained.tsx). */
+.calc .parts { width: 100%; margin: 8px 0; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.calc .parts th { font-weight: 400; text-align: left; color: var(--muted); }
+.calc .parts td, .calc .parts thead th + th { text-align: right; }
+.calc .parts th, .calc .parts td { padding: 2px 0; }
+.calc .parts thead th { border-bottom: 1px solid var(--line); }
+.calc .parts .total th, .calc .parts .total td { border-top: 1px solid var(--line); font-weight: 600; color: var(--ink); }
 .calc .rules { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
 .calc .rules dt { margin-top: 8px; font-size: 13px; font-weight: 600; }
 .calc .rules dd { margin: 2px 0 0; color: #374151; }
 .calc .rules .count { display: block; font-variant-numeric: tabular-nums; color: var(--ink); }
 .floors .closed-note { grid-column: span 2; text-align: right; font-size: 12px; color: var(--muted); }
+/* Temperature view: a note, the value and its colour. */
+.comfort { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.floors.temperatures button { grid-template-columns: 84px 1fr 56px; }
+.floors.temperatures .mark { display: none; }
+.floors.temperatures .closed-note { grid-column: auto; }
+.floors.temperatures .val { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--ink); }
+.floors.temperatures .val i { width: 12px; height: 12px; border-radius: 3px; }
 .bar { height: 6px; background: #eef1f5; border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -224,6 +250,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .legend { background: none; border: 0; padding: 0 2px; }
   /* Room for a finger. */
   .floors button { padding: 6px 8px; }
+  .shows button { min-height: 38px; padding: 0 14px; }
+  .legend.scale { flex-wrap: nowrap; }
+  .legend.scale span { gap: 2px; }
+  .legend.scale i { width: 12px; margin-right: 0; }
   .runs thead button, .runs .scope button { padding: 8px 0; }
   .disturbance select { padding: 9px 8px; font-size: 16px; } /* smaller text makes iOS zoom in */
   .runs .recordings button { min-width: 34px; padding: 7px 0; }

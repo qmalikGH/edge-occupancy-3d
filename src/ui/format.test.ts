@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISTURBANCE_IDS, disturbanceOn } from '../data/disturbances';
-import { aiReactions, answerText, dayByDayText, disturbanceName, disturbanceText, ownText, reportText, verdictText } from './format';
+import { aiReactions, answerText, comfortText, dayByDayText, degrees, disturbanceName, disturbanceText, energyText, mwh, ownText, reportText, savedText, verdictText } from './format';
 
 describe('ownText', () => {
   it('names the run and the visitor’s changes in time order', () => {
@@ -83,5 +83,40 @@ describe('what goes wrong, in words', () => {
     expect(aiReactions(on('early-leave').reports, [answer(13, [2]), answer(14), answer(15, [3])])).toEqual([{ minute: 840, text: 'No change, then at 15:00 closed Level 3' }]);
     // A change after the next report belongs to that one.
     expect(aiReactions(reports, [answer(9), answer(10), answer(13, [], [5])]).map((r) => r.text)).toEqual(['No change', 'Reopened Level 5']);
+  });
+});
+
+describe('electricity and temperature, in words', () => {
+  it('says how much less than with all floors open, for one run or for the recordings', () => {
+    expect(savedText([4451], 4811)).toBe('7% less');
+    expect(savedText([4369, 4493, 4498, 4468, 4459], 4811)).toBe('7–9% less');
+    expect(savedText([900, 900], 1000)).toBe('10% less');
+    expect(savedText([1000], 1000)).toBe('the same');
+    expect(savedText([1001], 1000)).toBe('the same'); // less than half a percent
+    expect(savedText([1100], 1000)).toBe('10% more');
+    expect(savedText([1100, 1200], 1000)).toBe('10–20% more');
+    expect(savedText([1100, 800], 1000)).toBe('10% more to 20% less');
+    expect(savedText([1000, 800], 1000)).toBe('0–20% less');
+    expect(savedText([], 1000)).toBeNull();
+    expect(savedText([5], 0)).toBeNull();
+  });
+
+  it('says who needed less over all days, and that it does not count', () => {
+    const sum = { open: 162600, rule: 136983, ai: [135700, 135000, 135400, 135500, 135500] };
+    expect(energyText(sum)).toBe('The AI needed less electricity than the rule in 5 of 5 recordings (135.0 to 135.7 against 137.0 MWh). Neither of them knew about energy, so it does not count here.');
+    expect(energyText({ ...sum, rule: 135450 })).toMatch(/^The rule needed less electricity than the AI in 3 of 5 recordings/);
+    expect(energyText({ ...sum, rule: 135450, ai: [1, 2, 200000, 200000] })).toMatch(/^Neither the AI nor the rule needed less electricity more often/);
+    // Equal is nobody's advantage.
+    expect(energyText({ open: 500, rule: 100, ai: [100, 100, 100, 100, 100] })).toMatch(/^Neither the AI nor the rule needed less electricity more often/);
+    expect(energyText({ open: 500, rule: 100, ai: [100, 100, 100, 100, 101] })).toMatch(/^The rule needed less electricity than the AI in 1 of 5 recordings/);
+    expect(mwh(4811)).toBe('4.8');
+  });
+
+  it('says whether it was too cold or too warm at the desks', () => {
+    expect(comfortText({ cold: 0, warm: 0, deskHours: 5000 })).toBe('All day between 20° and 26° at the desks in use.');
+    expect(comfortText({ cold: 0, warm: 12.5, deskHours: 5000 })).toBe('13 above 26° of 5,000 desk hours today.');
+    expect(comfortText({ cold: 3, warm: 0.5, deskHours: 5000 })).toBe('3 below 20° and less than 1 above 26° of 5,000 desk hours today.');
+    expect(comfortText({ cold: 0, warm: 0, deskHours: 0 })).toBe('No desk on the office floors is in use today.');
+    expect(degrees(24)).toBe('24.0°');
   });
 });

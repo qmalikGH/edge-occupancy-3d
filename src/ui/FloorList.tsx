@@ -3,7 +3,8 @@ import { slotLabel } from '../data/derive';
 import type { DayFloorPlan } from '../data/floorsNeeded';
 import type { FloorInfo } from '../data/types';
 import type { FloorMark } from '../viewer/labels';
-import { fmtDate, pct } from './format';
+import { heatColor } from '../viewer/heat';
+import { degrees, fmtDate, pct } from './format';
 
 /**
  * Whether the morning plan (floorsNeeded.ts) needs a floor; null for floors it does not decide (ground floor, level 1).
@@ -40,6 +41,8 @@ interface Props {
   /** A floor that is out of order at that time (disturbances.ts). */
   out: number | null;
   heading: string;
+  /** Temperature view: the list shows these instead of utilisation and marks, for the time on the clock. */
+  temperature: { byFloor: ReadonlyMap<number, number>; comfort: string } | null;
   openLevel?: number;
   day: number;
   plan: DayFloorPlan | null;
@@ -52,7 +55,7 @@ interface Props {
 }
 
 /** The floor list in the side panel: how many office floors would be enough today, the week, and a mark per floor. */
-export function FloorList({ floors, byFloor, closedFrom, out, heading, openLevel, day, plan, office, week, onSelectDay, onOpenFloor, onExplain, explainRef }: Props) {
+export function FloorList({ floors, byFloor, closedFrom, out, heading, temperature, openLevel, day, plan, office, week, onSelectDay, onOpenFloor, onExplain, explainRef }: Props) {
   const v = plan ? verdict(plan) : null;
   return (
     <section className="grow floor-section">
@@ -74,24 +77,32 @@ export function FloorList({ floors, byFloor, closedFrom, out, heading, openLevel
           );
         })}
       </div>
-      {plan && plan.open.length > 0 && plan.open.length < plan.floors && (
+      {temperature && <p className="comfort">{temperature.comfort}</p>}
+      {!temperature && plan && plan.open.length > 0 && plan.open.length < plan.floors && (
         <p className="marks" aria-hidden="true">
           <span><i className="mark open">●</i>{MARK_TEXT.open}</span>
           <span><i className="mark closable">○</i>{MARK_TEXT.closable}</span>
         </p>
       )}
-      <ul className="floors">
+      <ul className={temperature ? 'floors temperatures' : 'floors'}>
         {[...floors].reverse().map((f) => {
           const u = byFloor.get(f.level);
-          const mark = floorMark(f.level, plan, office);
+          const mark = temperature ? null : floorMark(f.level, plan, office);
+          const celsius = temperature?.byFloor.get(f.level);
           const closed = closedFrom.get(f.level);
+          const closedNote = closed === undefined ? '' : f.level === out ? 'out of order' : `closed from ${slotLabel(closed)}`;
           return (
             <li key={f.level}>
               <button className={[openLevel === f.level ? 'on' : '', mark ?? ''].join(' ').trim()} onClick={() => onOpenFloor(f.level)}>
                 <i className={`mark ${mark ?? ''}`} aria-hidden="true">{mark ? MARK_SIGN[mark] : ''}</i>
                 <span className="name">{f.name}{mark && <span className="sr-only">, {MARK_TEXT[mark]}</span>}</span>
-                {closed !== undefined ? (
-                  <span className="closed-note">{f.level === out ? 'out of order' : `closed from ${slotLabel(closed)}`}</span>
+                {temperature ? (
+                  <>
+                    <span className="closed-note">{closedNote}</span>
+                    <span className="val">{celsius !== undefined ? <>{degrees(celsius)}<i style={{ background: heatColor(celsius) }} /></> : '–'}</span>
+                  </>
+                ) : closed !== undefined ? (
+                  <span className="closed-note">{closedNote}</span>
                 ) : (
                   <>
                     <span className="bar"><i style={{ width: u !== undefined ? pct(u) : 0 }} /></span>

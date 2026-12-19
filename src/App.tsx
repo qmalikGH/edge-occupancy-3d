@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { closureAt } from './data/actions';
+import { outsideAt } from './data/weather';
 import { cleaningAt, type DayDeriver, slotLabel } from './data/derive';
 import { type DisturbanceId, disturbanceOn, isOut } from './data/disturbances';
 import { FLOOR_BUFFER, floorDemand, floorPlanForDay, officeFloors } from './data/floorsNeeded';
@@ -7,13 +8,14 @@ import { loadManifest } from './data/manifest';
 import { loadDisturbed, loadOccupancy, loadRunFiles, type RunFiles } from './data/load';
 import { activityByFloor, kpis, reportSlot, stateAt, statesAt, utilisationByFloor } from './data/occupancy';
 import type { DisturbedRecordings } from './data/recordings';
-import type { DeskState, Manifest, Occupancy, TeamInfo, View } from './data/types';
+import type { DeskState, Manifest, Occupancy, TeamInfo, View, Wing } from './data/types';
 import { AiDecisions } from './ui/AiDecisions';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { DisturbancePicker, Reactions } from './ui/Disturbance';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
-import { everyDayText, fmtDate, pct } from './ui/format';
+import { comfortText, degrees, everyDayText, fmtDate, pct } from './ui/format';
 import { RunComparison } from './ui/RunComparison';
+import { type Shows, ShowsSwitch, TemperatureScale } from './ui/Temperature';
 import { useRuns } from './useRuns';
 import { EdgeViewer, type ViewerProblem } from './viewer/EdgeViewer';
 import { STATE_COLOR, STATE_LABEL } from './viewer/EdgeScene';
@@ -22,6 +24,7 @@ import { daylight, sunPosition } from './viewer/sun';
 
 const BASE = import.meta.env.BASE_URL;
 const LEGEND: DeskState[] = ['free', 'used', 'noshow', 'walkin'];
+const WING_NAME: Record<Wing, string> = { W: 'west', S: 'south', E: 'east' };
 const DAY_MINUTES = 24 * 60;
 /** First view: a weekday evening at 21:30, when the lit building looks best. */
 const START_MINUTE = 21 * 60 + 30;
@@ -73,7 +76,7 @@ export function App() {
   /** The data as loaded, and a deriver for days recalculated with actions. */
   const [loaded, setLoaded] = useState<{ occupancy: Occupancy; deriveDay: DayDeriver } | null>(null);
   /** The recorded AI runs and the figures over all days; the app works without them. */
-  const [runFiles, setRunFiles] = useState<RunFiles>({ recordings: null, figures: null });
+  const [runFiles, setRunFiles] = useState<RunFiles>({ recordings: null, figures: null, energy: null });
   /** What goes wrong, on every day the visitor looks at; null: nothing. Comes into force once its recordings are there. */
   const [pickedDisturbance, setPickedDisturbance] = useState<DisturbanceId | null>(null);
   const [disturbanceId, setDisturbanceId] = useState<DisturbanceId | null>(null);
@@ -89,6 +92,9 @@ export function App() {
   const [minute, setMinute] = useState(START_MINUTE);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  /** What the colours show: how the desks are used, or how warm it is (src/data/climate.ts). */
+  const [shows, setShows] = useState<Shows>('occupancy');
+  const warmth = shows === 'temperature';
   /** "How this is calculated" replaces the side panel's content while open. */
   const [explaining, setExplaining] = useState(false);
   const explainButton = useRef<HTMLButtonElement>(null);
@@ -169,7 +175,7 @@ export function App() {
   // Who runs the building: the runs of the selected day. Everything below reads `occupancy`, in which the selected day
   // is the shown run's (src/useRuns.ts). "Floors needed" above stays the morning plan of the unchanged day.
   const {
-    occupancy, runs, shown, evening, reactions, recordings, recording, yours, choose, chooseRecording, act, reset,
+    occupancy, runs, shown, evening, reactions, recordings, recording, yours, climate, choose, chooseRecording, act, reset,
   } = useRuns(manifest, loaded, ai, day, plan, office, disturbance);
 
   // The data has half-hour slots; the clock (and the sun) move in minutes.
@@ -226,7 +232,7 @@ export function App() {
   const closures = useMemo(() => changes?.closures ?? [], [changes]);
   // Floors closed at the shown time (3D: dark windows) and at the time the floor list reports on.
   const closedNow = useMemo(() => new Set(closures.filter((c) => c.from <= minute && minute < c.to).map((c) => c.floor)), [closures, minute]);
-  const listMinute = report.busiest && occupancy ? (occupancy.slotStarts[report.slot] ?? minute) : minute;
+  const listMinute = report.busiest && !warmth && occupancy ? (occupancy.slotStarts[report.slot] ?? minute) : minute;
   const closedFrom = useMemo(() => new Map(closures.filter((c) => c.from <= listMinute && listMinute < c.to).map((c) => [c.floor, c.from])), [closures, listMinute]);
   // The failed floor, while it is out of order at the same two times.
   const outage = disturbance?.outage ?? null;
@@ -236,12 +242,19 @@ export function App() {
   // the labels and the button always agree. The simulation itself takes any minute.
   const actMinute = occupancy?.slotStarts[slot] ?? minute;
 
+  // The shown run's temperatures at the time on the clock: one per wing (3D) and the mean per floor (labels and list).
+  const climateDay = runs.find((r) => r.id === shown)?.climate ?? null;
+  const floorCelsius = useMemo(() => (warmth && climate && climateDay ? climate.floorsAt(climateDay, minute) : new Map<number, number>()), [warmth, climate, climateDay, minute]);
+  const wingCelsius = useMemo(() => (warmth && climate && climateDay ? climate.temperaturesAt(climateDay, minute) : null), [warmth, climate, climateDay, minute]);
+  const weather = climate?.weather.get(date);
+
   // Labels in the exploded view: the same names, values and marks as the floor list.
   const floorLabels = useMemo((): FloorLabel[] => (manifest?.floors ?? []).map((f) => {
-    const u = byFloor.get(f.level);
-    const value = f.level === outInList ? 'out of order' : closedFrom.has(f.level) ? 'closed' : u !== undefined ? pct(u) : '–';
-    return { level: f.level, name: f.name, value, mark: floorMark(f.level, plan, office) };
-  }), [manifest, byFloor, plan, office, closedFrom, outInList]);
+    const u = byFloor.get(f.level), celsius = floorCelsius.get(f.level);
+    const note = f.level === outInList ? 'out of order' : closedFrom.has(f.level) ? 'closed' : '';
+    const value = warmth ? [note, celsius !== undefined ? degrees(celsius) : '–'].filter(Boolean).join(' · ') : note || (u !== undefined ? pct(u) : '–');
+    return { level: f.level, name: f.name, value, mark: warmth ? null : floorMark(f.level, plan, office) };
+  }), [manifest, byFloor, plan, office, closedFrom, outInList, warmth, floorCelsius]);
   // Bookings nobody used all day, for the same desks as the four tiles (whole building or the open floor).
   // Always from the unchanged day: the counts are per desk, and a moved booking covers two desks.
   const wholeDay = useMemo(() => {
@@ -347,6 +360,7 @@ export function App() {
           manifest={manifest}
           view={view}
           states={states}
+          temperatures={wingCelsius}
           selected={selected}
           daylight={light}
           floorLights={floorLights}
@@ -373,13 +387,16 @@ export function App() {
         )}
 
         <div className="dock" ref={dockRef}>
-          {!viewerProblem && (
-            <div className="legend">
-              {(closures.length > 0 ? [...LEGEND, 'closed' as const] : LEGEND).map((s) => (
-                <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
-              ))}
-            </div>
-          )}
+          <div className="dock-top">
+            <ShowsSwitch shows={shows} onChange={setShows} />
+            {warmth ? <TemperatureScale /> : !viewerProblem && (
+              <div className="legend">
+                {(closures.length > 0 ? [...LEGEND, 'closed' as const] : LEGEND).map((s) => (
+                  <span key={s}><i style={{ background: STATE_COLOR[s] }} />{STATE_LABEL[s]}</span>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div className="time">
             <div className="row">
@@ -429,6 +446,7 @@ export function App() {
               {dayInfo?.note ? `${dayInfo.note} · ` : ''}
               Sunrise {slotLabel(sun.rise)} · Sunset {slotLabel(sun.set)}
               {light.night >= 0.9 ? ' · night' : light.night > 0 ? (minute < 12 * 60 ? ' · dawn' : ' · dusk') : ''}
+              {weather && ` · simulated weather: ${Math.round(outsideAt(weather, minute))}°`}
             </div>
           </div>
         </div>
@@ -447,6 +465,8 @@ export function App() {
             recordings={recordings}
             recording={recording}
             allDays={(disturbanceId ? runFiles.figures?.disturbances[disturbanceId] : runFiles.figures?.days) ?? null}
+            energy={runFiles.energy?.cases[disturbanceId ?? 'none'] ?? null}
+            date={date}
             everyDay={disturbance && everyDayText(disturbance)}
             onChoose={choose}
             onRecording={chooseRecording}
@@ -488,6 +508,8 @@ export function App() {
               ai={ai}
               recording={recording}
               allDays={!!runFiles.figures}
+              weather={weather}
+              energyDays={runFiles.energy ? Object.keys(runFiles.energy.cases.none).length : null}
               yours={yours}
               slots={occupancy.slots}
               onClose={closeExplanation}
@@ -506,6 +528,13 @@ export function App() {
                     ? <button className="floor-action" onClick={() => act({ kind: 'open', floor: floorInfo.level, minute: actMinute })}>Reopen from {slotLabel(actMinute)}</button>
                     : <button className="floor-action" onClick={() => act({ kind: 'close', floor: floorInfo.level, minute: actMinute })}>Close this floor from {slotLabel(actMinute)}</button>
                 ))}
+                {warmth && floorInfo && (
+                  <p className="comfort">
+                    {wingCelsius?.some((w) => w.floor === floorInfo.level)
+                      ? `At ${slotLabel(minute)}: ${wingCelsius.filter((w) => w.floor === floorInfo.level).map((w) => `${WING_NAME[w.wing]} wing ${degrees(w.celsius)}`).join(', ')}`
+                      : 'No temperature is calculated for this floor. It is the same in every run.'}
+                  </p>
+                )}
                 {report.busiest && (
                   <p className="note">
                     No desk is booked or used at {slotLabel(minute)}. The figures are for {reportLabel}, when the building is
@@ -558,7 +587,8 @@ export function App() {
                   byFloor={byFloor}
                   closedFrom={closedFrom}
                   out={outInList}
-                  heading={report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
+                  heading={warmth ? `Floors at ${slotLabel(minute)}` : report.busiest ? `Floors at ${reportLabel}` : 'Floors'}
+                  temperature={warmth ? { byFloor: floorCelsius, comfort: climateDay ? comfortText(climateDay) : '' } : null}
                   openLevel={openLevel}
                   day={day}
                   plan={plan}
@@ -578,7 +608,7 @@ export function App() {
           Building outlines and heights: © <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a>{' '}
           (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), simplified. Roads, rail, water and green
           areas: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
-          Interior layout, desk numbers and all occupancy values are invented.
+          Interior layout, desk numbers and all occupancy, weather, temperature and energy values are invented.
           <span className="credit">
             Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <LegalLinks />
           </span>

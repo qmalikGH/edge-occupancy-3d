@@ -129,8 +129,11 @@ export interface Post {
   gtao: GTAOPass;
   bloom: UnrealBloomPass;
   setSize(width: number, height: number, pixelRatio: number): void;
-  /** Bloom and ambient occlusion follow the light: strong at night, subtle by day, low when a floor is open. */
-  setMood(d: Daylight, focus: boolean): void;
+  /**
+   * Bloom and ambient occlusion follow the light: strong at night, subtle by day, low when a floor is open. `plain`: neither
+   * of them, for exact colours; whether the passes run at all stays with the frame-rate probe (EdgeScene.measure).
+   */
+  setMood(d: Daylight, focus: boolean, plain: boolean): void;
   render(): void;
   dispose(): void;
 }
@@ -182,11 +185,11 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       composer.setPixelRatio(pixelRatio);
       composer.setSize(width, height);
     },
-    setMood(d, focus) {
-      bloom.strength = THREE.MathUtils.lerp(0.12, 0.85, d.night) * (focus ? 0.35 : 1);
+    setMood(d, focus, plain) {
+      bloom.strength = plain ? 0 : THREE.MathUtils.lerp(0.12, 0.85, d.night) * (focus ? 0.35 : 1);
       bloom.threshold = THREE.MathUtils.lerp(2.4, 0.85, d.night) * (focus ? 1.6 : 1);
       bloom.radius = THREE.MathUtils.lerp(0.3, 0.6, d.night);
-      gtao.blendIntensity = THREE.MathUtils.lerp(0.7, 0.85, d.night);
+      gtao.blendIntensity = plain ? 0 : THREE.MathUtils.lerp(0.7, 0.85, d.night);
     },
     render() {
       composer.render();

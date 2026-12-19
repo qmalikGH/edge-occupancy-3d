@@ -1,8 +1,11 @@
 /** Number, date and text formats shared by the side panel. */
+import { ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { slotLabel } from '../data/derive';
 import { type DayByDay, type Decider, spread, type Totals, verdict } from '../data/allDays';
 import { type Disturbance, type DisturbanceId, disturbanceOn, type Report } from '../data/disturbances';
 import { levelList } from '../data/levels';
+import type { ClimateDay } from '../data/climate';
+import type { EnergyDay } from '../data/energyFile';
 import type { Answer } from '../data/recordings';
 import type { BaseRun, OwnChange, RunId } from '../data/runs';
 
@@ -144,4 +147,46 @@ export function dayByDayText({ days, ai, rule, ruleByDesk }: DayByDay): string {
   const equal = days - ai - rule;
   return `Day by day: the AI did better on ${num(ai)} of ${num(days)} recorded days, the rule on ${num(rule)}${equal > 0 ? `; ${num(equal)} were equal` : ''}.`
     + (ruleByDesk > 0 ? ` On ${num(ruleByDesk)} of those ${num(rule)}, the AI left more people without a desk.` : '');
+}
+
+/** "24.3°" */
+export const degrees = (celsius: number) => `${celsius.toFixed(1)}°`;
+
+/** "137.0" for 136,983 kWh: the sums over all days are in MWh. */
+export const mwh = (kwh: number) => (kwh / 1000).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** How much less than `base`, in whole percent; negative: more. */
+const savedPercent = (kwh: number, base: number) => Math.round((1 - kwh / base) * 100) || 0;
+
+/**
+ * Electricity of one or several runs compared with all floors open: "7% less", "7–9% less", "the same". Null when there is
+ * nothing to compare with.
+ */
+export function savedText(kwh: readonly number[], base: number): string | null {
+  if (kwh.length === 0 || base <= 0) return null;
+  const saved = kwh.map((x) => savedPercent(x, base));
+  const min = Math.min(...saved), max = Math.max(...saved);
+  const side = (p: number) => (p > 0 ? `${p}% less` : p < 0 ? `${-p}% more` : 'the same');
+  if (min === max) return side(min);
+  if (min >= 0) return `${min}–${max}% less`;
+  if (max <= 0) return `${-max}–${-min}% more`;
+  return `${side(min)} to ${side(max)}`;
+}
+
+/** Who needed less electricity over all days. It is not part of the goal, and the text says so. */
+export function energyText(sum: EnergyDay['kwh']): string {
+  const ai = sum.ai.filter((x) => x < sum.rule).length, rule = sum.ai.filter((x) => x > sum.rule).length;
+  const who = ai > rule ? `The AI needed less electricity than the rule in ${ai} of ${sum.ai.length} recordings`
+    : rule > ai ? `The rule needed less electricity than the AI in ${rule} of ${sum.ai.length} recordings`
+    : 'Neither the AI nor the rule needed less electricity more often';
+  return `${who} (${mwh(Math.min(...sum.ai))} to ${mwh(Math.max(...sum.ai))} against ${mwh(sum.rule)} MWh). Neither of them knew about energy, so it does not count here.`;
+}
+
+/** Whether it was too cold or too warm at the desks in use. */
+export function comfortText({ cold, warm, deskHours }: Pick<ClimateDay, 'cold' | 'warm' | 'deskHours'>): string {
+  const { from, to } = ASSUMPTIONS.climate.comfort;
+  if (deskHours === 0) return 'No desk on the office floors is in use today.';
+  if (cold + warm === 0) return `All day between ${from}° and ${to}° at the desks in use.`;
+  const hours = (x: number) => (x < 1 ? 'less than 1' : num(Math.round(x)));
+  return `${andList([cold > 0 && `${hours(cold)} below ${from}°`, warm > 0 && `${hours(warm)} above ${to}°`].filter((x): x is string => !!x))} of ${num(Math.round(deskHours))} desk hours today.`;
 }

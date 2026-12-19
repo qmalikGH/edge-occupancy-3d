@@ -1,6 +1,6 @@
 # Temperature and energy
 
-Status: approved · Date: 2026-12-18 · Branch: `feat/temperature-energy`
+Status: implemented · Date: 2026-12-18 · Branch: `feat/temperature-energy`
 
 > Roadmap step 9. A simple climate model works out, for every run of a day, how warm the office floors are and how much
 > electricity they need. Builds on step 8 (`docs/specs/2026-12-18-disturbances.md`); all 900 AI recordings stay valid.
@@ -158,7 +158,7 @@ Parts on Tue 21 April, all open and fixed rule: always on 1,477 and 1,477, light
   fifth one would make all 900 recordings look outdated. Energy gets its own type and function next to them.
 - The app works out the shown day itself (about 1 ms per run). The spread of the five recordings and the sums over 36 days need all 900
   recorded runs, about 23 seconds of computing. That is too slow for the browser and for `npm run generate`.
-- So there is one small file, `public/energy.json` (about 10 KB), committed: for every open day, without and with each disturbance, the kWh
+- So there is one small file, `public/energy.json` (24 KB), committed: for every open day, without and with each disturbance, the kWh
   and the hours outside 20° to 26° of all open, the rule and the five recordings, plus a fingerprint of the climate assumptions. `npm run
   energy` writes it. It asks no model and costs nothing.
 - The tests that already replay all runs also check it: 900 recorded ones and 360 of all open and the rule. If an assumption changes and the
@@ -272,33 +272,44 @@ Decided while planning, for Q's OK with this plan: the model reads the half-hour
 glow and ambient occlusion off for the whole picture; everything is committed at the end, after the check by Codex, instead of step by
 step.
 
+Done differently from the plan, or added while building:
+
+- The blocks and plates are in a file of their own, `src/viewer/heatView.ts`, the colour scale in `src/viewer/heat.ts`; the runs behind the file in
+  `tools/energyRuns.ts`.
+- The scale has one hue from light (cool) to dark (warm), so it can be read without seeing the hue.
+- In the temperature view the glass of the atrium is hidden in the building view, too: it would change the colours behind it.
+- With a floor open, a line gives the temperature of each of its wings.
+- The marks "needed by the morning plan" are not shown in the temperature view; the list has the temperature there.
+- The names of the rows in the comparison may wrap, and with four columns ("Yours") the columns are narrower: four digits did not fit.
+
 ## Done when
 
 Checks Claude can run itself, each with a pass/fail result:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network
-- [ ] Nothing else changed: the pinned Parquet checksums match, the five `ai-runs` files are byte-identical to `main`, and
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass without a key and without network
+- [x] Nothing else changed: the pinned Parquet checksums match, the five `ai-runs` files are byte-identical to `main`, and
       `tools/recordings.test.ts` still compares the same four figures
-- [ ] Weather: the same seed gives the same weather; highs between 8° and 26°; changing it changes no occupancy value
-- [ ] Climate model, each with a small test: more people need more electricity; a closed floor needs less than the same floor open; a
+- [x] Weather: the same seed gives the same weather; highs between 8° and 26°; changing it changes no occupancy value
+- [x] Climate model, each with a small test: more people need more electricity; a closed floor needs less than the same floor open; a
       floor without power needs nothing while it is out, also while it is cleaned, and what is always on comes back with the power although the
       floor stays closed; a made-up hot day gives hours above 26°, and exactly 26° gives none; no sun at night; on a clear day with all floors open and nobody in, east is
       warmest before south and south before west; a closed floor gets warmer from morning to evening on such a day; the
       unrounded parts add up to the total; the day given to it is unchanged
-- [ ] The figures in sections "Why" and 2, and no hour at a desk below 20° or above 26° in any of the 1,260 runs
-- [ ] The range in the explanation (3% to 20%) comes out of a test that goes through the variants in section 2, and in each of them all
+- [x] The figures in sections "Why" and 2, and no hour at a desk below 20° or above 26° in any of the 1,260 runs
+- [x] The range in the explanation (3% to 20%) comes out of a test that goes through the variants in section 2, and in each of them all
       five recordings need less than the rule
-- [ ] `public/energy.json` equals the replay of all 1,260 runs; changing any one climate assumption, also one without effect on the figures,
+- [x] `public/energy.json` equals the replay of all 1,260 runs; changing any one climate assumption, also one without effect on the figures,
       makes a test fail that names `npm run energy`; a missing or damaged file leaves the app working as described in section 3
-- [ ] The energy of the selected day in the app equals the file, for every run and disturbance
-- [ ] `npm run generate` is not slower than before; one run of a day takes at most 5 ms for the climate model in Node
-- [ ] Browser, Tue 21 and Fri 24 April, without and with a disturbance: table, floor list, labels, blocks and explanation agree; the colours
+- [x] The energy of the selected day in the app equals the file, for every run and disturbance (tried in the browser for 20, 21 and 24
+      April, all five cases, recordings 1, 3 and 5)
+- [x] `npm run generate` is not slower than before; one run of a day takes at most 5 ms for the climate model in Node
+- [x] Browser, Tue 21 and Fri 24 April, without and with a disturbance: table, floor list, labels, blocks and explanation agree; the colours
       follow the clock, also in the time-lapse, without stutter; switching back gives exactly the look of today
-- [ ] Browser, Fri 24 April, means by area: with all floors open, the east wings are at least two colour steps warmer than the west wings at
+- [x] Browser, Fri 24 April, means by area: with all floors open, the east wings are at least two colour steps warmer than the west wings at
       11:00; with the fixed rule, the floors closed since 06:00 are at least two steps warmer at 17:30 than the three still open
-- [ ] Browser, temperature view: clicking blocks, a floor opened and closed, switching during the time-lapse, after the automatic quality step,
+- [x] Browser, temperature view: clicking blocks, a floor opened and closed, switching during the time-lapse, after the automatic quality step,
       and "Yours" with a floor reopened; afterwards "Occupancy" is the normal picture again
-- [ ] Browser: colours on captured images by day and by night differ from the scale by at most 8 of 255 per channel; 375 × 812 and
+- [x] Browser: colours on captured images by day and by night differ from the scale by at most 8 of 255 per channel; 375 × 812 and
       1440 × 900 without sideways scrolling or cut-off numbers; keyboard use of the switch; without WebGL; no console errors
 
 What Q looks at in the browser:
@@ -343,4 +354,8 @@ code: 11 findings, all confirmed against the code or by calculation. Ten are tak
 days, light variants, time on the clock, fingerprint, rounding, browser checks, wording about comfort and about people who are missing);
 the one that changes the figures was decided by Q, see "Open questions".
 
-The review of the finished change is filled in by `/review-branch`.
+Check of the finished change by Codex on 2026-12-19: it ran with GPT-6.1 Terra instead of the strongest model, because the default had been
+changed in between. By Q's rule that is no approval; Q decided to go on without Codex. Its three findings were confirmed and fixed, with
+tests: ventilation, light and devices on an open floor without power (does not happen in the app, a failed floor is always closed), a day too many
+in the energy file, and equal figures counted as the rule's advantage.
+

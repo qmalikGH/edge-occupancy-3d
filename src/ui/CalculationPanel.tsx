@@ -6,7 +6,9 @@ import type { Kpis } from '../data/occupancy';
 import { ASK_MINUTES, type Recordings } from '../data/recordings';
 import { EVENING_BUFFER, EVENING_MINUTE, OPEN_HOURS, type Reaction, RULE_MINUTE, type RunId } from '../data/runs';
 import { WALK_MINUTES } from '../data/whatIf';
+import type { Weather } from '../data/weather';
 import type { Run, Yours } from '../useRuns';
+import { EnergyExplained } from './EnergyExplained';
 import { andList, answerText, disturbanceText, levelList, lower, num, ownText, pct, recordedText, RUN_NAME } from './format';
 
 interface Props {
@@ -42,6 +44,9 @@ interface Props {
   recording: number;
   /** Whether the table can show the sums of all days. */
   allDays: boolean;
+  /** The weather of the day, and how many days the electricity is summed over (null: no sums). */
+  weather: Weather | undefined;
+  energyDays: number | null;
   yours: Yours | null;
   /** Label of each half hour. */
   slots: string[];
@@ -49,7 +54,7 @@ interface Props {
 }
 
 /** "How this is calculated": every number on screen with the rule and the counts behind it, for the selected day. */
-export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, disturbance, reactions, ai, recording, allDays, yours, slots, onClose }: Props) {
+export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, scope, k, reportLabel, busiest, clockLabel, wholeDay, runs, shown, evening, disturbance, reactions, ai, recording, allDays, weather, energyDays, yours, slots, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const c = k.counts;
@@ -124,6 +129,8 @@ export function CalculationPanel({ dayLabel, plan, buffer, office, alwaysOpen, s
           </p>
         </>
       )}
+
+      <EnergyExplained dayLabel={dayLabel} runs={runs} shown={shown} weather={weather} days={energyDays} />
 
       <h3>Desk figures · {scope}, {reportLabel}</h3>
       {busiest && <p>No desk is booked or used at {clockLabel}, so these are the figures for {reportLabel}, the building’s busiest half hour of the day.</p>}

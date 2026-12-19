@@ -30,6 +30,8 @@ export interface FloorInfo {
   zFloor: number;
   desks: number;
   rooms: number;
+  /** The parts of the floor and their outlines. */
+  wings: { wing: Wing; outline: [number, number][] }[];
 }
 
 export interface Manifest {
