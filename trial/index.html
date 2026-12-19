@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Trial: the cooling breaks down</title>
+    <style>
+      :root { --ink: #111827; --muted: #5b6472; --line: #dfe4ea; --hot: #dc2626; color: var(--ink); font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4f6f9; }
+      main { max-width: 1120px; margin: 0 auto; padding: 10px 20px 30px; }
+      header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+      h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+      .note { padding: 5px 10px; border: 1px solid #fed7aa; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 13px; }
+      .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 6px 0 8px; }
+      .clock { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .outside { font-size: 16px; color: var(--muted); }
+      #break { padding: 10px 22px; border: 0; border-radius: 12px; background: var(--hot); color: #fff; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+      #break:disabled { background: #cbd5e1; color: #475569; cursor: default; }
+      #break.ready { animation: pulse 1.3s infinite; }
+      @keyframes pulse { 50% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0.16); } }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      .side { display: grid; grid-template-columns: 1fr auto; align-items: baseline; align-content: start; padding: 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+      h2 { margin: 0; font-size: 19px; }
+      canvas { display: block; width: min(100%, 61vh); margin: 6px auto; }
+      .side canvas, .side ul { grid-column: 1 / -1; }
+      .now { font-size: 16px; }
+      .now b { font-size: 28px; font-variant-numeric: tabular-nums; }
+      .now b.hot { color: var(--hot); }
+      .says { min-height: 142px; margin: 4px 0 0; padding: 0; list-style: none; }
+      .says li { margin-top: 5px; padding: 5px 10px; border-radius: 10px; background: #eef4ff; font-size: 14px; line-height: 1.35; animation: in 0.35s; }
+      .says li.quiet { background: #f1f3f6; color: var(--muted); }
+      .says li.bad { background: #fef2f2; }
+      @keyframes in { from { transform: translateY(8px); } }
+      #end { margin-top: 20px; padding: 20px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; }
+      #end h2 { font-size: 23px; }
+      #end p { margin: 8px 0; font-size: 16px; line-height: 1.5; }
+      .total { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 10px; margin: 8px 0; font-size: 15px; }
+      .total i { display: block; height: 28px; min-width: 4px; border-radius: 6px; background: var(--hot); }
+      .total span { display: flex; align-items: center; gap: 10px; font-weight: 700; white-space: nowrap; }
+      #end button { margin: 10px 10px 0 0; padding: 11px 18px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+      #end button:first-of-type { background: var(--ink); color: #fff; }
+      footer { margin-top: 18px; color: var(--muted); font-size: 12px; }
+      footer a { color: inherit; }
+      [hidden] { display: none !important; }
+      @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .says { min-height: 0; } .total { grid-template-columns: 1fr; gap: 2px; } h1 { font-size: 21px; } }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>A hot day. Two identical office buildings.</h1>
+        <span class="note">Simulated · scripted, no AI yet</span>
+      </header>
+      <div class="bar">
+        <span class="clock" id="clock">10:00</span>
+        <span class="outside" id="outside"></span>
+        <button id="break">Break 2 of 5 cooling units</button>
+      </div>
+      <div class="two">
+        <section class="side" aria-labelledby="left-title">
+          <h2 id="left-title">Here somebody reacts</h2>
+          <div class="now" id="left-now"></div>
+          <canvas id="left" role="img" aria-label="Building in which somebody reacts"></canvas>
+          <ul class="says" id="left-says" aria-live="polite"></ul>
+        </section>
+        <section class="side" aria-labelledby="right-title">
+          <h2 id="right-title">Here nobody reacts</h2>
+          <div class="now" id="right-now"></div>
+          <canvas id="right" role="img" aria-label="Building in which nobody reacts"></canvas>
+          <ul class="says" id="right-says"></ul>
+        </section>
+      </div>
+      <section id="end" hidden aria-live="polite"></section>
+      <footer>
+        A figure stands for up to ten people; all stay at their desks. Red: their room is above 26°. All people, temperatures and energy values are invented. Size of the building: ©
+        <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), simplified.
+      </footer>
+    </main>
+    <script type="module" src="./trial.ts"></script>
+  </body>
+</html>

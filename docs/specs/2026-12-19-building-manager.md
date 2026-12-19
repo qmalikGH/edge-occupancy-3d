@@ -1,6 +1,6 @@
 # The AI as building manager: concept and first trial
 
-Status: draft · Date: 2026-12-19 · Branch: `feat/building-manager`
+Status: part B approved and built (trial), part A draft · Date: 2026-12-19 · Branch: `feat/building-manager`
 
 > A new direction after step 9. Part A is the concept, for Q to decide. Part B is the only thing this spec builds: one scene, to find out
 > whether people understand it. Everything after that gets its own spec.
@@ -70,8 +70,8 @@ After 1 and after 2 Q can stop, and little is lost.
 
 ## Scope
 
-- In: a page of its own, `trial/index.html`, a simple drawing of two identical buildings side by side, one button "The cooling breaks down", time
-  that runs by itself, people as dots, one number per building, the manager's sentences, the result.
+- In: a page of its own, `trial/index.html`, a simple drawing of two identical buildings side by side, one button "Break 2 of 5 cooling units", time
+  that runs by itself, people as small figures, one number per building, the manager's sentences, the result.
 - Out: an AI, a server, costs, the 3D model, further events, sound, phone layout, any change to the app. No smoke, no lifts, nobody leaves.
 
 The page is thrown away afterwards; only what we learn from it stays. It is not linked, not in the production build and not published.
@@ -86,65 +86,72 @@ little difference, because both buildings cope with it.
 ## The scene
 
 ```
-A hot day. Two identical buildings.                      Simulated · scripted, no AI yet
+A hot day. Two identical office buildings.               Simulated · scripted, no AI yet
+16:00  ☀ 32° outside   [ 2 of 5 cooling units have stopped ]
 
-   Somebody reacts                        Nobody reacts
-   ┌──────────────┐                       ┌──────────────┐
-   │ · ·  · · · · │                       │ · ·  · · · · │
-   │ ·· ·   · ··  │   13 floors, every    │ ·· ·   · ··  │
-   │  · · ·· · ·  │   dot is 5 people     │  · · ·· · ·  │
-   └──────────────┘                       └──────────────┘
-   Too hot now: 340 of 930                Too hot now: 930 of 930
-
-   11:20  33° outside      [ The cooling breaks down ]
+   Here somebody reacts   Too hot for 235 of 1,120      Here nobody reacts   Too hot for 1,120 of 1,120
+   [cooling units]                                      [cooling units]
+   [13 floors, people]  [thermometer, average]          [13 floors, people]  [thermometer, average]
+   10:10 "Blinds down everywhere, before ..."           10:05 Nobody does anything.
+   10:20 "Half as much air from outside."
+   10:30 "Lights down to 60%."
 ```
 
-1. 08:00: people come in. Nothing happens for five seconds; the button pulses.
-2. The press: the cooling unit on both roofs goes dark with a big "half of the cooling is gone".
-3. Left, the manager acts one step at a time, each with a sentence and the reason: blinds down on all sides ("the sun heats more than the
-   people do"), less outside air ("it is warmer outside than inside"), lights to 60% ("every lamp is a small heater"), nothing for empty wings.
-4. The clock goes on. Right, the dots turn red and shake floor by floor; left much later and fewer.
-5. 19:00: "People spent 2,310 hours in the heat here and 4,170 there. Four decisions made the difference." Buttons: "Again" and "What if the
-   manager opened the windows instead?", which shows the wrong reaction.
+1. It is 10:00, everybody is at work, all is well. The button works at once.
+2. The press: two of the five cooling units on both roofs stop.
+3. Left, the manager acts one step at a time (5, 15 and 25 minutes after the failure; the clock runs slowly meanwhile), each with the time, a
+   sentence and the reason: blinds down on all sides, half as much air from outside because it is warmer out there, lights to 60%.
+4. The clock goes on. Right, the thermometer climbs over the red line and the people turn red and wave their arms; left later and fewer.
+5. 16:00: "Reacting spared people 94% of the heat", with two bars. Buttons: "What if somebody had opened the windows instead?", which shows
+   the wrong reaction for the same failure and then all three bars, and "Again from the start".
 
-A dot only turns red when the calculated temperature of its wing is above 26°.
+A figure stands for up to ten people. It only turns red when the calculated temperature of its wing is above 26°. Who does not press sees the failure at
+12:00 anyway. Drawing, counter and sentences fit on a small laptop (about 590 px of page height) without scrolling.
 
 ## The model
 
-Not the one of the app: a small calculation of its own in five-minute steps, because here both buildings share one cooling unit each and
-the air must react within an hour. Differences to `src/data/climate.ts`, all assumptions: 15 instead of 45 Wh per m² and degree (air and what it
-warms quickly, not the concrete), 25 W per m² of cooling for the whole building instead of 35 per wing, bigger windows. People as on Tuesday
-19 May; a clear day from 18° to 32°. If all wings together want more than there is, each gets the same share of its wish. The way back to 23° counts as
+Not the one of the app: a small calculation of its own in five-minute steps, because here the whole building shares its cooling units and
+the air must react within an hour. The main differences to `src/data/climate.ts`, all assumptions: 15 instead of 45 Wh per m² and degree (air and what it
+warms quickly, not the concrete), 28 W per m² of cooling for the whole building and at most 45 per wing instead of 35 per wing, 4 instead of 6 units of
+cooling per unit of electricity, bigger windows, automatic blinds, light per wing. People as on Tuesday 19 May until 10:00; from then on everybody stays at
+their desk. A clear day from 18° to 32°. If all wings together want more than there is, each gets the same share of its wish. The way back to 23° counts as
 electricity. The button works once.
 
-From a throwaway calculation (hours above 26° at a desk, added up over all people; electricity of the day):
+Hours above 26° at a desk until 16:00, when the scene ends, added up over all people, and the electricity until then:
 
-| The cooling halves at | Nobody reacts | Somebody reacts | Wrong: more fresh air |
+| Two units stop at | Nobody reacts | Somebody reacts | Wrong: windows open |
 |---|---|---|---|
-| 08:00 | 4,379 h · 5,775 kWh | 2,125 h · 4,462 kWh | 4,464 h · 6,058 kWh |
-| 10:00 | 4,172 h · 5,791 kWh | 2,310 h · 4,679 kWh | 4,291 h · 6,043 kWh |
-| 12:00 | 2,827 h · 5,883 kWh | 1,436 h · 4,973 kWh | 3,095 h · 6,105 kWh |
-| 14:00 | 1,221 h · 5,976 kWh | 481 h · 5,263 kWh | 1,488 h · 6,162 kWh |
+| 10:00 | 3,358 h · 4,455 kWh | 191 h · 3,769 kWh | 3,739 h · 4,522 kWh |
+| 11:00 | 2,856 h · 4,470 kWh | 261 h · 3,898 kWh | 3,337 h · 4,538 kWh |
+| 12:00 | 1,838 h · 4,492 kWh | 238 h · 4,045 kWh | 2,396 h · 4,559 kWh |
 
-Broken at 10:00, at 14:00 it is too hot for 338 of 931 people on the left and for all 931 on the right. Without the failure nobody is too hot. So the
-button works at any time from 08:00 to 14:00. Reacting does not save everybody, and that is right: half of the cooling is gone.
+Each of the three decisions matters: without any one of them there are more hours in the heat (a test).
+
+**Chosen so that the scene can be read.** That is fine for the question of this trial and would not be for the question whether an AI is good:
+
+- Two of five units instead of half of the cooling: with half of it gone, both buildings were equally red from 16:00 on.
+- The scene ends at 16:00 and everybody stays at their desk. With the real day until 17:00 the number of people fell without a reason one could see,
+  and the last picture showed two mostly red buildings next to "78% less heat".
+- The failure comes at 12:00 at the latest. From 12:45 on the automatic blinds are down on all sides, and the manager's first decision would change
+  nothing. The page says that both buildings have them.
+- A fourth decision, "no cooling for empty rooms", was taken out: no room is empty.
 
 ## Files
 
 `trial/` (new): `index.html`, `trial.ts` (drawing and clock), `model.ts` (calculation), `model.test.ts`, `people.json` (people per wing and half hour, from the
-simulation). Nothing else changes.
+simulation). Nothing else changes, except that `tsconfig.json` checks the folder, too.
 
 ## Plan
 
-Filled in before any code is written, approved by Q.
+Built as described after Q's OK on 2026-12-19: calculation with test, page, look at it in the browser, check by Codex, commit.
 
 ## Done when
 
 Checks Claude can run itself:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass; the production build contains nothing of `trial/`; the app is unchanged
-- [ ] The table above, as a test; both buildings get the same people and weather; every red dot sits in a wing above 26°
-- [ ] The press shows the failure at once and the first decision within five seconds
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass; the production build contains nothing of `trial/`; the app is unchanged
+- [x] The table above, as a test; both buildings get the same people and weather; every red figure stands in a wing above 26°
+- [x] The press shows the failure at once and the first decision within five seconds
 
 What decides whether it goes on:
 
@@ -154,7 +161,8 @@ What decides whether it goes on:
 
 ## Boundaries
 
-- No paid call, no key, no server function. Rules 1 to 7 of `CLAUDE.md` hold; everything is simulated and says so.
+- No paid call, no key, no server function. Rules 1 to 7 of `CLAUDE.md` hold; everything is simulated and says so. One exception, because the
+  trial is thrown away: its invented numbers stand in `trial/model.ts` and not in `tools/assumptions.ts`.
 - Nothing scripted is ever called an AI.
 
 ## Open questions
@@ -168,3 +176,8 @@ recommended to change the concept and to build a much smaller trial. Taken in: o
 and a wrong alternative, people counted fairly, the same chances for the fixed rules, the way back to 23° in the electricity, exact rules and
 figures, limits for the live AI, the question after 30 seconds. Different from its advice: the cooling fails instead of a heat wave, because the
 calculation shows that a heat wave alone makes little difference.
+
+The built page was checked by Codex (GPT-6.3-Astra, reasoning high, read-only) and by three agents with one sceptic each. Taken in: figures and counter
+now use the same temperatures, no decision shows before it is made, the fourth decision, the blinds, the last picture, the falling number of people,
+the sentences above the fold, "average" and 26° on the thermometer. Two agents who saw nothing but five pictures could say what happened, whom it
+hit, what was done and which building did better; that is a hint and does not replace the five people below "Done when".
