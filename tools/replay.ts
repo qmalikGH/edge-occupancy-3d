@@ -6,12 +6,13 @@
 import { deriveOccupancy, makeDayDeriver } from '../src/data/derive.ts';
 import type { FloorAction } from '../src/data/actions.ts';
 import type { DayFigures, FiguresFile } from '../src/data/allDays.ts';
+import { type ClimateInput, type ClimateModel, createClimateModel } from '../src/data/climate.ts';
 import { type Disturbance, DISTURBANCE_IDS, type DisturbanceId, disturbanceOn, openActions, withOutage } from '../src/data/disturbances.ts';
 import { type DayFloorPlan, floorDemand, floorPlanForDay, officeFloors } from '../src/data/floorsNeeded.ts';
 import { type RuleRun, type RunFigures, ruleRun, runFigures } from '../src/data/runs.ts';
 import { type Snapshot, snapshotAt } from '../src/data/snapshot.ts';
 import type { Tables } from '../src/data/tables.ts';
-import type { Manifest, Occupancy } from '../src/data/types.ts';
+import type { Manifest, Occupancy, OccupancyDay } from '../src/data/types.ts';
 import { ASSUMPTIONS } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
 import { buildWorld, type DayRows, drawDay, type DrawnDay, officeDeskFloors, playDay, simulate } from './simulate.ts';
@@ -30,6 +31,8 @@ export interface Runs {
   /** What the building knows at a minute of a day, with the actions taken before that minute. */
   snapshot: (date: string, actions: readonly FloorAction[], minute: number) => Snapshot;
   figures: (date: string, actions: readonly FloorAction[]) => RunFigures;
+  /** What the climate model (Replay.climate) needs to know about the run. */
+  climateInput: (date: string, actions: readonly FloorAction[]) => ClimateInput;
   /** The fixed rule's run of a day. */
   rule: (date: string) => RuleRun;
   /** The actions of "All open": none, unless a floor fails. */
@@ -46,6 +49,8 @@ export interface Replay extends Runs {
   office: number[];
   /** The days the building is open, in order. */
   days: OpenDay[];
+  /** Temperature and electricity of a run (src/data/climate.ts). */
+  climate: ClimateModel;
   /** The same days with a disturbance. */
   disturbed: (id: DisturbanceId) => Runs;
 }
@@ -85,6 +90,16 @@ export function createReplay(manifest: Manifest, pattern: DayPattern, tables: Ta
     }
     return rows;
   };
+  // Figures and climate of a run read the same half-hour states: keep the last ones.
+  let last: { rows: DayRows; derived: OccupancyDay } | null = null;
+  const derivedOf = (date: string, rows: DayRows): OccupancyDay => {
+    if (last?.rows !== rows) {
+      const derived = deriveDay(day(date), rows, rows.changes?.closures);
+      if (rows.changes) derived.changes = rows.changes;
+      last = { rows, derived };
+    }
+    return last.derived;
+  };
   const runsWith = (id: DisturbanceId | null): Runs => {
     const disturbances = new Map(id ? days.map((d) => [d.date, disturbanceOn(id, floorDemand(occupancy, d.date, office))] as const) : []);
     const disturbance = (date: string) => disturbances.get(day(date).date) ?? null;
@@ -95,17 +110,16 @@ export function createReplay(manifest: Manifest, pattern: DayPattern, tables: Ta
       rows,
       snapshot,
       disturbance,
-      figures: (date, actions) => {
+      figures: (date, actions) => runFigures(derivedOf(date, rows(date, actions)), occupancy, manifest, office) as RunFigures, // an open day always has figures
+      climateInput: (date, actions) => {
         const r = rows(date, actions);
-        const derived = deriveDay(day(date), r, r.changes?.closures);
-        if (r.changes) derived.changes = r.changes;
-        return runFigures(derived, occupancy, manifest, office) as RunFigures; // an open day always has figures
+        return { date, states: derivedOf(date, r).states ?? [], closures: r.changes?.closures ?? [], cleaning: r.cleaning, outage: disturbance(date)?.outage ?? null };
       },
       rule: (date) => ruleRun(day(date).plan, office, (actions, minute) => snapshot(date, actions, minute), disturbance(date)),
       open: (date) => openActions(disturbance(date)?.outage),
     };
   };
-  return { occupancy, office, days, ...runsWith(null), disturbed: runsWith };
+  return { occupancy, office, days, climate: createClimateModel(manifest, office, ids), ...runsWith(null), disturbed: runsWith };
 }
 
 /** What `npm run generate` writes to public/data/run-figures.json. */

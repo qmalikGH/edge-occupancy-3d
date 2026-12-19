@@ -1,10 +1,11 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { type DayFigures, dayByDay, spread, sumFigures, type Totals } from '../data/allDays';
 import { slotLabel } from '../data/derive';
+import { type EnergyDay, sumEnergy } from '../data/energyFile';
 import type { Recording, Recordings } from '../data/recordings';
 import { EVENING_MINUTE, OPEN_HOURS, type RunFigures, type RunId } from '../data/runs';
 import type { Run, Yours } from '../useRuns';
-import { dayByDayText, num, ownText, pct, RUN_NAME, recordedText, verdictText } from './format';
+import { dayByDayText, energyText, mwh, num, ownText, pct, RUN_NAME, recordedText, savedText, verdictText } from './format';
 
 const runTitle = (id: RunId, disturbed: boolean) => ({
   open: `Show the day with ${disturbed ? 'nobody closing a floor' : 'all office floors open'}`,
@@ -27,6 +28,10 @@ interface Props {
   recording: number;
   /** The figures of "All open" and the fixed rule on every open day; null: no view over all days. */
   allDays: DayFigures | null;
+  /** Electricity of the recorded runs per open day (public/energy.json), for the spread and the sums; null: without them. */
+  energy: Readonly<Record<string, EnergyDay>> | null;
+  /** The selected day, ISO date. */
+  date: string;
   /** When something goes wrong (disturbances.ts): what that means for the view over all days. */
   everyDay: string | null;
   /** How the runs dealt with it, shown under the table of the selected day. */
@@ -52,7 +57,7 @@ function sums(figures: DayFigures, ai: Recordings | null) {
 }
 
 /** Who runs the building: the runs of the selected day, or their sums over all days, side by side. The headings choose the run the app shows. */
-export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordings, recording, allDays, everyDay, children, onChoose, onRecording, onReset }: Props) {
+export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordings, recording, allDays, energy, date, everyDay, children, onChoose, onRecording, onReset }: Props) {
   const headings = useRef<Partial<Record<RunId, HTMLButtonElement | null>>>({});
   const [scope, setScope] = useState<'day' | 'all'>('day');
   const total = allDays && scope === 'all' ? sums(allDays, ai) : null;
@@ -69,6 +74,22 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
     if (!s) return null;
     return <small className="range" title={`Lowest and highest of the ${spreadOf.length} recordings`}>{num(s.min)}–<wbr />{num(s.max)}{unit}</small>;
   };
+  // Electricity is no part of the figures the recordings store: for a day it comes with the runs, over all days from the file.
+  const kwhSum = useMemo(() => (energy ? sumEnergy(energy) : null), [energy]);
+  const kwh = (id: RunId): number | null => {
+    if (!total) return runs.find((r) => r.id === id)?.climate?.kwh ?? null;
+    if (!kwhSum || id === 'yours') return null;
+    return id === 'ai' ? (kwhSum.ai[recording - 1] ?? null) : kwhSum[id];
+  };
+  /** How much less than with all floors open; the AI's for all of its recordings. */
+  const saved = (id: RunId): string | null => {
+    const own = kwh(id), open = kwh('open');
+    if (id === 'open' || own === null || open === null) return null;
+    const all = id === 'ai' ? (total ? kwhSum?.ai : energy?.[date]?.kwh.ai) : undefined;
+    return savedText(all ?? [own], open);
+  };
+  const energyRow = !total || kwhSum !== null;
+
   const rows: { label: string; note?: string; value: (f: Figures) => React.ReactNode; range: React.ReactNode }[] = [
     {
       label: 'Open floor hours', note: `${slotLabel(OPEN_HOURS.from)}–${slotLabel(OPEN_HOURS.to)}`,
@@ -85,6 +106,19 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
   ];
   const on = (id: RunId) => (id === shown ? 'on' : undefined);
 
+  const tableRow = (row: (typeof rows)[number]) => (
+    <tr key={row.label}>
+      <th scope="row">{row.label}{row.note && <small> {row.note}</small>}</th>
+      {/* A click anywhere in a column shows its run; the keyboard uses the heading. */}
+      {columns.map(({ id, figures }) => (
+        <td key={id} className={on(id)} onClick={() => onChoose(id)}>
+          {figures ? row.value(figures) : '–'}
+          {id === 'ai' && figures && row.range}
+        </td>
+      ))}
+    </tr>
+  );
+
   return (
     <section className="runs" aria-labelledby="runs-title">
       <h2 id="runs-title">Who runs the building{!allDays && ` · ${dayLabel}`}</h2>
@@ -95,7 +129,7 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
         </div>
       )}
       {total && everyDay && <p className="every-day">{everyDay}</p>}
-      <table>
+      <table className={columns.length > 3 ? 'four' : undefined}>
         <thead>
           <tr>
             <td />
@@ -109,18 +143,22 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}{row.note && <small> {row.note}</small>}</th>
-              {/* A click anywhere in a column shows its run; the keyboard uses the heading. */}
-              {columns.map(({ id, figures }) => (
-                <td key={id} className={on(id)} onClick={() => onChoose(id)}>
-                  {figures ? row.value(figures) : '–'}
-                  {id === 'ai' && figures && row.range}
-                </td>
-              ))}
+          {rows.slice(0, 1).map(tableRow)}
+          {energyRow && (
+            <tr>
+              <th scope="row">Energy, estimate<small> {total ? 'MWh' : 'kWh'}, office floors</small></th>
+              {columns.map(({ id }) => {
+                const x = kwh(id), less = saved(id);
+                return (
+                  <td key={id} className={on(id)} onClick={() => onChoose(id)}>
+                    {x === null ? '–' : total ? mwh(x) : num(x)}
+                    {less && <small className="range" title={id === 'ai' && energy ? 'Compared with all floors open, for all recordings' : 'Compared with all floors open'}>{less}</small>}
+                  </td>
+                );
+              })}
             </tr>
-          ))}
+          )}
+          {rows.slice(1).map(tableRow)}
         </tbody>
       </table>
       {ai ? (
@@ -144,6 +182,7 @@ export function RunComparison({ dayLabel, runs, shown, yours, slots, ai, recordi
           <p className="verdict">
             {verdictText(total.rule, total.ai)}
             {total.single && <span>{dayByDayText(total.single)}</span>}
+            {kwhSum && <span>{energyText(kwhSum)}</span>}
             <small>Goal of both, in this order: nobody without a desk, few open floor hours, few moves.</small>
           </p>
         )}

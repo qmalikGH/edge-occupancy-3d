@@ -6,8 +6,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
 ![An open floor with desk states](docs/screenshot-floor.png)
 
-> **Simulated data.** The building's outer shape comes from open geodata. Everything inside – floor layout,
-> desk numbers, bookings, sensor readings – is invented. This project is not affiliated with the building's
+> **Simulated data.** The building's outer shape and its surroundings come from open geodata. Everything inside – floor
+> layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
 ## What it does
@@ -31,8 +31,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   exploded view a label beside each floor shows its utilisation and whether it would stay open. "How this is
   calculated" shows the day's calculation and the counts behind every figure, including the two kinds of no-show.
 - **Who runs the building:** the same simulated day run in different ways, side by side in a table: open floor hours
-  (06:00 to 21:00), people who had to move to another floor, people without a desk, and the fullest half hour
-  (office desks booked or in use). A click on a column shows that run in 3D, in the figures and in the floor list; a
+  (06:00 to 21:00), an estimate of the electricity the office floors need, people who had to move to another floor, people
+  without a desk, and the fullest half hour (office desks booked or in use). A click on a column shows that run in 3D, in the figures and in the floor list; a
   switch shows the sums over all 36 open days.
   - **All open:** every office floor stays open.
   - **Fixed rule:** at 06:00 it closes the floors the day's bookings do not need, and at 18:00 the ones that are no
@@ -44,6 +44,11 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
 - **What goes wrong?** Pick one of four disturbances: a floor fails at 11:00, a floor is out from 09:00 to 13:00, 150 more
   people come, or most people leave early. It then happens in every run of the day, and the app shows how the fixed rule and
   the AI reacted, for the day and over all 36 days. The clock jumps to it; before it, nothing differs from the normal day.
+- **Temperature:** a switch next to the legend colours the building by temperature, every wing of every office floor for
+  itself, for the run and the time you are looking at. In the morning closed floors are usually the cooler ones, because people,
+  light and devices warm the open floors. On sunny days they end up the warmest, because nothing cools them; on dull days they
+  stay cooler. On clear mornings the east side warms up first. Labels and floor list show the degrees. See
+  [Energy and temperature](#energy-and-temperature).
 - **Close or reopen a floor yourself:** open an office floor, set the clock and press "Close this floor from 11:00"
   or "Reopen from 11:00" (the button acts from the start of the half hour on the clock, like the desk colours). Your
   changes go on top of the run you were looking at and get their own column, "Yours": can you beat the rule? The day
@@ -52,8 +57,8 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
   user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3 and 5 to 8 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
-fixed rules run the day, the AI runs the day, disturbances), the night look, and hosting on Vercel with link previews (step 4). See
+Status: steps 1 to 3 and 5 to 9 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+fixed rules run the day, the AI runs the day, disturbances, temperature and energy), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
@@ -63,9 +68,10 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings, temperature and energy, and the legal page
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
+npm run energy     # rewrites public/energy.json after a change of the climate assumptions (about half a minute, free)
 ```
 
 ## Put it online
@@ -179,6 +185,49 @@ Recording again (only needed when the simulation or the instruction changes) cos
 `ant auth login`, or put `ANTHROPIC_API_KEY` into `.env` (git-ignored). `--disturbances` records the days on which something
 goes wrong. The script stops at $10 over all recordings; so far they cost $5.71, trials included.
 
+## Energy and temperature
+
+Open floor hours are only a stand-in for what closing floors is good for. So a simple climate model works out, afterwards and for
+every run, how warm the office floors are and how much electricity they need. Neither the fixed rule nor the AI knew about
+it, so it does not count for who did better.
+
+**It is an estimate with invented numbers, not the consumption of the real building or of any other.**
+
+| 36 open days | All open | Fixed rule | AI, lowest to highest of 5 | Single runs in which the AI needed less than the rule |
+|---|---|---|---|---|
+| Nothing goes wrong | 162.6 MWh | 137.0 (16% less) | 135.0 to 135.7 (17% less) | 131 of 180 |
+| A floor fails at 11:00 | 155.8 | 135.4 (13% less) | 132.2 to 132.8 (15% less) | 157 of 180 |
+| A floor is out from 09:00 to 13:00 | 158.2 | 138.6 (12% less) | 134.5 to 135.3 (14 to 15% less) | 158 of 180 |
+| 150 more people from 09:00 | 166.9 | 148.1 (11% less) | 142.6 to 143.4 (14 to 15% less) | 167 of 180 |
+| Most people leave early from 14:00 | 154.5 | 129.4 (16% less) | 127.9 to 128.7 (17% less) | 127 of 180 |
+
+- **Closing more than half of the floor hours saves about a sixth of the electricity.** On a closed floor the ventilation stops and
+  less light is on. What is always on stays on, and people take their devices with them. Single days range from 4% (19 May)
+  to 34% (1 May).
+- **The AI needs a little less than the rule,** because it keeps fewer floors open. The price is people without a desk; that
+  they need no electricity either explains less than a tenth of the difference.
+- **How much is saved depends on the assumptions, who needs less does not.** Changing one assumption at a time gives 3% to 20% for the
+  rule: least when the light is switched desk by desk, most when little is always on. All five AI recordings need less
+  than the rule every time. A test goes through the list.
+- **At the desks in use it stays between 20° and 26°** in every run. That rests on one assumption: every floor is back at 23° the next
+  morning. The electricity for that is counted. It does not prove that closing floors costs no comfort.
+
+How it works, with the values in [`tools/assumptions.ts`](tools/assumptions.ts) › `climate`:
+
+- Every wing of every office floor has one temperature, followed in half-hour steps: sun through the windows, outside air, people,
+  light, devices and ventilation. Open floors are heated below 21° and cooled above 24° from 06:00 to 21:00. Closed floors get no
+  fresh air and no cooling.
+- 2 W per m² are always on, light needs 5 W per m² in every team zone with somebody in it, a desk in use 60 W, fresh air 0.7 l/s per
+  m² and 7 l/s per person at 1.5 W per l/s. 1 kWh of electricity gives 6 kWh of cooling or 4 kWh of heat.
+- The weather is made up with the same fixed seed: an ordinary Dutch spring with highs from 10° to 23°. The sun stands where it
+  really stood. The round numbers were checked against published long-term averages of the Dutch weather service
+  ([KNMI](https://www.knmi.nl/)) and typical clear-sky values ([PVGIS](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en),
+  EU Joint Research Centre); no data from there is in this repository.
+- Left out: heat moving between floors, blinds, shade from neighbours, humidity, lifts, hot water, solar panels, the ground floor and
+  level 1.
+
+Rules in detail: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) › Temperature and energy.
+
 ## The data model
 
 The occupancy data is a small **star schema**: six dimension tables (date, half hour, floor, place, team,
@@ -259,8 +308,9 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Place catalogue | `public/manifest.json` | 1,644 desks and 192 rooms with id, position and outline |
 | Occupancy generator | `tools/` | Simulation (one day at a time, with or without actions and a disturbance), assumptions, calibration; writes the Parquet tables to `public/data/` |
 | AI operator | `tools/operate.ts`, `tools/operator.ts`, `tools/operator-instruction.md` | Records a Claude model running the simulated days; the only code that talks to an API, never part of the site |
-| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`) and the sums over all days (`allDays.ts`) |
-| Viewer | `src/viewer/` | three.js scene with a thin React wrapper; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
+| Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
+| Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
+| Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
 | UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
@@ -276,7 +326,7 @@ explanation instead of the 3D view; the figures and the time controls keep worki
 
 ## Data sources and licences
 
-- **Code, simulated occupancy data and AI recordings:** [MIT](LICENSE).
+- **Code, simulated data and AI recordings:** [MIT](LICENSE).
 - **3D model with its place catalogue, preview image and screenshots:**
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please credit qmalikGH.
 - **Data by others:** building outline, heights and neighbouring buildings from 3DBAG (CC BY 4.0), roads, rail, water and

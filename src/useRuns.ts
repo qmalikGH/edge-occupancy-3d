@@ -1,11 +1,12 @@
 /**
  * The runs of the selected day (src/data/runs.ts) and the one the app shows: all floors open, the fixed rule, a recorded
  * run of the AI operator, and "Yours" once the visitor closed or reopened a floor. With a disturbance (disturbances.ts) it
- * happens in every run. Own changes are kept per date and disturbance, in memory, until Reset or a reload. Only the
+ * happens in every run. Each run comes with its climate (climate.ts, roadmap step 9). Own changes are kept per date and disturbance, in memory, until Reset or a reload. Only the
  * selected day is recalculated; every other day stays as loaded.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FloorAction } from './data/actions';
+import { type ClimateDay, type ClimateModel, createClimateModel } from './data/climate';
 import type { DayDeriver } from './data/derive';
 import { type Disturbance, openActions, withOutage } from './data/disturbances';
 import type { FloorPlan } from './data/floorsNeeded';
@@ -24,6 +25,8 @@ export interface Run {
   day: OccupancyDay;
   /** Null on a day the building is closed. */
   figures: RunFigures | null;
+  /** Temperature and electricity. Null on a day the building is closed. */
+  climate: ClimateDay | null;
 }
 
 /** What the visitor changed on the selected day, and on which run. */
@@ -48,6 +51,8 @@ export interface Runs {
   recordings: readonly Recording[];
   recording: number;
   yours: Yours | null;
+  /** The climate model behind every run's `climate`. */
+  climate: ClimateModel | null;
   choose: (id: RunId) => void;
   /** Pick an AI recording and show it. */
   chooseRecording: (recording: number) => void;
@@ -72,6 +77,7 @@ export function useRuns(
   const own = state.ownByDate.get(key);
   useEffect(() => setState((s) => settleRun(s, key)), [state, key]);
 
+  const climate = useMemo(() => (manifest && baseline ? createClimateModel(manifest, office, baseline.places) : null), [manifest, baseline, office]);
   const whatIf = useMemo(() => (manifest && loaded ? createWhatIf(manifest, loaded.deriveDay) : null), [manifest, loaded]);
   const rule = useMemo(
     () => (plan && whatIf && date ? ruleRun(plan, office, (actions, minute) => whatIf.snapshot(date, actions, minute, disturbance), disturbance) : null),
@@ -86,17 +92,22 @@ export function useRuns(
   }, [rule, recordings, disturbance]);
   const ownActions = useMemo(() => (own ? yoursActions(own, baseActions, office) : null), [own, baseActions, office]);
   const runs = useMemo((): Run[] => {
-    if (!manifest || !baseline || !whatIf || !day) return [];
+    if (!manifest || !baseline || !whatIf || !climate || !day) return [];
     const run = (id: RunId, actions: readonly FloorAction[]): Run => {
       const result = whatIf.recalculate(day, actions, disturbance);
-      return { id, actions, day: result, figures: runFigures(result, baseline, manifest, office) };
+      return {
+        id, actions, day: result, figures: runFigures(result, baseline, manifest, office),
+        climate: result.states
+          ? climate.day({ date: day.date, states: result.states, closures: result.changes?.closures, cleaning: baseline.cleaning[dayIndex] ?? [], outage: disturbance?.outage })
+          : null,
+      };
     };
     return [
       run('open', baseActions('open', 1)), run('rule', baseActions('rule', 1)),
       ...(ai ? [run('ai', baseActions('ai', state.recording))] : []),
       ...(ownActions ? [run('yours', ownActions)] : []),
     ];
-  }, [manifest, baseline, whatIf, day, ai, baseActions, state.recording, ownActions, office, disturbance]);
+  }, [manifest, baseline, whatIf, climate, day, dayIndex, ai, baseActions, state.recording, ownActions, office, disturbance]);
 
   const picked = shownRun(state, key);
   const shown = runs.some((r) => r.id === picked) ? picked : 'open';
@@ -122,6 +133,6 @@ export function useRuns(
   const reset = useCallback(() => setState((s) => resetRun(s, key)), [key]);
 
   return {
-    occupancy, runs, shown, evening: rule?.evening ?? null, reactions: rule?.reactions ?? NO_REACTION, recordings, recording: state.recording, yours, choose, chooseRecording: pick, act, reset,
+    occupancy, runs, shown, evening: rule?.evening ?? null, reactions: rule?.reactions ?? NO_REACTION, recordings, recording: state.recording, yours, climate, choose, chooseRecording: pick, act, reset,
   };
 }

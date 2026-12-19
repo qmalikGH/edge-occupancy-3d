@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeskState, Manifest, View } from '../data/types';
 import { EdgeScene } from './EdgeScene';
+import type { WingTemperature } from './heatView';
 import type { FloorLabel } from './labels';
 import type { Daylight } from './sun';
 
@@ -14,6 +15,8 @@ interface Props {
   manifest: Manifest;
   view: View;
   states: Record<string, DeskState>;
+  /** Temperature view: how warm every wing is at the shown time; null for the normal look. */
+  temperatures: readonly WingTemperature[] | null;
   selected: string | null;
   daylight: Daylight;
   /** How lit each floor is (0…1); shows as glowing windows when it is dark. */
@@ -46,12 +49,12 @@ const MESSAGE: Record<ViewerProblem, { title: string; text: string }> = {
  * Thin React wrapper around EdgeScene. The scene is created once; props are pushed into it.
  * Without WebGL (or after the context is lost) it shows a still picture and a short message instead.
  */
-export function EdgeViewer({ modelUrl, stillUrl, manifest, view, states, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable }: Props) {
+export function EdgeViewer({ modelUrl, stillUrl, manifest, view, states, temperatures, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<EdgeScene | null>(null);
   const [problem, setProblem] = useState<ViewerProblem | null>(null);
-  const latest = useRef({ view, states, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable });
-  latest.current = { view, states, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable };
+  const latest = useRef({ view, states, temperatures, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable });
+  latest.current = { view, states, temperatures, selected, daylight, floorLights, closedFloors, floorLabels, insetBottom, onViewRequest, onSelect, onReady, onError, onUnavailable };
 
   useEffect(() => {
     const el = host.current;
@@ -82,6 +85,7 @@ export function EdgeViewer({ modelUrl, stillUrl, manifest, view, states, selecte
       .then(() => {
         if (!alive) return;
         s.setStates(latest.current.states);
+        s.setTemperatures(latest.current.temperatures);
         s.setView(latest.current.view);
         s.setSelected(latest.current.selected);
         s.setDaylight(latest.current.daylight);
@@ -96,6 +100,7 @@ export function EdgeViewer({ modelUrl, stillUrl, manifest, view, states, selecte
 
   useEffect(() => { scene.current?.setView(view); }, [view]);
   useEffect(() => { scene.current?.setStates(states); }, [states]);
+  useEffect(() => { scene.current?.setTemperatures(temperatures); }, [temperatures]);
   useEffect(() => { scene.current?.setSelected(selected); }, [selected]);
   useEffect(() => { scene.current?.setDaylight(daylight); }, [daylight]);
   useEffect(() => { scene.current?.setFloorLights(floorLights); }, [floorLights]);

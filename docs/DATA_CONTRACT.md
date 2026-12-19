@@ -342,4 +342,52 @@ column adds up the recordings with the same number; the spread is the lowest and
 five recordings). Who did better is decided for each of the five by the goal's order, and the app says in how many and which figure
 decided. It also makes the comparison day by day: every recording of every day against the rule on that day.
 
+## Temperature and energy
+
+Worked out from a finished day (`src/data/climate.ts › createClimateModel`); nothing of it goes back into the day, the tables, the four
+figures of a run or what rule and AI are shown. All values: `tools/assumptions.ts › climate`. They are invented, like the weather.
+
+**Weather** (`src/data/weather.ts`): per calendar day from 6 April to 29 May a mean temperature, a swing and how clear the sky is, from the
+streams `weather|<date>` with two draws (deviation, then clouds); 70% of the deviation carries over to the next day. Warmest at 16:00. The
+sun's position is the real one (`src/viewer/sun.ts`), its strength a simple formula.
+
+**Wings:** every wing of every office floor by itself (36). Area and walls come from `etagen[].umrisse` in `manifest.json`; walls are as high
+as the storey. Outer walls are the sides with both ends within 0.5 m of the same side of the convex hull around level 2; the others
+have neither sun nor loss.
+
+**Per wing and half hour,** from the half-hour states:
+
+1. People = desks in state `1` or `3`. Rooms have no head count; the people in them are taken to be the ones counted at their desks. Desks
+   without data count as empty.
+2. Light = the share of the wing's team zones with a desk or room in use; while the floor is cleaned all of it, for the share of the
+   half hour the cleaning takes (the larger of the two counts).
+3. Open, cleaned and without power count for the exact share of the half hour. A floor without power has no light, air, heating, cooling
+   and nothing that is always on. A floor can be closed with its power back.
+4. Heating and cooling follow the temperature at the start of the step and rise evenly to full power over one degree. Fresh air comes in
+   at 18° (warmed by a heat exchanger, no extra electricity) or at the outside temperature if that is higher.
+5. The temperature moves towards the one at which everything would be in balance, as fast as the stored heat lets it. Every day starts with
+   23° everywhere.
+
+**Electricity of a run,** kWh from 00:00 to 24:00: always on, light, devices, fresh air, cooling, heating, and back to 23° (what the heat
+pump needs to bring every wing back from its temperature at midnight). Only the total is rounded; sums over days add up the rounded
+totals. **Desk hours** below 20° or above 26° use the temperature at the end of each half hour; the limits themselves are fine.
+
+The app shows temperatures for the time on the clock: exact at the half hours, on a straight line in between.
+
+**`public/energy.json`** (types, parser and fingerprint: `src/data/energyFile.ts`), written by `npm run energy`, never by hand:
+
+```jsonc
+{
+  "synthetic": true, "version": 1,
+  "assumptions": "3d8b318b",       // fingerprint of the climate assumptions, the seed and the opening hours
+  "cases": { "none": { "2026-04-21": {
+      "kwh":           { "open": 4811, "rule": 4451, "ai": [4369, 4493, 4498, 4468, 4459] },
+      "uncomfortable": { "open": 0, "rule": 0, "ai": [0, 0, 0, 0, 0] }  // desk hours below 20° or above 26°
+  } }, "floor-fails": { … }, … }
+}
+```
+
+The app works out the runs on screen itself and needs the file for the spread of the five recordings and the sums over all days. A file
+that is missing, not complete or made with other assumptions is not used. The tests that replay the recordings compare every value.
+
 If the model has to change, change `src/data/tables.ts` and this page first, then the generator and the app.

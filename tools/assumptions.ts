@@ -140,6 +140,57 @@ export const ASSUMPTIONS = {
     minutesPerFloor: { min: 35, max: 55 },
     pause: 5, // minutes between two floors
   },
+
+  /**
+   * Temperature and electricity of the office floors (roadmap step 9, src/data/climate.ts). Worked out afterwards from a
+   * finished day, so nothing here changes an occupancy value. A simple model with round, invented numbers for a modern
+   * office in an ordinary Dutch spring; not the real building. `npm run energy` after every change.
+   */
+  climate: {
+    /** Every calendar day of the period has its own mean, clouds and swing between night and afternoon (src/data/weather.ts). */
+    weather: {
+      mean: { first: 8.5, last: 14.5 }, // °C, rising evenly over the period
+      spread: 3, // standard deviation of a day's mean around that, °C …
+      carriedOver: 0.7, // … of which this share comes from the day before
+      clear: { usual: 0.5, warmDays: 0.12, spread: 0.28, min: 0.1 }, // 0 dull … 1 clear sky
+      swing: 4.5, // °C up and down from the mean …
+      swingByClear: [0.5, 0.8] as [number, number], // … times (first + second × clear)
+      warmestAt: 16 * 60,
+    },
+    /** W/m², from the height of the sun: beam × e^(−haze ÷ sin h) × clear, and sky × √sin h × (dull − (dull − 1) × clear). */
+    sun: { beam: 1150, haze: 0.14, sky: 60, dull: 3, ground: 0.1 }, // ground: share reflected onto the walls
+    /** Network, sensors, emergency light, extract fans: day and night, also on closed floors. W per m² of floor. */
+    alwaysOn: 2,
+    light: {
+      power: 5, // W per m² where it is on
+      /** What one person switches on: the team zone, their own desk's share of the wing, or the whole wing. */
+      switched: 'zone' as 'zone' | 'desk' | 'wing',
+    },
+    device: 60, // W per desk in use: laptop and screen
+    person: 75, // W of warmth
+    air: {
+      perArea: 0.7, // l/s per m² on an open floor between earliestArrival and latestDeparture …
+      perPerson: 7, // … and l/s per person
+      fan: 1.5, // W per l/s; their own warmth is left out
+      incoming: 18, // °C: a heat exchanger warms it with the used air, without extra electricity; warmer outside air comes in as it is
+    },
+    control: {
+      heatBelow: 21, coolAbove: 24, // °C, open floors between earliestArrival and latestDeparture
+      closedHeatBelow: 17, // °C, closed floors and every floor at night; no cooling then
+      fullPowerAfter: 1, // °C further
+      heating: 40, cooling: 35, // W per m² at full power
+    },
+    heatPump: { heating: 4, cooling: 6 }, // kWh of heat or cooling per kWh of electricity
+    building: {
+      stores: 45, // Wh per m² and °C
+      windowShare: 0.5, window: 1.0, wall: 0.2, // share of the outer walls; W per m² and °C
+      sunThroughWindow: 0.3,
+      leaks: 0.1, height: 2.8, // air changes per hour, room height in m
+    },
+    /** Every day starts with this temperature everywhere, and the way back to it at midnight is counted. */
+    start: 23,
+    comfort: { from: 20, to: 26 },
+  },
 };
 
 export type Assumptions = typeof ASSUMPTIONS;

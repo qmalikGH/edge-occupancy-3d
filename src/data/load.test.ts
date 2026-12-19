@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISTURBANCE_IDS } from './disturbances';
+import { ENERGY_CASES, fingerprint } from './energyFile';
 import { loadDisturbed, loadRunFiles } from './load';
 import { ASK_MINUTES, type Recordings, RUNS_PER_DAY } from './recordings';
 import type { Occupancy } from './types';
@@ -52,14 +53,20 @@ describe('loadDisturbed', () => {
 describe('loadRunFiles', () => {
   const day = { '2026-04-21': { open: figures, rule: figures } };
   const complete = { synthetic: true, days: day, disturbances: Object.fromEntries(DISTURBANCE_IDS.map((id) => [id, day])) };
-  const load = async (figuresFile: unknown, recordingsFile: unknown = recordings) => {
-    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.endsWith('run-figures.json') ? figuresFile : recordingsFile)));
+  const kwh = { open: 5, rule: 4, ai: [3, 3, 3, 3, 3] };
+  const energy = {
+    synthetic: true, version: 1, assumptions: fingerprint(),
+    cases: Object.fromEntries(ENERGY_CASES.map((id) => [id, { '2026-04-21': { kwh, uncomfortable: kwh } }])),
+  };
+  const load = async (figuresFile: unknown, recordingsFile: unknown = recordings, energyFile: unknown = energy) => {
+    const bodies: Record<string, unknown> = { './data/run-figures.json': figuresFile, './ai-runs.json': recordingsFile, './energy.json': energyFile };
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(bodies[url]), { status: url in bodies ? 200 : 404 }));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     return loadRunFiles('./', occupancy);
   };
 
-  it('loads the recordings and the figures over all days', async () => {
-    expect(await load(complete)).toEqual({ recordings, figures: complete });
+  it('loads the recordings, the figures over all days and the electricity', async () => {
+    expect(await load(complete)).toEqual({ recordings, figures: complete, energy });
   });
 
   it('takes the figures only when they are complete, with every disturbance on every open day', async () => {
@@ -70,8 +77,10 @@ describe('loadRunFiles', () => {
     expect((await load({ ...complete, days: {} })).figures).toBeNull();
   });
 
-  it('does without one of the two files, not without both', async () => {
-    expect(await load(complete, { version: 2 })).toEqual({ recordings: null, figures: complete });
-    expect(await load(null)).toEqual({ recordings, figures: null });
+  it('does without one of the three files and keeps the others', async () => {
+    expect(await load(complete, { version: 2 })).toEqual({ recordings: null, figures: complete, energy });
+    expect(await load(null)).toEqual({ recordings, figures: null, energy });
+    expect(await load(complete, recordings, { ...energy, assumptions: 'other' })).toEqual({ recordings, figures: complete, energy: null });
+    expect(await load(complete, recordings, 'index.html')).toEqual({ recordings, figures: complete, energy: null });
   });
 });

@@ -9,8 +9,17 @@ export const SITE = { lat: 52.3372, lon: 4.862, timeZone: 'Europe/Amsterdam' };
 
 const RAD = Math.PI / 180;
 
-/** Minutes to add to UTC to get local time on that date (60 in winter, 120 in summer for Amsterdam). */
+const offsets = new Map<string, number>();
+
+/** Minutes to add to UTC to get local time on that date (60 in winter, 120 in summer for Amsterdam). Asked once per date: it is slow. */
 export function utcOffsetMinutes(isoDate: string, timeZone = SITE.timeZone): number {
+  const key = `${isoDate} ${timeZone}`;
+  let offset = offsets.get(key);
+  if (offset === undefined) offsets.set(key, offset = offsetAtNoon(isoDate, timeZone));
+  return offset;
+}
+
+function offsetAtNoon(isoDate: string, timeZone: string): number {
   const noon = new Date(`${isoDate}T12:00:00Z`);
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(noon);
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
