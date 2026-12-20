@@ -31,7 +31,7 @@ Materials are named `R_*` (e.g. `R_Fassade`, `R_Glas`, `R_Glas_Atrium`, `R_Solar
 tunes some of them at runtime: `R_Glas`/`R_Glas_Innen` (per-floor copies that glow at night), `R_Wasser`
 (roughness 0.08, darker and more reflective at night), the lamp materials (dimmed by day).
 
-Names are German because the model scripts are. `src/data/manifest.ts` and `src/viewer/EdgeScene.ts` are the
+Names are German because the model scripts are. `src/data/manifest.ts`, `src/scene/SceneView.ts` and `src/viewer/EdgeScene.ts` are the
 only places that depend on them.
 
 ## `manifest.json` – place catalogue (German keys)

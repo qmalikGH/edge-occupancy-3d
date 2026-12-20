@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 // what typecheck and tests cover; docs, model scripts and config for Claude are not checked here
-const WATCH = ["src", "tools", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html", "public/manifest.json"];
+const WATCH = ["src", "tools", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html", "explore.html", "legal.html", "public/manifest.json", "public/og-start.jpg", "public/og-image.jpg"];
 const MAX_BLOCKS = 3; // after this many failed attempts in a row the turn may end, with a notice
 
 let input = {};

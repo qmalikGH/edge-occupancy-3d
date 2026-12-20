@@ -13,6 +13,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
 .top .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.top .back { margin-right: auto; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .badge { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; white-space: nowrap; }
 
 .stage { position: relative; min-height: 0; overflow: hidden; }
@@ -239,7 +240,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
   .side-body, .side section.grow { flex: none; min-height: 0; overflow: visible; } /* the page scrolls, not the panel */
-  .badge { white-space: normal; }
+  .top { flex-wrap: wrap; gap: 4px 16px; padding: 10px 14px; }
+  .top > div:first-child { flex-basis: 100%; }
+  .badge { padding: 4px 10px; border-radius: 10px; white-space: normal; }
   /* Phones: the 3D view gets its own block, legend and time panel sit below it instead of on top. */
   .app > * { min-width: 0; }
   .stage { display: flex; flex-direction: column; overflow: visible; background: var(--panel); }

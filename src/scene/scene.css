@@ -1,0 +1,115 @@
+:root {
+  --ink: #111827;
+  --muted: #5b6472;
+  --line: #dfe4ea;
+  --hot: #d31414;
+  color: var(--ink);
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; min-height: 520px; margin: 0; padding: 8px 18px 6px; background: #f4f6f9; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+h2 { margin: 0; font-size: 18px; }
+.name { display: flex; flex-basis: 100%; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12.5px; }
+.name p { margin: 0; }
+.name b { color: var(--ink); }
+.note { padding: 3px 10px; border: 1px solid #fed7aa; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 12px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 0 6px; }
+.clock { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.outside { color: var(--muted); font-size: 15px; }
+button { padding: 8px 16px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+select { padding: 8px 10px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+select:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.inside { color: var(--muted); font-size: 15px; }
+.more { color: #1d4ed8; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.more:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+#hint { color: var(--muted); font-size: 14px; }
+button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+button.danger { border-color: transparent; background: var(--hot); color: #fff; font-size: 17px; }
+button.danger:disabled { background: #cbd5e1; color: #475569; cursor: default; }
+button.ready { animation: pulse 1.3s infinite; }
+button.main { background: var(--ink); color: #fff; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgb(211 20 20 / 16%); } }
+
+/* The canvas lies behind both halves; each half is drawn in the place of its .stage. */
+#sides { position: relative; display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 14px; min-height: 0; }
+#sides canvas { position: absolute; inset: 0; cursor: grab; }
+section { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; pointer-events: none; }
+section::before { position: absolute; z-index: -1; inset: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; content: ''; }
+#sides { z-index: 0; }
+/* Never a second line in one half only: both stages must have the same size. */
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 4px 12px 2px; overflow: hidden; white-space: nowrap; }
+.now { margin: 0; font-size: 15px; }
+.now b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.now b.hot { color: var(--hot); }
+.stage { position: relative; flex: 1; min-height: 0; margin: 0 1px; }
+
+@media (pointer: coarse) { .keys { display: none; } }
+
+/* Without 3D graphics: a still picture per half. */
+.flat .stage { background: center / cover no-repeat; }
+
+.units { position: absolute; top: 6px; left: 8px; padding: 3px 6px; border-radius: 8px; background: rgb(255 255 255 / 82%); display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.units i { width: 22px; height: 22px; border: 1px solid #3b82f6; border-radius: 5px; background: #dbeafe; color: #2563eb; font-size: 15px; font-style: normal; line-height: 20px; text-align: center; }
+.units i.off { border-color: #111827; background: #4b5563; color: #fca5a5; font-weight: 800; }
+.gauge { position: absolute; bottom: 14px; left: 12px; display: flex; flex-direction: column; align-items: center; width: 78px; padding: 5px 14px 8px 0; border-radius: 10px; background: rgb(255 255 255 / 82%); font-size: 12px; color: var(--muted); }
+.gauge b { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; }
+.gauge i { position: relative; width: 14px; height: clamp(70px, 20vh, 170px); margin-top: 4px; border-radius: 7px; background: #e2e7ee; }
+.gauge em { position: absolute; right: 0; bottom: 0; left: 0; border-radius: 7px; background: #3b82f6; }
+/* The line at 26° on a scale from 23° to 29°. */
+.gauge s { position: absolute; bottom: 50%; left: -8px; width: 30px; border-top: 2px dashed var(--hot); text-decoration: none; }
+.gauge s::after { position: absolute; top: -9px; left: 32px; color: var(--hot); content: '26°'; font-weight: 700; }
+.notes { position: absolute; top: 10%; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.notes span { padding: 2px 8px; border-radius: 8px; background: rgb(255 255 255 / 88%); color: #a3540c; font-size: 13px; font-weight: 600; }
+.notes .level { color: var(--ink); }
+
+/* The same height in both halves and at all times, so both buildings stay the same size. */
+.says { height: 146px; margin: 0; padding: 5px 8px 4px; overflow: hidden; list-style: none; }
+.says li { padding: 5px 10px; border-radius: 8px; background: #eaf1ff; font-size: 14px; line-height: 1.35; }
+.says li + li { margin-top: 4px; }
+.says li.quiet { background: #f1f3f6; color: var(--muted); }
+.says li.wrong { background: #fef2f2; }
+.says time { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Only the newest sentence while there is little room. */
+@media (max-height: 760px), (max-width: 1100px) { .says { height: 54px; } .says li:not(:last-child) { display: none; } }
+@media (max-width: 1100px) { .says { height: 74px; } h2 { font-size: 15px; } .now { font-size: 13px; } .now b { font-size: 26px; } }
+@media (min-width: 761px) and (max-width: 900px) { .now span { display: none; } h2 { font-size: 14px; } .now b { font-size: 22px; } .head { padding: 4px 8px 2px; } }
+
+#end { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; width: min(860px, 96%); margin: 0 auto 8px; padding: 14px 20px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 0 10px 40px rgb(0 0 0 / 22%); }
+#end h2 { font-size: 21px; }
+#end p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+.total { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px; margin: 5px 0; font-size: 14px; }
+.total i { display: block; height: 20px; min-width: 4px; border-radius: 5px; background: var(--hot); }
+.total span { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+#end button { margin: 8px 8px 0 0; }
+#end .more { display: inline-block; margin: 8px 0 0 4px; }
+footer { padding-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+footer a { color: inherit; }
+footer span { white-space: nowrap; }
+[hidden] { display: none !important; }
+
+@media (max-width: 760px) {
+  body { height: auto; min-height: 100%; padding: 8px 10px; }
+  html { height: auto; }
+  h1 { font-size: 18px; }
+  #sides { flex: none; grid-template-columns: 1fr; }
+  .stage { flex: none; height: 44vh; min-height: 270px; }
+  .head { display: block; }
+  .gauge { bottom: 8px; left: 6px; width: 66px; }
+  .gauge i { height: 60px; }
+  .total { grid-template-columns: 1fr; gap: 1px; }
+  #end { position: relative; margin: 0 auto; }
+  .bar { gap: 6px 8px; }
+  .bar button:not(.danger), .bar select { padding: 8px 9px; font-size: 14px; }
+  .inside { font-size: 14px; }
+  /* With a floor open, the menu shows it and stands beside two or three buttons. */
+  #whole:not([hidden]) ~ .inside span { display: none; }
+  #hint { font-size: 13px; }
+  .name .more span { display: none; }
+  .name .more { display: inline-block; }
+  .name .more::first-letter { text-transform: uppercase; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

@@ -4,17 +4,69 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111827'/%3E%3Cpath d='M7 23V11l9-4 9 4v12' fill='none' stroke='%232563eb' stroke-width='2.5'/%3E%3Cpath d='M12 23v-6h8v6' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E" />
-    <title>Edge Occupancy 3D – simulated workplace occupancy</title>
-    <meta name="description" content="Interactive 3D view of simulated desk occupancy in a model of The Edge, Amsterdam. Synthetic data." />
-    <!-- Link previews. og:image, og:url and twitter:image need absolute URLs; vite.config.ts adds them at build time. -->
+    <title>Edge Occupancy 3D – the cooling breaks down</title>
+    <meta name="description" content="A hot day, two identical office buildings, two cooling units break down. In one building somebody reacts, in the other nobody does. Simulated, in a 3D model of The Edge, Amsterdam." />
+    <!-- Link previews. og:image, og:url and twitter:image need absolute URLs; vite.config.ts adds them at build time (src/legal/preview.ts). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Edge Occupancy 3D" />
-    <meta property="og:title" content="Edge Occupancy 3D – simulated workplace occupancy" />
-    <meta property="og:description" content="Interactive 3D view of simulated desk occupancy in a model of The Edge, Amsterdam. Synthetic data; not affiliated with the building’s owner or tenants." />
+    <meta property="og:title" content="The cooling breaks down. One building reacts, the other does not." />
+    <meta property="og:description" content="Two identical office buildings on a hot day, in 3D. Simulated data; not affiliated with the building’s owner or tenants." />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./src/scene/scene.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header>
+      <div class="name">
+        <p><b>Edge Occupancy 3D</b> · simulated people in a model of The Edge, Amsterdam</p>
+        <a class="more" href="explore.html"><span>Explore the </span>full simulation →</a>
+      </div>
+      <h1>A hot day. Two identical office buildings.</h1>
+      <span class="note">Simulated · scripted, no AI yet · not affiliated with the building's owner or tenants</span>
+    </header>
+    <div class="bar">
+      <span class="clock" id="clock">10:00</span>
+      <span class="outside" id="outside"></span>
+      <button id="break" class="danger" disabled>Loading the building …</button>
+      <button id="pause" hidden>Pause</button>
+      <button id="follow" hidden>Follow the story</button>
+      <button id="whole" hidden>Whole building</button>
+      <label class="inside"><span>Look inside</span> <select id="inside" aria-label="Look inside a floor" disabled><option value="">whole building</option></select></label>
+      <span id="hint" hidden>Click on a desk to go closer<span class="keys"> (or press Enter)</span>.</span>
+    </div>
+    <main id="sides">
+      <section aria-labelledby="left-title">
+        <div class="head">
+          <h2 id="left-title">The building manager reacts</h2>
+          <p class="now" id="left-now"></p>
+        </div>
+        <div class="stage" id="left-stage">
+          <div class="units" id="left-units"></div>
+          <div class="gauge" id="left-gauge"><span>average</span><b></b><i><em></em><s></s></i></div>
+          <div class="notes"><span class="level" id="left-level" hidden></span><span class="air" id="left-air">Hot air coming in</span></div>
+        </div>
+        <ul class="says" id="left-says" aria-live="polite"></ul>
+      </section>
+      <section aria-labelledby="right-title">
+        <div class="head">
+          <h2 id="right-title">Nobody reacts</h2>
+          <p class="now" id="right-now"></p>
+        </div>
+        <div class="stage" id="right-stage">
+          <div class="units" id="right-units"></div>
+          <div class="gauge" id="right-gauge"><span>average</span><b></b><i><em></em><s></s></i></div>
+          <div class="notes"><span class="level" id="right-level" hidden></span><span class="air" id="right-air">Hot air coming in</span></div>
+        </div>
+        <ul class="says" id="right-says"></ul>
+      </section>
+      <div id="end" role="dialog" aria-labelledby="end-title" hidden></div>
+    </main>
+    <footer>
+      Striped red: the room is above 26°. Everybody stays at their desk. All people, temperatures and energy values are invented; a simplified day. Building
+      outlines: © <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), simplified. Surroundings: ©
+      <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
+      <span>Built by <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <a href="legal.html#imprint">Legal notice</a> · <a href="legal.html#privacy">Privacy</a></span>
+    </footer>
+    <script type="module" src="./src/scene/page.ts"></script>
   </body>
 </html>

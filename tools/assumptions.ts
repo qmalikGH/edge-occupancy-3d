@@ -194,3 +194,27 @@ export const ASSUMPTIONS = {
 };
 
 export type Assumptions = typeof ASSUMPTIONS;
+
+/**
+ * The scene "the cooling breaks down" (src/scene/model.ts, docs/specs/2026-12-19-cooling-breakdown-3d.md). A small
+ * calculation of its own, chosen so that the scene can be read; on purpose not the numbers of `climate`.
+ */
+export const SCENE = {
+  date: '2026-05-19',
+  /** Until when people come in; from this half hour on everybody stays at their desk. */
+  stayFrom: 10 * 60,
+  from: 6 * 60, to: 16 * 60, step: 5, // minutes; nothing after `to` counts
+  weather: { mean: 25, swing: 7, clear: 1 }, // 18° at 04:00, 32° at 16:00
+  start: 23, // °C in the morning; the way back to it counts as electricity
+  tooHot: 26, // above this
+  units: { all: 5, left: 3 }, // cooling units on the roof, and how many keep running
+  cooling: { above: 24, wing: 45, building: 28, perKwh: 4 }, // °C; W per m² a wing can take and the machines have for all; kWh per kWh
+  stores: 15, // Wh per m² and °C: the air and what it warms quickly, not the concrete
+  walls: 0.7, leaks: 0.1, height: 2.8, // W per m² and °C, air changes per hour, m
+  sun: { window: 0.6, through: 0.4, blind: 0.25, blindsAbove: 60 }, // shares; W per m² of floor at which blinds come down by themselves
+  air: { perArea: 0.7, perPerson: 7, fan: 1.5, incoming: 18 }, // l/s per m² and person, W per l/s, °C
+  light: 5, alwaysOn: 2, // W per m²
+  device: 60, person: 75, // W
+  /** What a decision changes: share of the usual outside air and of the light. */
+  decisions: { air: 0.5, windows: 1.5, light: 0.6 },
+};

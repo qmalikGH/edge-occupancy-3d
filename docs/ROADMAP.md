@@ -168,6 +168,22 @@ Result: closing more than half of the floor hours saves the rule 16% of the elec
 
 Done when: the comparison shows energy and comfort next to the numbers from step 6, with the assumptions explained.
 
+## Step 10 – The building manager (in progress)
+
+Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-19-cooling-breakdown-3d.md`
+
+Q found the app hard to understand: what the AI does, what one can do, how to tell good from bad. New direction: something breaks, somebody acts, and one sees next
+to it what happens when nobody does.
+
+- ✅ A 2D trial of one event (two of five cooling units stop). Q understood it; it is in the history of the branch, not in the code.
+- ✅ The whole scene in 3D with simple shapes (`src/scene/`). Scripted, no AI.
+- ✅ Stop 1 (Q, 2026-12-20): yes, go on. Open: five people who do not know the project; a laptop without a graphics card; when the AI's own test comes.
+- ✅ One floor in full quality, made in Blender (level 7). Stop 2 (Q, 2026-12-20): yes, all floors.
+- ✅ All 13 office floors, the whole building and the cooling units in this quality; keyboard, phone layout, a still picture without 3D graphics.
+- ✅ The scene is the start page, the app before it lives at `explore.html` (`docs/specs/2026-12-20-start-page.md`). Things on the start page: CC BY 4.0 (Q, 2026-12-20).
+- Before it goes online (Q): a real phone, a laptop without a graphics card, and five people who do not know the project, with the address of Vercel's preview.
+- Open: the AI's own test in this scene (a paid call, below $1, only with Q's OK); one more event after the other.
+
 ## Later / optional
 
 - Look and feel. Done: night mode as a day–night cycle (real sun position for Amsterdam in `src/viewer/sun.ts`,

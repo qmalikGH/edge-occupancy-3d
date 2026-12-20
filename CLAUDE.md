@@ -57,6 +57,7 @@ npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, s
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables, meta.json and run-figures.json to public/data/ (git-ignored, deterministic)
 npm run energy      # rewrites public/energy.json from the recordings (free, half a minute); after every change of the climate assumptions
+npm run scene       # rewrites src/scene/day.json and model/Daten/scene_floors.json from the simulation and the catalogue (start page; tests compare them)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 npm run operate -- --trial | --record [--disturbances]   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
 ```
@@ -69,7 +70,7 @@ No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build o
 
 ```
 public/            edge.glb, manifest.json (written by model/), ai-runs.json and ai-runs-<disturbance>.json (AI recordings, written by tools/operate.ts, committed), energy.json (electricity of all runs, written by tools/energy.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
-                   og-image.jpg (link preview and no-WebGL picture, see docs/VIEWER.md)
+                   og-start.jpg, og-image.jpg (link previews of the two pages; the second is also explore.html's no-WebGL picture, see docs/VIEWER.md)
 tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at a time, optionally with actions → tables, pure)
                    assumptions.ts (all invented numbers)
                    operate.ts (records the AI operator, the only file that calls an API) · operator.ts (one day with the AI, pure)
@@ -89,10 +90,15 @@ src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (th
                    labels.ts (floor labels in the exploded view, pure geometry) · heatView.ts, heat.ts (temperature view and its colour scale)
 src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
                    src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, Temperature, CalculationPanel, EnergyExplained, format) · src/styles.css
+index.html         the start page: the scene "the cooling breaks down" in two 3D buildings (docs/specs/2026-12-19-cooling-breakdown-3d.md); scripted, no AI; plain TypeScript, no React
+explore.html       the app with everything else (src/main.tsx, src/App.tsx)
+src/scene/         model.ts (the calculation) · story.ts (clock and decisions, pure) · SceneView.ts (three.js) · kit.ts (the things and materials all floors share) · ground.ts (floor and walls) ·
+                   FarFloor.ts (a floor in the whole building) · NearFloor.ts (the floor looked at, full quality) · placements.ts (what stands where, also for Blender) · people.ts (who they are, how they move) ·
+                   air.ts (warm air) · walls.ts, shapes.ts, views.ts · page.ts, scene.css · day.json (from tools/scene.ts) · assets/ (written by model/Skripte/build_kit.py, never by hand; only still-*.webp are our own screenshots)
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
-vercel.json        hosting: install/build commands, output folder, caching; vite.config.ts adds the link-preview URLs
+vercel.json        hosting: install/build commands, output folder, caching; vite.config.ts and src/legal/preview.ts add the link-preview URLs
 .claude/           settings.json (hooks) · hooks/ · skills/ (spec, implement, review-branch, open-pr) · agents/reviewer.md
 ```
 
