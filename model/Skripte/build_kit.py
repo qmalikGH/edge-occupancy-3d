@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-"""build_kit.py - the things on a floor in full quality, for the scene page (scene.html), and the soft light on that floor.
+"""build_kit.py - the things on the office floors, for the scene page (scene.html), and the soft light on every floor.
 
 Runs without a window, from the repository's root:
-    blender --background --factory-startup --python model/Skripte/build_kit.py              everything
+    blender --background --factory-startup --python model/Skripte/build_kit.py              everything (one to two minutes with a graphics card)
     blender --background --factory-startup --python model/Skripte/build_kit.py -- kit       only the things (seconds)
-    add "preview" to also render a picture of them to model/Renders/kit.png
+    ... -- light 7 8        the light of these levels        ... -- patterns        ... -- small   the small pictures, from the large ones
+    add "preview" to also render a picture of the things to model/Renders/kit.png
 
-Reads  model/Daten/scene_floor_07.json   what stands where (written by `npm run scene`)
+Reads  model/Daten/scene_floors.json     what stands where (written by `npm run scene`)
 Writes src/scene/assets/kit.glb          the things, all modelled here; no templates, no photos
        src/scene/assets/wood.webp, carpet.webp            patterns, calculated
-       src/scene/assets/floor-07-sky.webp, -lamps.webp    how much light of the sky and of the lamps reaches each spot of the floor
+       src/scene/assets/floor-02-sky.webp, -lamps.webp …  how much light of the sky and of the lamps reaches each spot of a floor
+       src/scene/assets/floors-sky.webp, -lamps.webp      the same of all floors, small, in one picture (for the whole building)
 
 The kit: metres, z up, every thing stands on z = 0 and looks along +y (in the glb: -z). Parts of a person are separate, because they move.
 People have no faces and resemble nobody.
@@ -29,7 +31,7 @@ MATERIALS = {  # colour (linear), roughness, metal. "Tint_*" are white: the page
     "Oak": ((0.55, 0.34, 0.17), 0.55, 0), "White": ((0.82, 0.82, 0.80), 0.45, 0), "Dark": ((0.025, 0.028, 0.035), 0.5, 0.2),
     "Steel": ((0.42, 0.44, 0.47), 0.35, 0.8), "Fabric": ((0.10, 0.17, 0.23), 0.95, 0), "Screen": ((0.35, 0.55, 0.80), 0.3, 0),
     "Paper": ((0.88, 0.86, 0.80), 0.9, 0), "Mug": ((0.75, 0.28, 0.12), 0.4, 0), "Leaf": ((0.07, 0.22, 0.06), 0.8, 0),
-    "Pot": ((0.75, 0.73, 0.69), 0.8, 0), "Lamp": ((1.0, 0.86, 0.62), 0.5, 0),
+    "Pot": ((0.75, 0.73, 0.69), 0.8, 0), "Tint_Case": ((1, 1, 1), 0.45, 0.1), "Blade": ((0.12, 0.30, 0.55), 0.4, 0.2), "Lamp": ((1.0, 0.86, 0.62), 0.5, 0),
 }
 
 def material(name):
@@ -187,6 +189,44 @@ def furniture():
     out.append(join("Plant", big))
     return out
 
+# ----------------------------------------------------------------------------- simple versions, for the whole building
+def simple():
+    out = []
+    out.append(join("Far_Desk", [box("t", "White", (1.77, 0.83, 0.05), (0, 0, 0.72)), box("l", "Steel", (0.05, 0.70, 0.70), (-0.82, 0, 0.35)), box("r", "Steel", (0.05, 0.70, 0.70), (0.82, 0, 0.35)),
+                                  box("d", "Fabric", (1.70, 0.03, 0.36), (0, 0.405, 0.90)), box("s", "Dark", (0.60, 0.03, 0.36), (0, 0.17, 1.07)), box("p", "Screen", (0.56, 0.005, 0.32), (0, 0.15, 1.07))]))
+    out.append(join("Far_Chair", [box("s", "Fabric", (0.46, 0.44, 0.08), (0, 0.02, SEAT_H - 0.03)), box("b", "Fabric", (0.42, 0.06, 0.48), (0, -0.24, 0.80)), box("f", "Dark", (0.34, 0.34, 0.05), (0, 0, 0.05)), box("c", "Dark", (0.05, 0.05, 0.40), (0, 0, 0.25))]))
+    body = capsules("b", "Tint_Shirt", [((0, 0, 0.62), (0, 0.015, 0.95), 0.165, 0.175), ((-0.17, 0.02, 1.02), (0.17, 0.02, 1.02), 0.085, 0.085), ((0.20, 0.06, 0.96), (0.14, 0.36, 0.82), 0.055, 0.045), ((-0.20, 0.06, 0.96), (-0.14, 0.36, 0.82), 0.055, 0.045)])
+    out.append(melt(body, 0.035, 90)); out[-1].name = out[-1].data.name = "Far_Shirt"
+    out.append(join("Far_Trousers", [box("a", "Trousers", (0.34, 0.50, 0.16), (0, 0.18, 0.54)), box("b", "Trousers", (0.30, 0.13, 0.46), (0, 0.40, 0.25))]))
+    out.append(ball("Far_Head", "Tint_Skin", (0, 0.045, 1.31), (0.115, 0.125, 0.14), 7, 5))
+    h = ball("Far_Hair", "Tint_Hair", (0, 0.008, 1.345), (0.128, 0.130, 0.128), 7, 5); out.append(h)
+    return out
+
+# ----------------------------------------------------------------------------- cooling unit on the roof
+def cooler():
+    """5.2 x 3.5 x 2.4 m on a frame, fan on top; the fan turns, the case gets its colour from the page."""
+    case = [box("c", "Tint_Case", (5.2, 3.5, 1.9), (0, 0, 1.45), 0.08, 3), box("k", "Tint_Case", (5.3, 3.6, 0.14), (0, 0, 2.42), 0.05, 2)]
+    dark = []
+    for s in (-1, 1):
+        dark += [box(f"g{s}{i}", "Dark", (4.5, 0.06, 0.07), (0, s * 1.76, 0.78 + i * 0.16), turn=Matrix.Rotation(s * 0.5, 3, "X")) for i in range(9)]
+        dark += [box(f"e{s}", "Steel", (4.7, 0.03, 1.55), (0, s * 1.745, 1.42))]
+        dark += [box(f"f{s}{t}", "Steel", (0.16, 0.16, 0.5), (t * 2.3, s * 1.45, 0.25), 0.02) for t in (-1, 1)]
+    ring = []
+    bm = bmesh.new(); outer, inner = [], []
+    for i in range(32):
+        a = i / 32 * math.tau; ring.append(tube(f"r{i}", "Dark", (math.cos(a) * 1.5, math.sin(a) * 1.5, 2.62), (math.cos(a + math.tau / 32) * 1.5, math.sin(a + math.tau / 32) * 1.5, 2.62), 0.07, sides=6))
+    bm.free()
+    well = [tube("w", "Dark", (0, 0, 2.47), (0, 0, 2.52), 1.46, sides=32)]
+    pipe = [tube("p1", "Steel", (2.6, -0.8, 0.9), (3.1, -0.8, 0.9), 0.11, sides=10), tube("p2", "Steel", (3.1, -0.8, 0.9), (3.1, -0.8, 0.05), 0.11, sides=10), tube("p3", "Steel", (2.6, 0.8, 0.9), (3.1, 0.8, 0.9), 0.11, sides=10), tube("p4", "Steel", (3.1, 0.8, 0.9), (3.1, 0.8, 0.05), 0.11, sides=10)]
+    a = join("Cooler", case + dark + ring + well + pipe)
+    blades = [tube("hub", "Steel", (0, 0, 2.55), (0, 0, 2.70), 0.24, sides=14)]
+    for i in range(5):
+        t = i / 5 * math.tau
+        blades.append(box(f"b{i}", "Blade", (1.14, 0.52, 0.035), (0, 0, 0), 0.015, 1, Matrix.Rotation(0.42, 3, "X"))); blades[-1].matrix_world = Matrix.Rotation(t, 4, "Z") @ Matrix.Translation((0.80, 0, 2.62))
+    for b in blades[1:]:
+        b.data.transform(b.matrix_world); b.matrix_world = Matrix()
+    return [a, join("Cooler_Fan", blades)]
+
 def counts(objects):
     return {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects}
 
@@ -236,18 +276,28 @@ def preview(kit):
         left = at @ mirror @ Matrix.Translation(SHOULDER)
         for m in (right, left): place(k["Person_Arm"], m, shirts[i]); place(k["Person_Hand"], m, skins[i])
         if i == 1: place(k["Fan"], right)
+    for x in range(3):  # the simple ones beside them
+        base = Matrix.Translation((-2.6 - x * 1.8, -0.45, 0)); at = base @ Matrix.Translation((0, -0.5, 0)); place(k["Far_Desk"], base); place(k["Far_Chair"], at)
+        place(k["Far_Shirt"], at, shirts[x]); place(k["Far_Trousers"], at); place(k["Far_Head"], at, skins[x]); place(k["Far_Hair"], at, hairs[x])
+    place(k["Cooler"], Matrix.Translation((-3.5, 5, 0)), (0.75, 0.80, 0.86)); place(k["Cooler_Fan"], Matrix.Translation((-3.5, 5, 0)))
     place(k["Lamp"], Matrix()); place(k["Lamp_Light"], Matrix()); place(k["Plant"], Matrix.Translation((2.6, 0.8, 0)))
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=12); finish("ground", bm, "Oak", False)
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
     w.node_tree.nodes["Background"].inputs[0].default_value = (0.85, 0.92, 1, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.9
     sun = bpy.data.lights.new("s", "SUN"); sun.energy = 2.5; sun.angle = 0.05; so = bpy.data.objects.new("s", sun); so.rotation_euler = (0.8, 0.1, 0.7); sc.collection.objects.link(so)
     c = bpy.data.cameras.new("c"); c.lens = 55; co = bpy.data.objects.new("c", c); sc.collection.objects.link(co); sc.camera = co
-    co.location = (4.6, -6.2, 4.4); co.rotation_euler = (Vector((0.1, 0, 0.75)) - co.location).to_track_quat("-Z", "Y").to_euler()
+    co.location = (3.2, -10.5, 6.4); co.rotation_euler = (Vector((-2.4, 1.0, 0.9)) - co.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.engine = "CYCLES"; sc.cycles.device = gpu(); sc.cycles.samples = 96; sc.render.resolution_x, sc.render.resolution_y = 1400, 900
     sc.render.filepath = os.path.join(ROOT, "model", "Renders", "kit.png"); bpy.ops.render.render(write_still=True)
     print("PREVIEW", sc.render.filepath)
 
 # ----------------------------------------------------------------------------- patterns
+def load(name):
+    """The first channel of a picture that save() has written."""
+    img = bpy.data.images.load(os.path.join(OUT, name + ".webp")); w, h = img.size
+    a = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(a); bpy.data.images.remove(img)
+    return a.reshape(h, w, 4)[:, :, 0]
+
 def save(name, grey_or_rgb, quality=88):
     a = np.asarray(grey_or_rgb, dtype=np.float32)
     if a.ndim == 2: a = np.repeat(a[:, :, None], 3, axis=2)
@@ -282,12 +332,27 @@ def patterns():
     save("carpet", np.array([0.44, 0.50, 0.56]) * v[..., None], 80)
 
 # ----------------------------------------------------------------------------- light on the floor
-BOUNDS = (-50.0, -40.0, 42.0, 20.0)     # x0, y0, x1, y1 of the light pictures, metres (src/scene/FineFloor.ts knows them, too)
+BOUNDS = (-50.0, -40.0, 42.0, 20.0)     # x0, y0, x1, y1 of the light pictures, metres (src/scene/ground.ts knows them, too)
 PIXELS = (2048, 1336)
+LAMP_FULL = 1.1                          # what the brightest spots under a lamp get; the same for every floor, so that all are equally bright
 
-def light(kit):
-    with open(os.path.join(ROOT, "model", "Daten", "scene_floor_07.json"), encoding="utf-8") as f: d = json.load(f)
-    k = {o.name: o for o in kit}
+SMALL = (512, 334)                        # a floor in the picture of all floors, four beside each other from level 2 on (src/scene/ground.ts knows it, too)
+
+def floors():
+    with open(os.path.join(ROOT, "model", "Daten", "scene_floors.json"), encoding="utf-8") as f: return json.load(f)
+
+def small():
+    """All floors in one picture, for the whole building."""
+    for kind in ("sky", "lamps"):
+        rows = math.ceil(len(floors()) / 4); sheet = np.zeros((rows * SMALL[1], 4 * SMALL[0]), np.float32)
+        for i, d in enumerate(floors()):
+            a = load(f"floor-{d['level']:02d}-{kind}"); k = PIXELS[0] // SMALL[0]
+            a = a[:SMALL[1] * k, :SMALL[0] * k].reshape(SMALL[1], k, SMALL[0], k).mean(axis=(1, 3)); r, c = divmod(i, 4)
+            sheet[r * SMALL[1]:(r + 1) * SMALL[1], c * SMALL[0]:(c + 1) * SMALL[0]] = a
+        save(f"floors-{kind}", sheet, 85)
+
+def light(kit, d):
+    k = {o.name: o for o in kit}; before = set(bpy.data.objects)
     for o in kit: o.hide_render = True
     at = lambda s: Matrix.Translation((s["x"], s["y"], 0)) @ Matrix.Rotation(-s["angle"], 4, "Z")
     for s in d["desks"]:
@@ -309,13 +374,13 @@ def light(kit):
     for c in d["cores"]: block(c, 1.15)
     for r in d["rooms"]: block(r, 1.5, 0.12)
     for w in d["windows"]:
-        b = box("sill", "White", (w["width"], 0.22, 0.95), (0, 0.12, 0.475)); b.matrix_world = at(w)  # outside the line, as in FineFloor.ts
+        b = box("sill", "White", (w["width"], 0.22, 0.95), (0, 0.12, 0.475)); b.matrix_world = at(w)  # outside the line, as in ground.ts
     # The floor that catches the light: one face over the whole picture.
     x0, y0, x1, y1 = BOUNDS
     me = bpy.data.meshes.new("catch"); me.from_pydata([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], [], [(0, 1, 2, 3)])
     uv = me.uv_layers.new(name="uv")
     for i, c in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)]): uv.data[i].uv = c
-    m = bpy.data.materials.new("catch"); m.use_nodes = True; me.materials.append(m)
+    m = bpy.data.materials.get("catch") or bpy.data.materials.new("catch"); m.use_nodes = True; me.materials.append(m)
     floor = bpy.data.objects.new("catch", me); bpy.context.scene.collection.objects.link(floor)
     tex = m.node_tree.nodes.new("ShaderNodeTexImage"); m.node_tree.nodes.active = tex
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = gpu(); sc.cycles.samples = 512
@@ -329,20 +394,25 @@ def light(kit):
         for _ in range(2):  # takes the grain out; the light is soft anyway
             a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
         return a
-    sky = bake("sky"); save("floor-07-sky", sky / np.percentile(sky, 99.5), 85)
+    name = f"floor-{d['level']:02d}-"
+    sky = bake("sky"); save(name + "sky", sky / np.percentile(sky, 99.5), 85)
     bg.inputs[1].default_value = 0.0
     for s in d["lamps"]:
         l = bpy.data.lights.new("lamp", "AREA"); l.shape = "RECTANGLE"; l.size = 3.14; l.size_y = 0.13; l.energy = 100
         o = bpy.data.objects.new("lamp", l); o.matrix_world = Matrix.Translation((s["x"], s["y"], 2.2)) @ Matrix.Rotation(-s["angle"], 4, "Z"); sc.collection.objects.link(o)
-    lamps = bake("lamps"); save("floor-07-lamps", lamps / np.percentile(lamps, 99.8), 85)
+    lamps = bake("lamps"); save(name + "lamps", lamps / 0.9 / LAMP_FULL, 85)
+    for o in set(bpy.data.objects) - before: bpy.data.objects.remove(o, do_unlink=True)
 
 def main():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
-    kit = person() + furniture()
-    export(kit)
-    if "kit" not in ARGS:
-        patterns()
-        light(kit)
+    kit = person() + furniture() + simple() + cooler()
+    every = not [a for a in ARGS if a != "preview"]
+    if every or "kit" in ARGS: export(kit)
+    if every or "patterns" in ARGS: patterns()
+    levels = [int(a) for a in ARGS if a.isdigit()]
+    for d in floors():
+        if every or ("light" in ARGS and d["level"] in levels): light(kit, d)
+    if every or "small" in ARGS: small()
     if "preview" in ARGS: preview(kit)
 
 main()

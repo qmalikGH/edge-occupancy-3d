@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCENE } from '../../tools/assumptions.ts';
-import { AIR_LEVELS, bandsAt, spotsAt } from './air';
+import { AIR_LEVELS, bandsAt, spotsAt, placesOfAir } from './air';
 import { day, REACTS, WINGS, WRONG } from './model';
 
 describe('the air from outside', () => {
@@ -28,4 +28,13 @@ describe('the air from outside', () => {
       }
     }
   });
+});
+
+it('gives every facade at least three places for warm air, inside it and none twice', () => {
+  for (let n = 1; n <= 40; n++) {
+    const places = placesOfAir(n, 3.6);
+    expect(new Set(places).size).toBe(places.length);
+    expect(places.length).toBeGreaterThanOrEqual(3);
+    expect(places.every((x) => x > 0 && x < n)).toBe(true);
+  }
 });

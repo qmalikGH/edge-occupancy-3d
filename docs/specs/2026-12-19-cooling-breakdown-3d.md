@@ -1,6 +1,6 @@
 # The cooling breaks down, in the 3D building
 
-Status: approved by Q on 2026-12-19; steps 1 and 2 built · Date: 2026-12-19 · Branch: `feat/building-manager`
+Status: approved by Q on 2026-12-19; steps 1 to 3 built · Date: 2026-12-19 · Branch: `feat/building-manager`
 
 > The second part of the direction in `2026-12-19-building-manager.md`. The trial there showed the scene in 2D; Q understood it and wants it
 > in the 3D building, in good quality. The AI is still not part of it: what acts is a written procedure, and the page says so.
@@ -131,13 +131,13 @@ Every step ends in its own pull request; none of them changes the website.
 | What | At most |
 |---|---|
 | First visit of the page, all files, measured as transferred | 5 MB (today's model alone is 1.7 MB) |
-| One figure | 100 triangles in the whole building; 3,000 on the fine floor, where only 98 people are drawn (400 looked too rough close up) |
+| One figure | 250 triangles in the whole building (100 were planned; heads and shoulders needed more, and the limit per frame holds); 3,000 from close by, where at most 126 people are drawn |
 | Memory on the graphics card, phone | about 150 MB (light pictures with one channel, smaller shadow map) |
 | A frame with both buildings, desktop graphics card | 8 ms at 1440 × 900 |
 | Laptop without a graphics card | wanted: 20 pictures a second; which laptop is up to Q |
 | Slower than that | first without ambient occlusion and less sharp, then a slide show: a new picture every few simulated minutes, no idle movement, same numbers |
 
-Shadows are only drawn again when sun, blinds or the open floor change, and for each half by itself.
+Shadows are only drawn again when the sun or the open floor change, once for both halves: what casts one has the same shape in both, but for a body that leans back a little.
 
 ## Done when
 
@@ -157,7 +157,10 @@ Steps 2 and 3, in addition:
 
 - [x] No chair sticks in a wall, a room, a core or a neighbour; every window lies in an outer wall (tests on the placements)
 - [x] The limits above hold (a test reads the files); two runs of `build_kit.py` give the same shapes
-- [x] Looked at, for level 7: 1440 × 900, phone width, reduced motion, software rendering. Open until step 3: keyboard, without WebGL
+- [x] Looked at: all 13 floors, 1440 × 900, 1920 × 1080, 1280 × 590, tablet and phone width, keyboard, reduced motion, software rendering, without WebGL, after the 3D view is lost
+- [x] Frame times of step 3: 5 to 7 ms for the whole building, 3 to 5 ms for a floor (both halves, RTX 4070 SUPER, 1440 × 900); first decision 4.3 s, first red room 17.7 s,
+      all of it 40 s; 74% of the people show at least a quarter of their figure
+- [ ] Not tested: a real phone, a real laptop without a graphics card
 
 What Q looks at: stop 1, stop 2, and at the end whether he wants to show it. The five people of the concept's trial still count: at least four of five can say after 30
 seconds what happened, whom it hit and what was done.
@@ -181,6 +184,9 @@ side from inside; so the blinds need no camera trip.
 
 Step 2: placements, tested → kit in Blender → patterns and light → fine floor in the page → looked at and measured → review → commit.
 
+Step 3: placements for all floors, tested → light of all floors, simple parts and cooling units in Blender → any floor from close by → whole building in the same style →
+keyboard, phone, still picture → looked at and measured → review → commit.
+
 ## Review notes
 
 Checked as a draft on 2026-12-19 by Codex (GPT-6.3-Astra, reasoning high, read-only; first the goal alone, then the plan with the project) and by four agents (3D technique,
@@ -199,3 +205,10 @@ were in order; the faults lay in the changes between views. Taken in: level 7 op
 glide, storeys without facade meanwhile, clicks through the facade; people hold still in a pause; red follows the counter within half a second; single pictures let
 no decision pass unseen; warm air on the fine floor, too; two chairs stood in the parapet; less memory on phones; stricter tests. Left for step 3, proposals by Codex for the
 look: sunlight patches and cooler light behind closed blinds, and a larger building counter next to the one of the floor.
+
+**Step 3** was reviewed on 2026-12-20 by Codex (GPT-6.3-Astra, reasoning high, read-only, with pictures) and by one agent that played the page. Numbers, floors and memory were in
+order on all 13 levels; the faults lay in rare states. Taken in: a 3D view lost while loading left a dead button; the still picture contradicted the run with open windows; a turn
+during a flight left the camera halfway; arrow keys after a choice in the menu; desks by keyboard; frame times measured again when the building has opened; clock and
+picture in the same frame; warm air on short facades; a floor loaded twice; cooling units not under the office lamps. Not automated: changes of floors and the still picture
+are replayed by hand in a browser, not in the test suite. Left for Q, proposals by Codex for the look: a larger building counter, cooler light behind closed blinds,
+clearer crosses on the cooling units in the whole building, a clearer border between the numbers of floor and building, less empty space under the sentences.

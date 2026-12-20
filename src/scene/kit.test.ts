@@ -19,11 +19,12 @@ const triangles = (name: string) => {
 };
 
 describe('kit.glb', () => {
-  it('has every thing the fine floor needs', () => {
+  it('has every thing the floors need', () => {
     const needed = ['Person_Shirt', 'Person_Trousers', 'Person_Shoes', 'Person_Head', 'Person_Hair_Short', 'Person_Hair_Long', 'Person_Hair_Bun', 'Person_Arm', 'Person_Hand', 'Fan',
-      'Desk', 'Desk_Divider', 'Screen', 'Screen_Picture', 'Keyboard', 'Things_A', 'Things_B', 'Chair', 'Lamp', 'Lamp_Light', 'Table', 'Plant'];
+      'Desk', 'Desk_Divider', 'Screen', 'Screen_Picture', 'Keyboard', 'Things_A', 'Things_B', 'Chair', 'Lamp', 'Lamp_Light', 'Table', 'Plant',
+      'Far_Desk', 'Far_Chair', 'Far_Shirt', 'Far_Trousers', 'Far_Head', 'Far_Hair', 'Cooler', 'Cooler_Fan'];
     expect(gltf.nodes.map((n) => n.name).sort()).toEqual(needed.sort());
-    expect(gltf.materials.map((m) => m.name)).toEqual(expect.arrayContaining(['Tint_Shirt', 'Tint_Skin', 'Tint_Hair', 'Lamp', 'Screen']));
+    expect(gltf.materials.map((m) => m.name)).toEqual(expect.arrayContaining(['Tint_Shirt', 'Tint_Skin', 'Tint_Hair', 'Tint_Case', 'Lamp', 'Screen']));
     expect(gltf.images ?? []).toEqual([]);
   });
 
@@ -33,8 +34,21 @@ describe('kit.glb', () => {
     expect(['Desk', 'Desk_Divider', 'Screen', 'Screen_Picture', 'Keyboard', 'Things_B', 'Chair'].reduce((s, n) => s + triangles(n), 0)).toBeLessThan(2700);
   });
 
-  it('and all pictures together are smaller than half a megabyte', () => {
-    const files = ['kit.glb', 'wood.webp', 'carpet.webp', 'floor-07-sky.webp', 'floor-07-lamps.webp'];
-    expect(files.reduce((s, f) => s + statSync(ASSETS + f).size, 0)).toBeLessThan(500_000);
+  it('keeps a person in the whole building under 250 triangles, a desk with its chair under 130', () => {
+    expect(['Far_Shirt', 'Far_Trousers', 'Far_Head', 'Far_Hair'].reduce((s, n) => s + triangles(n), 0)).toBeLessThan(250);
+    expect(triangles('Far_Desk') + triangles('Far_Chair')).toBeLessThan(130);
+  });
+
+  const size = (f: string) => statSync(f).size;
+  it('makes a first visit with everything the whole building needs smaller than 3 MB, without the program', () => {
+    const files = ['kit.glb', 'wood.webp', 'carpet.webp', 'floors-sky.webp', 'floors-lamps.webp'].map((f) => ASSETS + f);
+    expect([...files, 'public/edge.glb', 'public/manifest.json'].reduce((s, f) => s + size(f), 0)).toBeLessThan(3_000_000);
+  });
+
+  it('has the light of every floor, and looking at one adds less than 150 kB', () => {
+    for (let level = 2; level <= 14; level++) {
+      const both = ['sky', 'lamps'].map((k) => size(`${ASSETS}floor-${String(level).padStart(2, '0')}-${k}.webp`));
+      expect(both[0]! + both[1]!).toBeLessThan(150_000);
+    }
   });
 });

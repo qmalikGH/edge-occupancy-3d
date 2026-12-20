@@ -12,6 +12,15 @@ export const BAND = { out: 34, in: 13, width: 5.6, above: 2.9 };
 /** On one floor: of three places along the walls, as many have a band as there is air (one, two or three). */
 export const spotsAt = (amount: number): number[] => [0, 1, 2].map((i) => Math.max(0, Math.min(1, amount * 2 - i)));
 
+/**
+ * Where the bands of a facade come in, counted in windows from its first one (2.5: the middle of the third): one about every 7.5 m, but at least
+ * three, so that one, two or three of three can be told apart; a facade of one or two windows gets them closer together.
+ */
+export const placesOfAir = (windows: number, width: number): number[] => {
+  const n = windows < 3 ? 3 : Math.max(3, Math.round((windows * width) / 7.5));
+  return Array.from({ length: n }, (_, i) => ((i + 0.5) * windows) / n).map((x) => (windows < 3 ? x : Math.floor(x) + 0.5));
+};
+
 /** How much of the band of each of AIR_LEVELS is there (0 … 1) at an amount of air (1: the usual one). */
 export const bandsAt = (amount: number): number[] => AIR_LEVELS.map((_, i) => Math.max(0, Math.min(1, amount * 2 - Math.floor(i / 3))));
 

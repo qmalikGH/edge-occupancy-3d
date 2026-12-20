@@ -4,7 +4,7 @@ import { lookOfPerson, poseOf } from './people';
 
 const level7 = DESKS.filter((id) => id.startsWith('E07-'));
 
-describe('the people of the fine floor', () => {
+describe('the people of a floor from close by', () => {
   it('are not all alike, and the same person at a desk in every version of the page', () => {
     expect(lookOfPerson('E07-W-T001')).toMatchObject({ shirt: expect.stringMatching(/^#/), cut: expect.stringMatching(/Short|Long|Bun/) });
     expect(level7.slice(0, 6).map((d) => lookOfPerson(d).cut)).toMatchInlineSnapshot(`

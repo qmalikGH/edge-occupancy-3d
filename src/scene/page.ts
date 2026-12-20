@@ -1,7 +1,9 @@
 /** The page scene.html: connects the course of the scene (story.ts), the 3D view (SceneView.ts) and what is written beside it. */
 import { parseManifest } from '../data/manifest';
-import { averageAt, onFloor, REACTS, TO, TOO_HOT, UNITS, WRONG } from './model';
-import { FINE_LEVEL } from './FineFloor';
+import stillLeft from './assets/still-left.webp?url';
+import stillOpen from './assets/still-open.webp?url';
+import stillRight from './assets/still-right.webp?url';
+import { averageAt, onFloor, REACTS, TO, TOO_HOT, UNITS, WINGS, WRONG } from './model';
 import { SceneView } from './SceneView';
 import { type Side, Story } from './story';
 
@@ -18,9 +20,10 @@ let paused = false;
 let ready = false;
 /** Set when the 3D view cannot go on; stays on the button. */
 let problem = '';
-/** The floor in full quality is loaded; the floor being looked at. */
-let fine = false;
+/** The floor being looked at. */
 let floorShown: number | null = null;
+/** Without 3D graphics a still picture takes its place; clock, numbers and sentences go on. */
+let flat = false;
 let view: SceneView | null = null;
 
 const button = $<HTMLButtonElement>('break'), pause = $<HTMLButtonElement>('pause');
@@ -65,7 +68,7 @@ function buttons(): void {
   write(button, problem ? problem : !ready ? 'Loading the building …' : waiting ? `Break ${UNITS.all - UNITS.left} of ${UNITS.all} cooling units` : `${UNITS.all - UNITS.left} of ${UNITS.all} cooling units have stopped`);
   pause.hidden = !ready || story.phase === 'over';
   write(pause, paused ? 'Go on' : 'Pause');
-  $('inside').hidden = !ready || !fine || floorShown !== null;
+  inside.disabled = !ready || flat;
 }
 
 function show(): void {
@@ -85,7 +88,6 @@ function show(): void {
     level.hidden = !here;
     if (here) write(level, `Level ${floorShown}: too hot for ${here.hot} of ${here.inside}`);
     write($(`${side}-gauge`).querySelector('span') as HTMLElement, here ? 'building' : 'average');
-    $(`${side}-air`).hidden = floorShown !== null && !(floorShown === FINE_LEVEL && fine);
     write($(`${side}-air`), m.air === 1 ? 'Hot air coming in' : m.air < 1 ? 'Half as much hot air' : 'Even more hot air');
     [...$(`${side}-units`).querySelectorAll('i')].forEach((u, i) => {
       const off = broken && i >= UNITS.left;
@@ -127,6 +129,7 @@ function restart(next: Story): void {
   $('end').hidden = true;
   write($('left-title'), next.wrong ? 'The windows are opened' : 'The building manager reacts');
   view?.follow();
+  if (flat) stills();
   show();
   scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
 }
@@ -134,10 +137,17 @@ function restart(next: Story): void {
 let last = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  if (view && !view.due()) return; // single pictures: the story waits for them
-  const seconds = Math.min(view?.most ?? 0.25, (now - (last || now)) / 1000); // the same limit as the 3D view's, so both stay together
-  last = now;
-  step(seconds);
+  if (!view || view.due()) { // single pictures: the story waits for them
+    const seconds = Math.min(view?.most ?? 0.25, (now - (last || now)) / 1000); // the same limit as the 3D view's, so both stay together
+    last = now;
+    step(seconds);
+  }
+  view?.frame(now);
+}
+let running = false;
+function run(): void {
+  if (!running) requestAnimationFrame(frame);
+  running = true;
 }
 
 /** Lets `seconds` pass and shows what is then. */
@@ -171,13 +181,55 @@ pause.onclick = () => {
 };
 $('follow').onclick = () => view?.follow();
 $('whole').onclick = () => view?.back();
-$('inside').onclick = () => view?.setFloor(FINE_LEVEL);
+// Every office floor, the highest first.
+const inside = $<HTMLSelectElement>('inside');
+for (const level of [...new Set(WINGS.map((w) => w.floor))].sort((a, b) => b - a)) inside.add(new Option(`Level ${level}`, String(level)));
+inside.onchange = () => view?.setFloor(inside.value ? Number(inside.value) : null);
+
+// Keyboard: left and right turn the building, up and down change the floor, Enter goes from desk to desk, Escape one step back.
+addEventListener('keydown', (e) => {
+  if (!view || !ready || flat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') view.back();
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') view.turn(e.key === 'ArrowLeft' ? -12 : 12); // in the menu, too: it keeps the focus after a choice
+  else if (e.target instanceof HTMLSelectElement) return;
+  else if (e.key === 'Enter' && floorShown !== null && !(e.target as HTMLElement).closest('button, a')) view.nextDesk();
+  else if (floorShown !== null && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const to = floorShown + (e.key === 'ArrowUp' ? 1 : -1);
+    if (WINGS.some((w) => w.floor === to)) view.setFloor(to);
+  } else return;
+  e.preventDefault();
+});
 
 for (const side of SIDES) {
   $(`${side}-now`).innerHTML = `Too hot for <b>0</b> of ${num(story.moment('left').inside)} <span>people</span>`;
   $(`${side}-units`).innerHTML = `Cooling ${'<i></i>'.repeat(UNITS.all)}`;
 }
 show();
+
+class LoadError extends Error {}
+
+/** Both halves at 14:30 after a failure at 10:05. */
+function stills(): void {
+  $('left-stage').style.backgroundImage = `url(${story.wrong ? stillOpen : stillLeft})`;
+  $('right-stage').style.backgroundImage = `url(${stillRight})`;
+}
+
+/** The still picture instead of the 3D view. The story runs on beside it. */
+function goFlat(why: string): void {
+  flat = true;
+  ready = true;
+  view = null;
+  floorShown = null;
+  $('sides').classList.add('flat');
+  $('sides').querySelector('canvas')?.remove(); // a lost one shows the browser's error sign
+  inside.value = '';
+  stills();
+  for (const id of ['whole', 'follow']) $(id).hidden = true;
+  $('hint').textContent = why;
+  $('hint').hidden = false;
+  show();
+  run();
+}
 
 async function start(): Promise<void> {
   const stop = (text: string) => {
@@ -193,14 +245,16 @@ async function start(): Promise<void> {
         floorShown = level;
         $('whole').hidden = level === null;
         write($('whole'), near ? 'Whole floor' : 'Whole building');
-        $('hint').hidden = level !== FINE_LEVEL || near || !fine;
+        $('hint').hidden = level === null || near;
+        inside.value = level === null ? '' : String(level);
       },
-      onContextLost: () => stop('The 3D view stopped. Please reload.'),
+      onContextLost: () => goFlat('The 3D view stopped. Reload the page to get it back; the picture shows 14:30.'),
     });
     const base = import.meta.env.BASE_URL;
-    const manifest = parseManifest(await (await fetch(`${base}manifest.json`)).json());
+    const manifest = parseManifest(await fetch(`${base}manifest.json`).then((r) => r.json()).catch((e: Error) => { throw new LoadError(e.message); }));
     v.show(story.minute, { left: story.moment('left'), right: story.moment('right') }, false);
-    await v.load(`${base}edge.glb`, manifest);
+    await v.load(`${base}edge.glb`, manifest).catch((e: Error) => { throw new LoadError(e.message); });
+    if (flat) return;
     view = v;
     if (import.meta.env.DEV) Object.assign(window, { __scene: v, __step: step, __story: () => story });
     // A moment to see the closed building, then it opens.
@@ -208,14 +262,12 @@ async function start(): Promise<void> {
       v.open();
       setTimeout(() => { ready = !problem; }, still ? 0 : 1800);
     }, still ? 0 : 1200);
-    requestAnimationFrame(frame);
-    v.loadFine(manifest).then(() => {
-      fine = true;
-      $('hint').hidden = floorShown !== FINE_LEVEL;
-    }, (e: Error) => console.warn(`Level ${FINE_LEVEL} stays simple: ${e.message}`));
+    run();
   } catch (e) {
     console.error(e);
-    stop('This page needs 3D graphics (WebGL), which are not available here.');
+    if (flat) return; // the still picture is there already
+    if (e instanceof LoadError) stop('The building could not be loaded. Please reload.');
+    else goFlat('3D graphics are not available in this browser; the picture shows 14:30.');
   }
 }
 void start();

@@ -9,24 +9,20 @@ const seen = (v: ViewState) => ({
 
 describe('what is there in which view', () => {
   it('closed building: facades everywhere; open: rooms everywhere, no facade', () => {
-    expect(seen({ floor: null, opened: 0, fine: false }).facades).toEqual(levels);
-    expect(seen({ floor: null, opened: 1, fine: false })).toEqual({ simple: levels, facades: [] });
+    expect(seen({ floor: null, opened: 0, close: false })).toEqual({ simple: [], facades: levels });
+    expect(seen({ floor: null, opened: 1, close: false })).toEqual({ simple: levels, facades: [] });
   });
 
-  it('a simple floor: itself and the open ones below', () => {
-    expect(seen({ floor: 5, opened: 1, fine: false })).toEqual({ simple: [2, 3, 4, 5], facades: [] });
-  });
-
-  it('the fine floor: a closed building below it, nothing simple, and never a storey without rooms and facade', () => {
-    expect(seen({ floor: 7, opened: 0, fine: true })).toEqual({ simple: [], facades: [2, 3, 4, 5, 6] });
+  it.each(levels)('level %i looked at: a closed building below it, and never a storey without rooms and facade', (floor) => {
+    const below = levels.filter((l) => l < floor);
+    expect(seen({ floor, opened: 0, close: true })).toEqual({ simple: [], facades: below });
+    expect(seen({ floor, opened: 0, close: false })).toEqual({ simple: [floor], facades: below }); // until its light is loaded
     for (const opened of [1, 0.6, 0.01, 0]) {
-      const v = { floor: 7, opened, fine: true }, s = seen(v);
-      for (const l of [2, 3, 4, 5, 6]) expect(s.simple.includes(l) || s.facades.includes(l)).toBe(true);
-      expect(s.simple).not.toContain(7);
+      for (const close of [true, false]) {
+        const s = seen({ floor, opened, close });
+        for (const l of below) expect(s.simple.includes(l) !== s.facades.includes(l)).toBe(true);
+        expect(s.simple.includes(floor)).toBe(!close);
+      }
     }
-  });
-
-  it('level 7 stays simple until it is loaded', () => {
-    expect(seen({ floor: 7, opened: 1, fine: false }).simple).toContain(7);
   });
 });

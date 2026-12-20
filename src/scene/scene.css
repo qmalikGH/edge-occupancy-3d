@@ -18,6 +18,9 @@ h2 { margin: 0; font-size: 18px; }
 .clock { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .outside { color: var(--muted); font-size: 15px; }
 button { padding: 8px 16px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+select { padding: 8px 10px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+select:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.inside { color: var(--muted); font-size: 15px; }
 #hint { color: var(--muted); font-size: 14px; }
 button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
 button.danger { border-color: transparent; background: var(--hot); color: #fff; font-size: 17px; }
@@ -38,6 +41,11 @@ section::before { position: absolute; z-index: -1; inset: 0; border: 1px solid v
 .now b { font-size: 26px; font-variant-numeric: tabular-nums; }
 .now b.hot { color: var(--hot); }
 .stage { position: relative; flex: 1; min-height: 0; margin: 0 1px; }
+
+@media (pointer: coarse) { .keys { display: none; } }
+
+/* Without 3D graphics: a still picture per half. */
+.flat .stage { background: center / cover no-repeat; }
 
 .units { position: absolute; top: 6px; left: 8px; padding: 3px 6px; border-radius: 8px; background: rgb(255 255 255 / 82%); display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .units i { width: 22px; height: 22px; border: 1px solid #3b82f6; border-radius: 5px; background: #dbeafe; color: #2563eb; font-size: 15px; font-style: normal; line-height: 20px; text-align: center; }
@@ -87,5 +95,11 @@ footer a { color: inherit; }
   .gauge i { height: 60px; }
   .total { grid-template-columns: 1fr; gap: 1px; }
   #end { position: relative; margin: 0 auto; }
+  .bar { gap: 6px 8px; }
+  .bar button:not(.danger), .bar select { padding: 8px 9px; font-size: 14px; }
+  .inside { font-size: 14px; }
+  /* With a floor open, the menu shows it and stands beside two or three buttons. */
+  #whole:not([hidden]) ~ .inside span { display: none; }
+  #hint { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

@@ -19,8 +19,8 @@
       <button id="pause" hidden>Pause</button>
       <button id="follow" hidden>Follow the story</button>
       <button id="whole" hidden>Whole building</button>
-      <button id="inside" hidden>Look inside: level 7</button>
-      <span id="hint" hidden>Click on a desk to go closer.</span>
+      <label class="inside"><span>Look inside</span> <select id="inside" aria-label="Look inside a floor" disabled><option value="">whole building</option></select></label>
+      <span id="hint" hidden>Click on a desk to go closer<span class="keys"> (or press Enter)</span>.</span>
     </div>
     <main id="sides">
       <section aria-labelledby="left-title">
