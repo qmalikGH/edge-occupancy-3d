@@ -39,6 +39,8 @@ export interface Manifest {
   note: string;
   floors: FloorInfo[];
   places: Place[];
+  /** Lifts, stairs and toilets: closed blocks inside a floor. */
+  cores?: { floor: number; outline: [number, number][] }[];
 }
 
 export type View = { mode: 'building' } | { mode: 'exploded' } | { mode: 'floor'; level: number };

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseManifest } from '../data/manifest';
 import { DESKS, day, isTooHot, REACTS, WINGS } from './model';
-import { outerWalls, seats, wingOf } from './seats';
+import { seats, wingOf } from './seats';
+import { outerWalls } from './walls';
 
 const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
 

@@ -1,6 +1,7 @@
 /** The page scene.html: connects the course of the scene (story.ts), the 3D view (SceneView.ts) and what is written beside it. */
 import { parseManifest } from '../data/manifest';
-import { averageAt, REACTS, TO, TOO_HOT, UNITS, WRONG } from './model';
+import { averageAt, onFloor, REACTS, TO, TOO_HOT, UNITS, WRONG } from './model';
+import { FINE_LEVEL } from './FineFloor';
 import { SceneView } from './SceneView';
 import { type Side, Story } from './story';
 
@@ -17,6 +18,9 @@ let paused = false;
 let ready = false;
 /** Set when the 3D view cannot go on; stays on the button. */
 let problem = '';
+/** The floor in full quality is loaded; the floor being looked at. */
+let fine = false;
+let floorShown: number | null = null;
 let view: SceneView | null = null;
 
 const button = $<HTMLButtonElement>('break'), pause = $<HTMLButtonElement>('pause');
@@ -61,6 +65,7 @@ function buttons(): void {
   write(button, problem ? problem : !ready ? 'Loading the building …' : waiting ? `Break ${UNITS.all - UNITS.left} of ${UNITS.all} cooling units` : `${UNITS.all - UNITS.left} of ${UNITS.all} cooling units have stopped`);
   pause.hidden = !ready || story.phase === 'over';
   write(pause, paused ? 'Go on' : 'Pause');
+  $('inside').hidden = !ready || !fine || floorShown !== null;
 }
 
 function show(): void {
@@ -76,6 +81,11 @@ function show(): void {
     write(gauge.querySelector('b') as HTMLElement, `${average.toFixed(1)}°`);
     mercury.style.height = `${(share(average) * 100).toFixed(1)}%`;
     mercury.style.background = average > TOO_HOT ? '#d31414' : average > 24.8 ? '#f59e0b' : '#3b82f6';
+    const here = floorShown === null ? null : onFloor(m, floorShown), level = $(`${side}-level`);
+    level.hidden = !here;
+    if (here) write(level, `Level ${floorShown}: too hot for ${here.hot} of ${here.inside}`);
+    write($(`${side}-gauge`).querySelector('span') as HTMLElement, here ? 'building' : 'average');
+    $(`${side}-air`).hidden = floorShown !== null && !(floorShown === FINE_LEVEL && fine);
     write($(`${side}-air`), m.air === 1 ? 'Hot air coming in' : m.air < 1 ? 'Half as much hot air' : 'Even more hot air');
     [...$(`${side}-units`).querySelectorAll('i')].forEach((u, i) => {
       const off = broken && i >= UNITS.left;
@@ -124,7 +134,8 @@ function restart(next: Story): void {
 let last = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const seconds = Math.min(0.25, (now - (last || now)) / 1000); // the same limit as the 3D view's, so both stay together
+  if (view && !view.due()) return; // single pictures: the story waits for them
+  const seconds = Math.min(view?.most ?? 0.25, (now - (last || now)) / 1000); // the same limit as the 3D view's, so both stay together
   last = now;
   step(seconds);
 }
@@ -137,7 +148,6 @@ function step(seconds: number): void {
     view.paused = paused;
   }
   if (goesOn) story.advance(seconds);
-  if (view && !view.due()) return;
   show();
   if (story.brokeAt !== null && !visited) {
     visited = true;
@@ -153,11 +163,15 @@ button.onclick = () => {
   if (story.phase !== 'waiting') return;
   paused = false;
   story.breakUnits();
-  show();
+  view?.wake();
 };
-pause.onclick = () => { paused = !paused; show(); };
+pause.onclick = () => {
+  paused = !paused;
+  view?.wake();
+};
 $('follow').onclick = () => view?.follow();
-$('whole').onclick = () => view?.follow();
+$('whole').onclick = () => view?.back();
+$('inside').onclick = () => view?.setFloor(FINE_LEVEL);
 
 for (const side of SIDES) {
   $(`${side}-now`).innerHTML = `Too hot for <b>0</b> of ${num(story.moment('left').inside)} <span>people</span>`;
@@ -175,9 +189,11 @@ async function start(): Promise<void> {
     const stages: Record<Side, HTMLElement> = { left: $('left-stage'), right: $('right-stage') };
     const v = new SceneView($('sides'), stages, still, {
       onFollow: (following) => { $('follow').hidden = following; },
-      onFloor: (level) => {
+      onFloor: (level, near) => {
+        floorShown = level;
         $('whole').hidden = level === null;
-        for (const el of document.querySelectorAll<HTMLElement>('.air')) el.hidden = level !== null;
+        write($('whole'), near ? 'Whole floor' : 'Whole building');
+        $('hint').hidden = level !== FINE_LEVEL || near || !fine;
       },
       onContextLost: () => stop('The 3D view stopped. Please reload.'),
     });
@@ -193,6 +209,10 @@ async function start(): Promise<void> {
       setTimeout(() => { ready = !problem; }, still ? 0 : 1800);
     }, still ? 0 : 1200);
     requestAnimationFrame(frame);
+    v.loadFine(manifest).then(() => {
+      fine = true;
+      $('hint').hidden = floorShown !== FINE_LEVEL;
+    }, (e: Error) => console.warn(`Level ${FINE_LEVEL} stays simple: ${e.message}`));
   } catch (e) {
     console.error(e);
     stop('This page needs 3D graphics (WebGL), which are not available here.');

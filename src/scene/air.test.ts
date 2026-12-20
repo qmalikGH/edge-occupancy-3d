@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCENE } from '../../tools/assumptions.ts';
-import { AIR_LEVELS, bandsAt } from './air';
+import { AIR_LEVELS, bandsAt, spotsAt } from './air';
 import { day, REACTS, WINGS, WRONG } from './model';
 
 describe('the air from outside', () => {
@@ -11,6 +11,10 @@ describe('the air from outside', () => {
     expect(storeys(SCENE.decisions.windows).length).toBe(9);
     expect([...storeys(1), ...storeys(1.5)].every(([, there]) => there === 1)).toBe(true);
     expect(new Set(AIR_LEVELS).size).toBe(9);
+  });
+
+  it('comes in at one, two or three of three places on a floor seen from close by', () => {
+    expect([SCENE.decisions.air, 1, SCENE.decisions.windows].map((x) => spotsAt(x).filter((there) => there === 1).length)).toEqual([1, 2, 3]);
   });
 
   it('comes in on storeys that have both a west and an east wing', () => {

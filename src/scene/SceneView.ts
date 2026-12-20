@@ -3,7 +3,8 @@
  * the page, with one camera. What differs between the halves (rooms, people, blinds, air, cooling units) exists twice and is
  * switched on for its half only. The office floors glide apart without facades and ceilings, so one can look at the people.
  *
- * Step 1 of docs/specs/2026-12-19-cooling-breakdown-3d.md: simple shapes, nothing from Blender but the building itself.
+ * docs/specs/2026-12-19-cooling-breakdown-3d.md: simple shapes for the whole building (step 1), and one floor in full quality (step 2,
+ * FineFloor.ts).
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -13,11 +14,14 @@ import type { Manifest } from '../data/types';
 import { Backdrop, createPost, type Post } from '../viewer/look';
 import { FrameProbe, PROBE } from '../viewer/quality';
 import { daylight, sunPosition } from '../viewer/sun';
+import { FINE_LEVEL, FineFloor } from './FineFloor';
 import { AIR_LEVELS, BAND, bandGeometry, bandMaterial, bandsAt } from './air';
 import { DATE, DESKS, isTooHot, type Moment, UNITS, WINGS } from './model';
-import { outerWalls, type Seat, seats, type Wall, wingOf } from './seats';
+import { type Seat, seats, wingOf } from './seats';
 import { type CoolingUnit, coolingUnit, deskMatrix, figureGeometry, slats, stripes, toThree } from './shapes';
 import type { Side } from './story';
+import { facadeIsThere, simpleIsThere, storeyIsThere, type ViewState } from './views';
+import { outerWalls, type Wall } from './walls';
 
 const SIDES = ['left', 'right'] as const;
 /** The two lowest floors stay closed, as the base of the building. */
@@ -75,7 +79,8 @@ interface Pose { target: THREE.Vector3; azimuth: number; down: number; zoom: num
 export interface SceneViewCallbacks {
   /** The visitor has taken the camera, or given it back. */
   onFollow: (following: boolean) => void;
-  onFloor: (level: number | null) => void;
+  /** `near`: the visitor looks at one place of this floor from close by. */
+  onFloor: (level: number | null, near: boolean) => void;
   onContextLost: () => void;
 }
 
@@ -107,11 +112,16 @@ export class SceneView {
   /** Where the guided camera belongs; a function, because it depends on the size of the window. */
   private goal = (): Pose => this.home(this.opening ? 1 : this.opened);
   private flight: { done: number; dur: number; from: Pose; ofStory: boolean } | null = null;
-  private opening: { done: number; dur: number } | null = null;
+  private opening: { done: number; dur: number; from: number; to: number } | null = null;
   /** Seconds until the camera comes back from the roof. */
   private onRoof = 0;
-  /** What is only there while the building is closed: facades, glass, ceilings, the atrium. */
-  private shell: THREE.Object3D[] = [];
+  /** What is only there while the building is closed: facades, glass and ceilings of a level, and parts of the atrium up to a height. */
+  private shell: { object: THREE.Object3D; level?: number; top?: number }[] = [];
+  /** The floor in full quality, once it is loaded, and the simple things it replaces. */
+  private fine: FineFloor | null = null;
+  private simple: THREE.Object3D[] = [];
+  /** A place on the fine floor that is looked at from close by. */
+  private near: THREE.Vector3 | null = null;
   private dirty = 3;
   private probe: FrameProbe | null = null;
   /** Too slow even at the lowest settings: single pictures instead of movement. */
@@ -128,6 +138,8 @@ export class SceneView {
   private minute = 0;
   private sunMinute = -1;
   private stopped = false;
+  /** Phones and tablets have little memory on the graphics card. */
+  private small = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
   private down: { x: number; y: number } | null = null;
 
   /** `stages`: the two elements over the canvas in whose place the halves are drawn. `still`: no movement (reduced motion). */
@@ -233,12 +245,14 @@ export class SceneView {
       glass.opacity = 0.2;
       glass.depthWrite = false;
     });
-    this.shell.push(node);
+    const top = typeof node.userData.z_max === 'number' ? node.userData.z_max : Infinity;
+    this.shell.push({ object: node, top: /glas/i.test(node.name) ? Infinity : top });
   }
 
   /** A floor of the model; open, it has no facade, glass and ceiling. The finish of the floor is replaced by the rooms' plates. */
   private openFloor(node: THREE.Object3D, level: number, inside: boolean): void {
     this.floors.get(level)?.attach(node);
+    if (inside && level === FINE_LEVEL) this.simple.push(node);
     const parts: THREE.Object3D[] = [];
     node.traverse((c) => { if (materialName(c)) parts.push(c); });
     const hasRoof = parts.some((c) => materialName(c) === 'R_Dach');
@@ -250,7 +264,10 @@ export class SceneView {
       else if (hasRoof && /^R_(Dach|Technik|Solar)$/.test(name)) {
         c.castShadow = true;
         this.floors.get(level + 1)?.attach(c); // the roof lies one storey above, as far apart as everything else
-      } else this.shell.push(c);
+      } else {
+        c.castShadow = true;
+        this.shell.push({ object: c, level });
+      }
     }
   }
 
@@ -265,10 +282,12 @@ export class SceneView {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       this.floors.get(level)?.add(mesh);
+      if (level === FINE_LEVEL) this.simple.push(mesh);
     }
   }
 
   private add(half: Half, level: number, o: THREE.Object3D): void {
+    o.userData.level = level;
     this.floors.get(level)?.add(o);
     half.objects.push(o);
   }
@@ -288,7 +307,6 @@ export class SceneView {
     const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(-Math.PI / 2), calm);
     plate.position.y = z - SLAB + 0.02;
     plate.receiveShadow = plate.castShadow = true;
-    plate.userData.level = w.floor;
     this.add(half, w.floor, plate);
 
     const blinds: THREE.Mesh[] = [];
@@ -348,6 +366,19 @@ export class SceneView {
     half.air.push({ mesh, there, y: (this.zFloor.get(level) ?? 0) + BAND.above });
   }
 
+  /** Loads the floor in full quality; the scene runs without it, too. */
+  async loadFine(manifest: Manifest): Promise<void> {
+    const fine = await FineFloor.load(manifest);
+    if (this.stopped) return;
+    this.fine = fine;
+    fine.group.visible = false;
+    this.floors.get(FINE_LEVEL)?.add(fine.group);
+    if (this.floor === FINE_LEVEL) this.setFloor(FINE_LEVEL); // somebody is looking at it already
+  }
+  /** The fine floor is the one being looked at. Changes only in setFloor. */
+  private isFine = false;
+  private get state(): ViewState { return { floor: this.floor, opened: this.opened, fine: this.isFine }; }
+
   // ---- what is shown
 
   /** The minute on the clock and the step of the calculation both halves are in. `broken`: two units have stopped. */
@@ -403,6 +434,10 @@ export class SceneView {
       });
       if (this.playing && !this.still && !this.slides) half.units.forEach((u, i) => { if (!this.isOff(half, i)) u.fan.rotation.y += seconds * 7; });
     }
+    if (this.isFine && this.fine) {
+      const moves = this.playing && !this.still && !this.slides;
+      if (this.fine.update({ left: this.halves.left.moment, right: this.halves.right.moment }, seconds, moves, this.still || this.slides || this.jump, this.still || this.slides)) moving = true;
+    }
     this.jump = false;
     return moving;
   }
@@ -439,9 +474,36 @@ export class SceneView {
   private setOpen(open: number): void {
     this.opened = open;
     for (const [level, g] of this.floors) g.position.y = open * GAP * (level - FIRST_OFFICE + 1);
-    for (const o of this.shell) o.visible = open === 0;
+    this.arrange();
+  }
+
+  /** What there is to see: everything, or one floor without those above it. Below the fine floor the building is closed. */
+  private arrange(): void {
+    const { floor, isFine, state } = this, up = (this.zFloor.get(floor ?? 0) ?? 0) + 1.3;
+    for (const s of this.shell) s.object.visible = s.level !== undefined ? facadeIsThere(s.level, state) : this.opened === 0 && (floor === null || (s.top ?? 0) <= up);
+    for (const [l, g] of this.floors) g.visible = storeyIsThere(l, state);
+    for (const o of this.simple) o.visible = !isFine;
+    if (this.fine) this.fine.group.visible = isFine;
     this.renderer.shadowMap.needsUpdate = true;
     this.invalidate();
+  }
+
+  /** Shadows over the whole island, or sharp ones over the fine floor only. */
+  private focusLight(): void {
+    const { sun, isFine } = this, reach = isFine ? 56 : 110, size = isFine && !this.small ? 4096 : 2048, c = sun.shadow.camera;
+    sun.target.position.set(isFine ? -4 : 0, isFine ? (this.zFloor.get(FINE_LEVEL) ?? 0) : 40, isFine ? 9 : 0);
+    sun.target.updateMatrixWorld();
+    c.left = c.bottom = -reach;
+    c.right = c.top = reach;
+    c.updateProjectionMatrix();
+    sun.shadow.normalBias = isFine ? 0.04 : 0.35;
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    this.sunMinute = -100; // places the sun anew
+    this.post.gtao.updateGtaoMaterial({ radius: isFine ? 0.8 : 2.2 });
   }
 
   /** The guided camera goes to its new goal. `ofStory`: a pause stops it. */
@@ -454,9 +516,16 @@ export class SceneView {
 
   /** The building opens: the floors glide apart. */
   open(): void {
-    if (this.still || this.slides) this.setOpen(1);
-    else this.opening = { done: 0, dur: 1.8 };
+    if (this.floor !== null) return; // somebody has already opened a floor
+    this.spread(1, 1.8);
     this.fly(() => this.home(1), 1.8);
+  }
+
+  /** Moves the floors apart (1) or together (0). */
+  private spread(to: number, dur: number): void {
+    this.opening = null;
+    if (this.still || this.slides || this.opened === to) this.setOpen(to);
+    else this.opening = { done: 0, dur, from: this.opened, to };
   }
 
   /** To the roof and back (the story waits meanwhile). Not for somebody who has taken the camera. */
@@ -468,10 +537,12 @@ export class SceneView {
   }
 
   /** Back to the guided camera and the whole building. */
-  follow(): void {
+  follow(): void { this.setFloor(null); }
+
+  /** The camera goes where the page sends it, until the visitor turns it. */
+  private guided(): void {
     this.following = true;
     this.cb.onFollow(true);
-    this.setFloor(null);
   }
 
   private take = (): void => {
@@ -484,15 +555,50 @@ export class SceneView {
 
   /** One floor seen from above in both halves; null: the whole building. */
   setFloor(level: number | null): void {
+    const wasFine = this.isFine;
+    this.isFine = level === FINE_LEVEL && this.fine !== null;
     this.floor = level;
-    for (const [l, g] of this.floors) g.visible = level === null || l <= level;
-    this.renderer.shadowMap.needsUpdate = true;
+    this.guided();
+    this.near = null;
     this.onRoof = 0;
-    this.cb.onFloor(level);
+    if (wasFine !== this.isFine) {
+      this.jump = true;
+      this.focusLight();
+      if (this.isFine && !this.slides) this.probe = new FrameProbe(SETTINGS); // it costs more than the simple building
+    }
+    this.arrange();
+    this.spread(this.isFine ? 0 : 1, 0.8);
+    this.cb.onFloor(level, false);
+    if (this.isFine && level !== null) {
+      const y = this.zFloor.get(level) ?? 0;
+      this.fly(() => ({ target: new THREE.Vector3(-4, y - 5, 7), azimuth: AZIMUTH, down: 44, zoom: Math.min((VIEW_SIZE * this.camera.right) / this.camera.top / 98, VIEW_SIZE / 74) }), 0.9);
+      return;
+    }
     this.fly(level === null ? () => this.home(1) : () => ({
       target: new THREE.Vector3(-3, (this.zFloor.get(level) ?? 0) + GAP * (level - FIRST_OFFICE + 1), 8), azimuth: AZIMUTH, down: 48,
       zoom: Math.min((VIEW_SIZE * this.camera.right) / this.camera.top / 104, VIEW_SIZE / 62),
     }), 0.8);
+  }
+
+  /** A place on the fine floor from close by, in both halves; null: the whole floor again. */
+  private lookNear(place: THREE.Vector3 | null): void {
+    if (!place) {
+      this.setFloor(this.floor);
+      return;
+    }
+    // The height is the one the floor comes to rest at: it may still be gliding down. A little beyond the place, so that it lies in the middle.
+    const { azimuth } = this.current(), a = rad(azimuth);
+    const target = new THREE.Vector3(place.x - Math.sin(a) * 1.2, (this.zFloor.get(FINE_LEVEL) ?? 0) + 0.6, place.z + Math.cos(a) * 1.2);
+    this.near = target;
+    this.guided();
+    this.cb.onFloor(this.floor, true);
+    this.fly(() => ({ target, azimuth, down: 33, zoom: VIEW_SIZE / 9.5 }), 0.9);
+  }
+
+  /** One step back: from a place to its floor, from a floor to the building. */
+  back(): void {
+    if (this.near) this.lookNear(null);
+    else this.follow();
   }
 
   private onUp = (e: PointerEvent): void => {
@@ -504,9 +610,11 @@ export class SceneView {
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
-      const plates = this.halves[side].rooms.map((x) => x.plate).filter((p) => p.parent?.visible);
-      const level = ray.intersectObjects(plates, false)[0]?.object.userData.level as number | undefined;
-      if (level !== undefined && level !== this.floor) this.setFloor(level);
+      const plates = this.halves[side].rooms.map((x) => x.plate).filter((p) => p.parent?.visible && (!this.isFine || p.userData.level === FINE_LEVEL));
+      const hit = ray.intersectObjects(plates, false)[0], level = hit?.object.userData.level as number | undefined;
+      if (!hit || level === undefined) return;
+      if (level !== this.floor) this.setFloor(level);
+      else if (this.isFine) this.lookNear(hit.point);
     }
   };
 
@@ -535,7 +643,8 @@ export class SceneView {
     this.last = now;
     if (this.opening) {
       this.opening.done += seconds / this.opening.dur;
-      this.setOpen(ease(Math.min(1, this.opening.done)));
+      const { from, to, done } = this.opening;
+      this.setOpen(done >= 1 ? to : from + (to - from) * ease(done));
       if (this.opening.done >= 1) this.opening = null;
     }
     const f = this.flight;
@@ -569,10 +678,17 @@ export class SceneView {
    * clock and counter then wait for the picture, so that they never contradict it.
    */
   due(): boolean { return !this.slides || performance.now() - this.lastDraw.at >= this.lastDraw.took * 3; }
+  /** Seconds of the story that may pass until the next picture: never so many that a sentence or decision is not seen. */
+  get most(): number { return this.slides ? 1 : 0.25; }
+  /** The visitor has pressed something: show it at once. */
+  wake(): void {
+    this.lastDraw.at = -Infinity;
+    this.invalidate();
+  }
 
   private draw(): void {
     // The sun moves slowly: a new shadow every ten simulated minutes is enough. Both halves use the same one: what casts a shadow (floors,
-    // desks, cooling units) has the same shape in both, and blinds and people cast none.
+    // desks, cooling units, the bodies on the fine floor) has the same shape in both; blinds, arms and the simple people cast none.
     if (Math.abs(this.minute - this.sunMinute) >= 10) {
       this.sunMinute = this.minute;
       const d = daylight(sunPosition(DATE, this.minute));
@@ -587,7 +703,8 @@ export class SceneView {
     this.renderer.setScissorTest(false);
     this.renderer.clear();
     for (const side of SIDES) {
-      for (const s of SIDES) for (const o of this.halves[s].objects) o.visible = s === side;
+      for (const s of SIDES) for (const o of this.halves[s].objects) o.visible = s === side && (o.userData.level === undefined || simpleIsThere(o.userData.level as number, this.state));
+      if (this.isFine) this.fine?.prepare(side, this.camera.position.clone().sub(this.controls.target).normalize(), this.near !== null);
       const r = this.stages[side].getBoundingClientRect();
       const x = r.left - box.left, y = box.bottom - r.bottom;
       this.renderer.setViewport(x, y, r.width, r.height);

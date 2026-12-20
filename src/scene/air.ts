@@ -9,6 +9,9 @@ export const AIR_LEVELS = [4, 8, 12, 2, 6, 10, 3, 7, 11] as const;
 /** Metres: outside and inside of the wall, across, above the floor. */
 export const BAND = { out: 34, in: 13, width: 5.6, above: 2.9 };
 
+/** On one floor: of three places along the walls, as many have a band as there is air (one, two or three). */
+export const spotsAt = (amount: number): number[] => [0, 1, 2].map((i) => Math.max(0, Math.min(1, amount * 2 - i)));
+
 /** How much of the band of each of AIR_LEVELS is there (0 … 1) at an amount of air (1: the usual one). */
 export const bandsAt = (amount: number): number[] => AIR_LEVELS.map((_, i) => Math.max(0, Math.min(1, amount * 2 - Math.floor(i / 3))));
 

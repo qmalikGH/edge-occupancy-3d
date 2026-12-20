@@ -9,7 +9,7 @@ interface RawFloor {
   teile: ('West' | 'Sued' | 'Ost')[]; umrisse: [number, number][][];
 }
 interface RawPlace { id: string; art: 'tisch' | 'raum'; ebene: number; fluegel: 'W' | 'S' | 'O'; zone: string; mitte: [number, number]; umriss: [number, number][]; z: number; plaetze?: number }
-interface RawManifest { gebaeude: string; hinweis: string; etagen: RawFloor[]; plaetze: RawPlace[] }
+interface RawManifest { gebaeude: string; hinweis: string; etagen: RawFloor[]; plaetze: RawPlace[]; kerne?: { ebene: number; umriss: [number, number][] }[] }
 
 const USE: Record<string, string> = {
   'Empfang, Restaurant, Konferenz': 'Reception, restaurant, conference',
@@ -51,5 +51,5 @@ export function parseManifest(json: unknown): Manifest {
     z: p.z,
     seats: p.plaetze,
   }));
-  return { building: 'The Edge, Amsterdam (model)', note: raw.hinweis, floors, places };
+  return { building: 'The Edge, Amsterdam (model)', note: raw.hinweis, floors, places, cores: (raw.kerne ?? []).map((k) => ({ floor: k.ebene, outline: k.umriss })) };
 }

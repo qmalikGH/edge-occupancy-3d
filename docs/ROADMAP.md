@@ -177,8 +177,8 @@ to it what happens when nobody does.
 
 - ✅ A 2D trial of one event (two of five cooling units stop). Q understood it; it is in the history of the branch, not in the code.
 - ✅ The whole scene in 3D with simple shapes (`scene.html`, only in `npm run dev`). Scripted, no AI.
-- Stop 1 (Q): does one understand it, is the view right? Five people who do not know the project; a laptop without a graphics card; when does the AI's own test come?
-- One floor in full quality, made in Blender. Stop 2 (Q): is it worth doing for all floors?
+- ✅ Stop 1 (Q, 2026-12-20): yes, go on. Open: five people who do not know the project; a laptop without a graphics card; when the AI's own test comes.
+- ✅ One floor in full quality, made in Blender (level 7: "Look inside"). **Stop 2 (Q): is it worth doing for all floors?**
 - All floors in this quality. Then Q decides what becomes of the page.
 
 ## Later / optional

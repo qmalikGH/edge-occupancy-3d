@@ -1,6 +1,6 @@
 # The cooling breaks down, in the 3D building
 
-Status: approved by Q on 2026-12-19; step 1 built · Date: 2026-12-19 · Branch: `feat/building-manager`
+Status: approved by Q on 2026-12-19; steps 1 and 2 built · Date: 2026-12-19 · Branch: `feat/building-manager`
 
 > The second part of the direction in `2026-12-19-building-manager.md`. The trial there showed the scene in 2D; Q understood it and wants it
 > in the 3D building, in good quality. The AI is still not part of it: what acts is a written procedure, and the page says so.
@@ -99,7 +99,7 @@ new. Pause at any time.
 **Camera:** it stays where it is, except for the roof. Whoever turns or zooms keeps the camera until "Follow the story". A click on a floor shows it large in both
 halves, so one sees the same colleagues left and right. With "reduced motion" nothing travels or fidgets.
 
-**Counting:** rooms, figures and counter change in the calculation's five-minute steps, so what is red is exactly what is counted. Only the thermometer glides.
+**Counting:** rooms, figures and counter change in the calculation's five-minute steps, so what is red is exactly what is counted. Only the thermometer glides; on the fine floor, colours and people follow the counter within half a second.
 
 ## Scope
 
@@ -117,9 +117,9 @@ recordings so far, and nobody knows yet whether it does better here.
   `tools/assumptions.ts`, next to `climate` and not mixed with it, so the energy file and the AI recordings stay valid. `trial/` is deleted in step 1.
 - `src/scene/day.json` (committed, about 20 kB, marked as synthetic), written by a small script from the simulation: date, people per wing and half hour
   until 10:00, area and walls of the 36 wings, the 1,120 desks. The calculation starts at 06:00 and needs all of it. A test compares it with the simulation.
-- `model/Skripte/build_kit.py` (step 2) writes to `src/scene/assets/`: `kit.glb` (person, desk with screen, chair, blind, cooling unit, lamp; a simple and a fine
-  version of the person), `kit.json` (where each seat, blind and cooling unit is and which way it faces; the catalogue does not say it) and one picture per floor with
-  its soft light. Materials are calculated in Blender and stored as small pictures (512 px, WebP), because a glb cannot hold calculated materials.
+- `model/Skripte/build_kit.py` (step 2) writes to `src/scene/assets/`: `kit.glb` (person in parts, desk, screen, chair, lamp, table, plants; the cooling unit comes in step 3) and two
+  pictures with the soft light of the floor, of the sky and of the lamps. Where things are is written in `src/scene/placements.ts` and handed to Blender, not the other way
+  round as planned first: so the page, the tests and the light use one list. Materials are calculated in Blender and stored as small pictures (512 px, WebP), because a glb cannot hold calculated materials.
 - Seats: the chair stands at most 0.40 m behind the desk. With a normal distance about 70 desks would have people in the wall or the glass.
 - `EdgeScene.ts`: only loading and sorting of the model may move into a file both use, in a commit of its own, compared by pictures before and after.
 - Also: `vite.config.ts`, `tsconfig.json`, `docs/ROADMAP.md`, `docs/VIEWER.md`, `docs/DATA_CONTRACT.md`, `model/README.md`, `ATTRIBUTION.md`, `CLAUDE.md`.
@@ -131,7 +131,7 @@ Every step ends in its own pull request; none of them changes the website.
 | What | At most |
 |---|---|
 | First visit of the page, all files, measured as transferred | 5 MB (today's model alone is 1.7 MB) |
-| One figure | 100 triangles in the whole building, 400 close up |
+| One figure | 100 triangles in the whole building; 3,000 on the fine floor, where only 98 people are drawn (400 looked too rough close up) |
 | Memory on the graphics card, phone | about 150 MB (light pictures with one channel, smaller shadow map) |
 | A frame with both buildings, desktop graphics card | 8 ms at 1440 × 900 |
 | Laptop without a graphics card | wanted: 20 pictures a second; which laptop is up to Q |
@@ -155,9 +155,9 @@ Step 1:
 
 Steps 2 and 3, in addition:
 
-- [ ] No figure or chair sticks in a wall, a window or a neighbour; every blind lies on a window (tests on `kit.json`)
-- [ ] The limits above hold (a test reads the files); two runs of `build_kit.py` give the same shapes
-- [ ] Looked at: 1440 × 900, 1280 × 590, phone width, reduced motion, keyboard, without WebGL
+- [x] No chair sticks in a wall, a room, a core or a neighbour; every window lies in an outer wall (tests on the placements)
+- [x] The limits above hold (a test reads the files); two runs of `build_kit.py` give the same shapes
+- [x] Looked at, for level 7: 1440 × 900, phone width, reduced motion, software rendering. Open until step 3: keyboard, without WebGL
 
 What Q looks at: stop 1, stop 2, and at the end whether he wants to show it. The five people of the concept's trial still count: at least four of five can say after 30
 seconds what happened, whom it hit and what was done.
@@ -179,6 +179,8 @@ Step 1: calculation and day's data moved, with tests → course of the scene as 
 looked at and measured → review → commit. Found on the way: from north-north-east (24°) with 4.5 m between the floors one sees the most people *and* the blinds on the west
 side from inside; so the blinds need no camera trip.
 
+Step 2: placements, tested → kit in Blender → patterns and light → fine floor in the page → looked at and measured → review → commit.
+
 ## Review notes
 
 Checked as a draft on 2026-12-19 by Codex (GPT-6.3-Astra, reasoning high, read-only; first the goal alone, then the plan with the project) and by four agents (3D technique,
@@ -192,3 +194,8 @@ the camera, too; clock and counter wait for the picture on slow computers, which
 whenever it is warmer outside than inside; the closed building at the start; the message when the 3D view stops; tablets and phones; stricter counting of visible people;
 tests for figures, walls and the replay. Codex's suggestions on style: the scene's numbers are an export of their own now; one shared clock is in place.
 
+**Step 2** was reviewed on 2026-12-20 by Codex (GPT-6.3-Astra, reasoning high, read-only, with pictures) and by one agent that played the page. Figures, furniture and numbers
+were in order; the faults lay in the changes between views. Taken in: level 7 opened before it is loaded, a click on the closed building, a click while the storeys still
+glide, storeys without facade meanwhile, clicks through the facade; people hold still in a pause; red follows the counter within half a second; single pictures let
+no decision pass unseen; warm air on the fine floor, too; two chairs stood in the parapet; less memory on phones; stricter tests. Left for step 3, proposals by Codex for the
+look: sunlight patches and cooler light behind closed blinds, and a larger building counter next to the one of the floor.

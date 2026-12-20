@@ -19,6 +19,8 @@
       <button id="pause" hidden>Pause</button>
       <button id="follow" hidden>Follow the story</button>
       <button id="whole" hidden>Whole building</button>
+      <button id="inside" hidden>Look inside: level 7</button>
+      <span id="hint" hidden>Click on a desk to go closer.</span>
     </div>
     <main id="sides">
       <section aria-labelledby="left-title">
@@ -29,7 +31,7 @@
         <div class="stage" id="left-stage">
           <div class="units" id="left-units"></div>
           <div class="gauge" id="left-gauge"><span>average</span><b></b><i><em></em><s></s></i></div>
-          <span class="air" id="left-air">Hot air coming in</span>
+          <div class="notes"><span class="level" id="left-level" hidden></span><span class="air" id="left-air">Hot air coming in</span></div>
         </div>
         <ul class="says" id="left-says" aria-live="polite"></ul>
       </section>
@@ -41,7 +43,7 @@
         <div class="stage" id="right-stage">
           <div class="units" id="right-units"></div>
           <div class="gauge" id="right-gauge"><span>average</span><b></b><i><em></em><s></s></i></div>
-          <span class="air" id="right-air">Hot air coming in</span>
+          <div class="notes"><span class="level" id="right-level" hidden></span><span class="air" id="right-air">Hot air coming in</span></div>
         </div>
         <ul class="says" id="right-says"></ul>
       </section>

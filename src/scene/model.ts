@@ -25,6 +25,12 @@ export const isTooHot = (celsius: number) => celsius > TOO_HOT;
 export const tooHot = (rooms: readonly number[], people: readonly number[]) =>
   people.reduce((s, n, i) => s + (isTooHot(rooms[i] ?? 0) ? n : 0), 0);
 
+/** The people of one floor, and how many of them it is too hot for. */
+export function onFloor(m: Pick<Moment, 'rooms' | 'people'>, level: number): { hot: number; inside: number } {
+  const people = m.people.map((n, i) => (WINGS[i]?.floor === level ? n : 0));
+  return { hot: tooHot(m.rooms, people), inside: people.reduce((s, n) => s + n, 0) };
+}
+
 /** W of cooling the whole building has. */
 export const coolingLeft = (broken: boolean) => A.cooling.building * AREA * (broken ? UNITS.left / UNITS.all : 1);
 

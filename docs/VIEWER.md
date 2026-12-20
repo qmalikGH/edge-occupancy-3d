@@ -136,6 +136,25 @@ A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involv
   at 1440 × 900, about one a second is shown, and clock and counter wait for it (`due`), so they never contradict the picture.
 - In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__scene.visiblePeople()`, `__step(seconds)`, `__story()`.
 
+### The floor in full quality (`FineFloor.ts`)
+
+Level 7, loaded after the rest; without it the floor stays simple. `setFloor(7)` closes the building below it (the model's facades) and shows it on top; a click on
+it looks at one place from close by.
+
+- `placements.ts` says what stands where (chairs, lamps, windows, railings, meeting tables, plants). `npm run scene` writes the same list to
+  `model/Daten/scene_floor_07.json`, and `model/Skripte/build_kit.py` calculates the soft light under exactly these things. Changed one? Run both.
+- `kit.glb`: things that look along −z and stand on y = 0. Materials called `Tint_*` are white and get a colour per person. A person is nine parts, each an
+  `InstancedMesh`; `people.ts` (pure) gives looks and poses, `FineFloor.move` places the parts. Left arms are mirrored geometry.
+- The floor's shader mixes oak and carpet (a mask drawn from the placements), multiplies by the light of the sky and adds that of the lamps (two grey pictures,
+  seen from above, corners in `BOUNDS`). Above 26° it turns red with stripes; that belongs to the wing, as everywhere.
+- Furniture exists once. `prepare(side)` sets lamps, heat, blinds and which people are visible before a half is drawn. Both halves use the same shadows:
+  the people sit at the same desks; arms, paper and slats, which differ, cast none.
+- Warm air comes in at one, two or three of three places along the walls (`air.ts › spotsAt`), in the same bands as on the whole building.
+- `views.ts` says what is there in which view (pure, tested). `isFine` changes only in `setFloor`.
+- Phones get a shadow map of 2048 instead of 4096 pixels; the light pictures and the mask have one channel.
+- Windows have a parapet all round; posts, glass and slats appear only where one looks at them from inside.
+- Frame: 3 to 6 ms at 1440 × 900 (RTX 4070 SUPER), about 1 s with software rendering.
+
 ## Development helper
 
 In `npm run dev` only, `window.__edge.capture()` renders one frame and returns it as a PNG data URL. The README
