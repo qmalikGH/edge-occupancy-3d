@@ -1,6 +1,9 @@
 # Edge Occupancy 3D
 
-Interactive 3D view of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
+A hot day, two identical office buildings, two cooling units break down. In one building somebody reacts, in the other nobody does. Then: the full
+simulation behind it, an interactive 3D view of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
+
+![Two identical buildings at 14:10: calm where somebody reacts, almost everywhere too hot where nobody does](docs/screenshot-start.png)
 
 ![The model at night: lit windows, street lamps, moonlight](docs/screenshot-night.png)
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
@@ -10,7 +13,19 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
 > layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
-## What it does
+## The start page: the cooling breaks down
+
+- The story plays by itself; "Break 2 of 5 cooling units" starts it at once. On the left three simple decisions follow within half an hour (blinds down, half as much hot
+  air from outside, lights to 60%), on the right nobody does anything. Both buildings have the same 1,120 people, the same sun and the same broken cooling.
+- A room above 26° turns red, with stripes. The number above each building counts the people in such rooms. At the end: over 90% less time in overheated rooms, and what would have
+  happened if somebody had opened the windows instead.
+- Look inside any of the 13 office floors, with the menu or a click, and go as close as a desk. Arrow keys turn the building and change the floor, Enter goes from one
+  group of desks to the next, Escape back.
+- It is **scripted and simplified**: one chosen day, invented numbers, a small calculation (`src/scene/model.ts`). It shows no AI and proves nothing about one.
+
+"Explore the full simulation" leads to everything below, at `explore.html`.
+
+## The full simulation
 
 - Rotate the whole building, pull the 15 floors apart, open a single floor.
 - Every desk and meeting room is coloured by state: free, booked and used, booked but not used (no-show),
@@ -57,7 +72,7 @@ Interactive 3D view of **simulated** workplace occupancy in a model of The Edge,
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
   user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3 and 5 to 9 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+Status: steps 1 to 3, 5 to 9 and the start page of step 10 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
 fixed rules run the day, the AI runs the day, disturbances, temperature and energy), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -88,13 +103,13 @@ on its own, so raise it on purpose (and the version in `.github/workflows/ci.yml
 **Link previews** (the card shown when the address is shared) need the site's absolute address. On Vercel it
 comes from `VERCEL_PROJECT_PRODUCTION_URL` during the build, so a custom domain is picked up with the next
 deployment. Elsewhere set it when building: `SITE_URL=https://example.org npm run build`. Without either, the
-build has no preview image tag. The image is [`public/og-image.jpg`](public/og-image.jpg) (see
-[docs/VIEWER.md](docs/VIEWER.md)).
+build has no preview image tag. Each page has its own: [`public/og-start.jpg`](public/og-start.jpg) and
+[`public/og-image.jpg`](public/og-image.jpg) (see [docs/VIEWER.md](docs/VIEWER.md)).
 
 **Visitor counts** come from [Vercel Web Analytics](https://vercel.com/docs/analytics): page views, visitors,
 referrers, countries and devices, without cookies (visitors are told apart by a hash that changes every day).
 It is switched on per project in the Vercel dashboard (Analytics › Enable); the page loads its script through
-`<Analytics />` from `@vercel/analytics` in `src/main.tsx`. In `npm run dev` it loads Vercel's debug script,
+`@vercel/analytics` (`src/scene/page.ts` and `src/main.tsx`). In `npm run dev` it loads Vercel's debug script,
 which only logs page views to the console and sends nothing. On any other host, and in `npm run preview`, the
 script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
 the app works as usual.
@@ -311,23 +326,25 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
 | Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| UI | `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
+| Start page | `index.html`, `src/scene/`, `model/Skripte/build_kit.py` | The scene: calculation, course of the story, two halves drawn by one three.js renderer; people, furniture and the light on the floors made in Blender |
+| UI of the full simulation | `explore.html`, `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
+| Link previews | `src/legal/preview.ts` | Address and picture of each page |
 | Legal page | `legal.html`, `src/legal/imprint.ts` | Legal notice and privacy policy; the operator's data is filled in at build time |
 
 Details: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (data and model), [docs/VIEWER.md](docs/VIEWER.md)
 (light, look and rendering).
 
-The scene only renders while something changes, so it costs nothing when idle. Right after loading it times a
+The 3D view of the full simulation only renders while something changes, so it costs nothing when idle. Right after loading it times a
 few frames (about two seconds; a few seconds on very slow machines): on slow graphics it turns off ambient occlusion and, if needed, renders at a
-lower pixel density; below 10 frames per second it does both at once. `?ao=0` in the URL turns ambient
+lower pixel density; below 10 frames per second it does both at once. `explore.html?ao=0` turns ambient
 occlusion off, `?ao=1` keeps it on. A browser without WebGL 2 sees a picture of the model and a short
 explanation instead of the 3D view; the figures and the time controls keep working.
 
 ## Data sources and licences
 
 - **Code, simulated data and AI recordings:** [MIT](LICENSE).
-- **3D model with its place catalogue, preview image and screenshots:**
+- **3D model with its place catalogue, the people and things on the start page, preview images and screenshots:**
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please credit qmalikGH.
 - **Data by others:** building outline, heights and neighbouring buildings from 3DBAG (CC BY 4.0), roads, rail, water and
   green areas from OpenStreetMap (ODbL), time-of-day calibration from LBNL Building 59 (CC0). The licences of 3DBAG and

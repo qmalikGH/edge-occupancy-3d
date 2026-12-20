@@ -5,8 +5,8 @@
 import { SCENE } from '../../tools/assumptions.ts';
 import { type Day, day, type Decision, type Moment, momentAt, type Procedure, REACTS, STEP, TO, WRONG } from './model';
 
-/** The scene starts at 10:00; whoever does not press sees the failure at 12:00. */
-export const START = 10 * 60, LATEST = 12 * 60;
+/** The scene starts at 10:00; whoever does not press sees the failure at 10:30, ten seconds later: many only look. */
+export const START = 10 * 60, LATEST = 10 * 60 + 30;
 /** Simulated minutes per second: before the press, until the last decision, until it gets too hot for somebody, and after that. */
 export const PACE = { wait: 3, act: 6, until: 30, run: 10 };
 /** Seconds the clock waits: after the failure (the camera shows the roof) and while a sentence is new. */

@@ -2,7 +2,7 @@
  * The 3D part of the scene: the building of public/edge.glb once, drawn twice per frame, for the left and the right half of the page, with one
  * camera. What differs between the halves (people, heat, blinds, air, cooling units) exists twice or is set before its half is drawn. The office
  * floors glide apart without facades and ceilings, so one can look at the people (FarFloor.ts); one floor at a time can be looked at from close
- * by, in full quality, on top of the closed building (NearFloor.ts). See docs/VIEWER.md › The scene page.
+ * by, in full quality, on top of the closed building (NearFloor.ts). See docs/VIEWER.md › The start page.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -286,21 +286,36 @@ export class SceneView {
     const cases = this.kit.put('Cooler', places, group).find((m) => (m.material as THREE.Material).name === 'Tint_Case');
     if (!cases) throw new Error('The cooling unit has no case.');
     this.fans.push(...this.kit.put('Cooler_Fan', places, group, false));
-    // A red cross shows from far away which ones have stopped.
-    const bar = new THREE.BoxGeometry(4.6, 0.22, 0.6), red = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-    const crosses = places.map((p) => {
+    // A red cross with a white edge shows which ones have stopped (see `raiseCrosses`).
+    const bar = new THREE.BoxGeometry(4.6, 0.22, 0.75), edge = new THREE.BoxGeometry(5, 0.1, 1.15), red = new THREE.MeshBasicMaterial({ color: '#e11d1d', depthTest: false, transparent: true }), white = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
+    const crosses = places.map(() => {
       const cross = new THREE.Group();
       for (const a of [Math.PI / 4, -Math.PI / 4]) {
-        const b = new THREE.Mesh(bar, red);
-        b.rotation.y = a;
-        cross.add(b);
+        const b = new THREE.Mesh(bar, red), e = new THREE.Mesh(edge, white);
+        b.rotation.y = e.rotation.y = a;
+        e.position.y = -0.1;
+        e.renderOrder = 5;
+        b.renderOrder = 6;
+        cross.add(e, b);
       }
-      cross.position.setFromMatrixPosition(p).y += 2.95;
       cross.visible = false;
       group.add(cross);
       return cross;
     });
     half.units = { cases, crosses };
+  }
+
+  /** The crosses face the camera. Near the roof every stopped unit has its own; from far away they meet in one large cross. */
+  private raiseCrosses(): void {
+    const far = THREE.MathUtils.clamp((1.8 - this.camera.zoom) / 0.3, 0, 1);
+    const facing = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+    const stopped = UNITS.all - UNITS.left, y = roofHeight(ROOF.x) + ROOF.frame + 2.95;
+    for (const side of SIDES) this.halves[side].units.crosses.forEach((x, i) => {
+      const own = (UNITS.all - 1 - i) * ROOF.pitch, middle = ((stopped - 1) / 2) * ROOF.pitch;
+      x.quaternion.copy(facing);
+      x.scale.setScalar(1 + far);
+      x.position.copy(toThree(ROOF.x, ROOF.y - THREE.MathUtils.lerp(own, middle, far), y + 2 * far));
+    });
   }
 
   /** Fans of the units that still run. `fans` holds the meshes of the left half, then those of the right one. */
@@ -694,6 +709,7 @@ export class SceneView {
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.placeAir();
+    this.raiseCrosses();
     const box = this.container.getBoundingClientRect();
     this.renderer.setRenderTarget(null);
     this.renderer.setScissorTest(false);
@@ -771,7 +787,7 @@ export class SceneView {
     this.measureAnew();
   }
 
-  // ---- development only (scene.html?… in `npm run dev`, window.__scene)
+  // ---- development only (`npm run dev`, window.__scene)
 
   /** One picture now, with everything that glides at its end, as a PNG data URL. */
   capture(): string {

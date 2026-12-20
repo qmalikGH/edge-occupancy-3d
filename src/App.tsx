@@ -62,6 +62,14 @@ function defaultDay(occ: Occupancy): number {
   return i >= 0 ? i : Math.max(0, occ.days.findIndex((d) => !d.closed));
 }
 
+/** While loading and after an error: the notice, the way back and the legal links are there, too. */
+const Splash = ({ text }: { text: string }) => (
+  <div className="splash">
+    <p>{text}</p>
+    <nav className="splash-legal">Simulated data · <a href="./">← The two buildings</a> · <LegalLinks /></nav>
+  </div>
+);
+
 /** Links to legal.html; on every screen, including loading and errors, so they are always reachable. */
 function LegalLinks() {
   return (
@@ -306,8 +314,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [view, back, manifest]);
 
-  if (error) return <div className="splash"><p>Could not start: {error}</p><nav className="splash-legal"><LegalLinks /></nav></div>;
-  if (!manifest || !occupancy || !k) return <div className="splash"><p>Loading…</p><nav className="splash-legal"><LegalLinks /></nav></div>;
+  if (error) return <Splash text={`Could not start: ${error}`} />;
+  if (!manifest || !occupancy || !k) return <Splash text="Loading…" />;
 
   const place = selected ? manifest.places.find((p) => p.id === selected) : undefined;
   const team = place?.kind === 'desk' ? teams.get(`${place.floor}-${place.zone}`) : undefined;
@@ -348,6 +356,7 @@ export function App() {
           <h1>Edge Occupancy 3D</h1>
           <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
         </div>
+        <a className="back" href="./">← The two buildings</a>
         <div className="badge" title={manifest.note}>
           Simulated data · not affiliated with the building’s owner or tenants
         </div>

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""build_kit.py - the things on the office floors, for the scene page (scene.html), and the soft light on every floor.
+"""build_kit.py - the things on the office floors, for the start page, and the soft light on every floor.
 
 Runs without a window, from the repository's root:
     blender --background --factory-startup --python model/Skripte/build_kit.py              everything (one to two minutes with a graphics card)

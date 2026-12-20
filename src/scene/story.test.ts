@@ -27,10 +27,19 @@ describe('the course of the scene', () => {
     expect(t.end).toBeLessThan(60);
   });
 
-  it('breaks down by itself at 12:00', () => {
+  it('breaks down by itself after ten seconds', () => {
     const s = new Story();
-    s.advance((LATEST - START) / 3 + 0.01);
+    s.advance(9.9);
+    expect(s.phase).toBe('waiting');
+    s.advance(0.2);
     expect([s.phase, s.brokeAt]).toEqual(['running', LATEST]);
+  });
+
+  it('gives the figures of the run most visitors see, when nobody presses', () => {
+    const s = new Story();
+    s.advance(300);
+    const r = s.result();
+    expect([s.brokeAt, Math.round(r.left), Math.round(r.right), Math.round(r.less * 100), Math.round(r.lessElectricity * 100)]).toEqual([630, 234, 3173, 93, 14]);
   });
 
   it('says every sentence at its minute, and the left and right days end together', () => {

@@ -114,9 +114,9 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 - Pan is off (the pivot stays in the building), zoom cannot go much further out than the fit, and the camera
   cannot look from below the base.
 
-## The scene page (`scene.html`)
+## The start page (`index.html`, `src/scene/`)
 
-A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`.
+Everything above is about the viewer of the app (`explore.html`). This is a second, smaller one, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`.
 
 - One canvas behind both halves, one camera, one post-processing chain of the size of one half. `draw` renders twice, with viewport and scissor at the place of
   each half's `.stage` element; so side by side or stacked is only CSS. Both stages must have the same size.
@@ -126,7 +126,8 @@ A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involv
 - `FarFloor.ts` is a floor in the whole building: the same rooms, desks and people as from close by (`placements.ts`), with the simple parts `Far_*` of the kit. Its
   ground is paler than from close by, so that only heat is a strong colour, and gets darker with less light, because one cannot see the lamps from there.
 - `ground.ts` builds ground and walls for both versions. Everything of one material on a floor is one mesh (six for the walls): as single parts they cost half of every picture.
-- The cooling units stand in front on the roof of the east wing; the ones that stop get dark, with a red cross.
+- The cooling units stand in front on the roof of the east wing; the ones that stop get dark, with a red cross; the crosses face
+  the camera, and from far away they meet in one large one (`raiseCrosses`).
 - Warm air (`air.ts`): one silky band per storey, three storeys for half of the usual air, six for the usual amount, nine with open windows. They cross the facade that
   faces the camera and leads across the picture, and turn about their length towards the camera. Not red, which means "too hot"; no particles.
 - Posts, heads, panes and blinds of an outer wall are there only while one looks at them from inside (`ground.ts › turn`), so they never hide people. `walls.ts › outerWalls` picks them
@@ -139,9 +140,9 @@ A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involv
   not by a click; on phones a finger going up or down scrolls the page.
 - Slow computers: ambient occlusion off, pixel ratio 1, then, below 20 pictures a second, single pictures. With software rendering one takes about 1 s
   at 1440 × 900, about one a second or fewer is shown, and clock and counter wait for it (`due`), so they never contradict the picture.
-- Keyboard: the menu "Look inside" opens any floor; left and right turn the building, up and down change the floor, Enter goes from desk to desk, Escape one step back.
+- Keyboard: the menu "Look inside" opens any floor; left and right turn the building, up and down change the floor, Enter goes from one group of desks to the next, Escape one step back.
 - Without WebGL, or when the 3D view is lost, `page.ts › goFlat` shows one still picture per half (`assets/still-left.webp`, `still-right.webp`, and `still-open.webp` for the left one with the windows open: screenshots of the stages
-  at 14:30 after a failure at 10:05, 693 × 599, without the labels). Clock, counters, sentences and result go on. Redo them when the look changes.
+  at 14:30 after a failure at 10:05, 693 × 565, without the labels). Clock, counters, sentences and result go on. Redo them when the look changes.
 - In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__scene.visiblePeople()`, `__step(seconds)`, `__story()`.
 
 ### The floor looked at (`NearFloor.ts`)
@@ -176,3 +177,6 @@ view at 21:30 with `?ao=1`, `setInsets(0)`, camera zoom 1.2 × the island fit, c
 pixel ratio 1.5, scaled down, with one line of text at the bottom ("Simulated data · not affiliated …" and the
 3DBAG / OpenStreetMap credits, Inter). Redo it when the look of the night view changes; keep it under 300 kB so
 messengers show it.
+
+`public/og-start.jpg` (link preview of the start page, 1200×630): the page itself at that size at 14:10 after a failure at 10:05, with larger type, without buttons and
+labels, and with the notice and the credits in a line at the bottom. Below 300 kB, too (a test checks both).

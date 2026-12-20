@@ -1,4 +1,5 @@
-/** The page scene.html: connects the course of the scene (story.ts), the 3D view (SceneView.ts) and what is written beside it. */
+/** The start page, index.html: connects the course of the scene (story.ts), the 3D view (SceneView.ts) and what is written beside it. */
+import { inject } from '@vercel/analytics';
 import { parseManifest } from '../data/manifest';
 import stillLeft from './assets/still-left.webp?url';
 import stillOpen from './assets/still-open.webp?url';
@@ -113,7 +114,8 @@ function finish(): void {
       ? 'Opening the windows feels right, but on a hot day it brings the heat in.'
       : `It also took ${num(r.lessElectricity * 100)}% less electricity. Both buildings had the same people, the same sun and the same broken cooling.`}</p>
     <button id="other" class="main">${story.wrong ? 'Show the good reaction' : 'What if somebody had opened the windows instead?'}</button>
-    <button id="again">Again from the start</button>`;
+    <button id="again">Again from the start</button>
+    <a class="more" href="explore.html">Explore the full simulation →</a>`;
   const at = story.brokeAt, next = story.wrong ? REACTS : WRONG;
   $('other').onclick = () => restart(new Story(next, at));
   $('again').onclick = () => restart(new Story());
@@ -271,3 +273,4 @@ async function start(): Promise<void> {
   }
 }
 void start();
+inject(); // Vercel Web Analytics: cookie-free page-view counts, as in src/main.tsx

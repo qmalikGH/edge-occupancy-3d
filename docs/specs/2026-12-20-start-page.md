@@ -1,6 +1,6 @@
 # The cooling breakdown becomes the start page
 
-Status: draft · Date: 2026-12-20 · Branch: `feat/building-manager` (together with the scene it puts online)
+Status: approved by Q on 2026-12-20 (with the licence), implemented · Date: 2026-12-20 · Branch: `feat/building-manager` (together with the scene it puts online)
 
 ## Goal
 
@@ -54,16 +54,16 @@ Out: an AI in the scene, more events, changes of today's app other than its addr
 
 ## Done when
 
-- [ ] `npm run typecheck`, `npm test`, `npm run build` pass
-- [ ] In the built site `/` plays the whole scene and `/explore.html` works as before (floors, AI columns, disturbances, temperature); no console errors but those of the visitor
+- [x] `npm run typecheck`, `npm test`, `npm run build` pass
+- [x] In the built site `/` plays the whole scene and `/explore.html` works as before (floors, AI columns, disturbances, temperature); no console errors but those of the visitor
       count, which only answers on Vercel
-- [ ] First visit of `/`: at most 5 MB as transferred, measured in the built site with an empty cache until the end of the
-      scene; floors one opens come on top and are measured, too
-- [ ] Every page has the notice and leads to the legal page; the start page's preview tags are right with and without `SITE_URL`, also with a sub-path
-- [ ] Title, counter, both buildings and the newest sentence still fit on 1280 × 590 without scrolling
-- [ ] Looked at in the built site: loading error, reduced motion, without WebGL, phone; notice visible without scrolling, credits and legal links at the end of the page
-- [ ] Without a press the units break after about ten seconds
-- [ ] Nothing of the development helpers (`__scene`, `__step`) is in the built files
+- [x] First visit of `/`: at most 5 MB as transferred, measured in the built site with an empty cache until the end of the
+      scene; floors one opens come on top and are measured, too (2.6 MB; a floor about 0.1 MB more)
+- [x] Every page has the notice and leads to the legal page; the start page's preview tags are right with and without `SITE_URL`, also with a sub-path
+- [x] Title, counter, both buildings and the newest sentence still fit on 1280 × 590 without scrolling
+- [x] Looked at in the built site: loading error, reduced motion, without WebGL, phone; notice visible without scrolling, credits and legal links at the end of the page
+- [x] Without a press the units break after about ten seconds
+- [x] Nothing of the development helpers (`__scene`, `__step`) is in the built files
 
 What Q looks at: the start page, the way to the app and back, the preview picture; then phone and laptop with the preview's address. At least four of five people who do not know the project can say after 30
 seconds what happened, whom it hit and what was done.
@@ -74,10 +74,16 @@ Hard rules 1 to 7. Above all: nothing scripted is called an AI; the notice and t
 
 ## Open questions
 
-For Q: the licence (proposal: CC BY 4.0).
+None. The licence of the new things is CC BY 4.0 (Q, 2026-12-20).
 
 ## Review notes
 
 Checked as a draft on 2026-12-20 by Codex (GPT-6.3-Astra, reasoning high, read-only; first the goal alone, then the plan with the project). Taken in: the scene starts by itself, the
 licence before the first push, what exactly is measured and checked, the way back. Not taken in: sending old links with `?ao=` to the app (a switch for tests, nobody shares it);
 credits and legal links visible without scrolling on a phone (the notice is; today's app does it the same way).
+
+The finished change was reviewed on 2026-12-20 by Codex (GPT-6.3-Astra, reasoning high, read-only, with pictures) and by one agent that played the built site. No serious findings. Taken in:
+the link moved into the top line, because the bar wrapped and both buildings jumped when a floor was opened; the crosses always face the camera; the counter was cut off at tablet width; the
+way back and the notice also while the app loads or fails; a test on the pages as Vite delivers them, and one on the figures of the run nobody presses for; wording in the README. Left as it
+is: three small measuring functions stay in the built program, without access from the page. Left for Q, proposals by Codex: fold away the result at the end; "person-hours" instead of
+"hours"; announce the automatic start on the red button.
