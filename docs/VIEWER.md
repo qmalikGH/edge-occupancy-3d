@@ -114,6 +114,26 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 - Pan is off (the pivot stays in the building), zoom cannot go much further out than the fit, and the camera
   cannot look from below the base.
 
+## The scene page (`scene.html`)
+
+A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`.
+
+- One canvas behind both halves, one camera, one post-processing chain of the size of one half. `draw` renders twice, with viewport and scissor at the place of
+  each half's `.stage` element; so side by side or stacked is only CSS. Both stages must have the same size.
+- What differs between the halves (room plates, people, blinds, arrows, cooling units) exists twice; `Half.objects` is switched on for its half only. Building, desks
+  and surroundings are shared.
+- It starts as the closed model. When it opens, facades, glass, ceilings and the atrium go (`shell`) and the floors glide apart; the roof parts belong to the storey above. The rooms are own plates from the catalogue's
+  outlines: they carry the message (pale = lit, darker = 60% light, orange = warm, red stripes = above 26°).
+- Outer walls are seen from inside only (single-sided planes), as a backdrop with window and blind, so they never hide people. `seats.ts › outerWalls` picks them
+  by direction *and* size: an inner side between two wings faces the same way as an outer one.
+- Shadows are redrawn only when the sun has moved ten minutes or the floors move, once for both halves: what casts one has the same shape in both. Blinds and people
+  cast none; if that changes, each half needs a shadow map of its own.
+- Camera, gliding and the story use the same small time steps, so a pause or a hidden tab stops all of them together. The visitor gets the camera by dragging or zooming,
+  not by a click; on phones a finger going up or down scrolls the page.
+- Slow computers: ambient occlusion off, pixel ratio 1, then, below 20 pictures a second, single pictures. With software rendering one takes about 0.4 s
+  at 1440 × 900, about one a second is shown, and clock and counter wait for it (`due`), so they never contradict the picture.
+- In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__scene.visiblePeople()`, `__step(seconds)`, `__story()`.
+
 ## Development helper
 
 In `npm run dev` only, `window.__edge.capture()` renders one frame and returns it as a PNG data URL. The README

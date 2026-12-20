@@ -1,6 +1,6 @@
 # The AI as building manager: concept and first trial
 
-Status: part B approved and built (trial), part A draft · Date: 2026-12-19 · Branch: `feat/building-manager`
+Status: part B built and finished (2D trial, code removed again, see commit 5da32bd), part A goes on in `2026-12-19-cooling-breakdown-3d.md` · Date: 2026-12-19 · Branch: `feat/building-manager`
 
 > A new direction after step 9. Part A is the concept, for Q to decide. Part B is the only thing this spec builds: one scene, to find out
 > whether people understand it. Everything after that gets its own spec.
@@ -155,7 +155,7 @@ Checks Claude can run itself:
 
 What decides whether it goes on:
 
-- [ ] **Q understands it without an explanation.**
+- [x] **Q understands it without an explanation** (2026-12-19; he wants it in the 3D building).
 - [ ] Five people who do not know the project, without help. After 30 seconds: "What happened, whom did it hit, what did the manager do?" After two
       minutes: "Which building did better, and why?" At least four of five answer all of it. Does anybody press "Again" without being asked?
 

@@ -1,6 +1,6 @@
 # The cooling breaks down, in the 3D building
 
-Status: draft · Date: 2026-12-19 · Branch: `feat/building-manager`
+Status: approved by Q on 2026-12-19; step 1 built · Date: 2026-12-19 · Branch: `feat/building-manager`
 
 > The second part of the direction in `2026-12-19-building-manager.md`. The trial there showed the scene in 2D; Q understood it and wants it
 > in the 3D building, in good quality. The AI is still not part of it: what acts is a written procedure, and the page says so.
@@ -141,13 +141,15 @@ Shadows are only drawn again when sun, blinds or the open floor change, and for 
 
 Step 1:
 
-- [ ] `npm run typecheck`, `npm test`, `npm run build` pass; `dist/` contains nothing of the scene; today's app looks and works as before
-- [ ] The nine pairs of the trial hold; `day.json` equals the simulation
-- [ ] Rooms, figures, counter and hours agree in every step, in both halves (tests without a browser)
-- [ ] At least 65% of the people can be seen in the main view, and a wing above 26° can be told from a calm one without colour, at 1440 × 900 and 1280 × 590
-- [ ] Each of the three decisions changes the left half visibly and leaves the right half as it is (compared in pictures)
-- [ ] Title, counter, thermometer, both buildings and the newest sentence fit on 1280 × 590 without scrolling
-- [ ] Frame times written down, also with software rendering
+- [x] `npm run typecheck`, `npm test`, `npm run build` pass; `dist/` contains nothing of the scene; today's app looks and works as before (of its files only `tools/assumptions.ts` got an export it does not read)
+- [x] The nine pairs of the trial hold; `day.json` equals the simulation
+- [x] Rooms, figures, counter and hours agree in every step, in both halves (all read the same moment of the calculation; tests without a browser)
+- [x] At least 65% of the people can be seen in the main view (76% show at least a quarter of a whole figure at 1440 × 900), and a wing above 26° can be told from a calm one
+      without colour (stripes; compared in grey), at 1440 × 900 and 1280 × 590
+- [x] Each of the three decisions changes the left half visibly and leaves the right half as it is (compared in pictures)
+- [x] Title, counter, thermometer, both buildings and the newest sentence fit on 1280 × 590 without scrolling
+- [x] Frame times: 7 to 8 ms for both halves (RTX 4070 SUPER, 1440 × 900), 0.36 s with software rendering (single pictures then). First decision 4.3 s after the
+      press, first red room 17.7 s, all of it 40 s
 
 Steps 2 and 3, in addition:
 
@@ -171,7 +173,9 @@ the AI's test comes.
 
 ## Plan
 
-Filled in before any code is written, after Q's OK.
+Step 1: calculation and day's data moved, with tests → course of the scene as a pure part, with tests → seats from the catalogue → 3D view with two halves → page →
+looked at and measured → review → commit. Found on the way: from north-north-east (24°) with 4.5 m between the floors one sees the most people *and* the blinds on the west
+side from inside; so the blinds need no camera trip.
 
 ## Review notes
 
@@ -179,3 +183,10 @@ Checked as a draft on 2026-12-19 by Codex (GPT-6.3-Astra, reasoning high, read-o
 model, visitor, rules) with one sceptic each. The first draft began with one beautiful floor and looked in from the north with the ceilings on. Changed: the rough scene
 comes first, floors apart, the room shows the heat, visible pictures for blinds, air and light, thermometer and cooling symbols back on the page, times and pause, places for
 seats and blinds, complete data for the calculation, nothing in `public/`, slide show for slow computers, memory limit, night and smoke dropped.
+
+**Step 1** was reviewed on 2026-12-20 by Codex (GPT-6.3-Astra, reasoning high, read-only) and by one agent that played the page in a browser. Taken in: a blind that stood
+inside the building and hid people; a touch or an early drag no longer leaves the building half open or the camera on the roof; pause at any time, and it stops
+the camera, too; clock and counter wait for the picture on slow computers, which start the slide show only below 20 pictures a second; the arrows are red
+whenever it is warmer outside than inside; the closed building at the start; the message when the 3D view stops; tablets and phones; stricter counting of visible people;
+tests for figures, walls and the replay. Codex's suggestions on style: the scene's numbers are an export of their own now; one shared clock is in place.
+

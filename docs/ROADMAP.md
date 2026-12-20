@@ -168,6 +168,19 @@ Result: closing more than half of the floor hours saves the rule 16% of the elec
 
 Done when: the comparison shows energy and comfort next to the numbers from step 6, with the assumptions explained.
 
+## Step 10 – The building manager (in progress)
+
+Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-19-cooling-breakdown-3d.md`
+
+Q found the app hard to understand: what the AI does, what one can do, how to tell good from bad. New direction: something breaks, somebody acts, and one sees next
+to it what happens when nobody does.
+
+- ✅ A 2D trial of one event (two of five cooling units stop). Q understood it; it is in the history of the branch, not in the code.
+- ✅ The whole scene in 3D with simple shapes (`scene.html`, only in `npm run dev`). Scripted, no AI.
+- Stop 1 (Q): does one understand it, is the view right? Five people who do not know the project; a laptop without a graphics card; when does the AI's own test come?
+- One floor in full quality, made in Blender. Stop 2 (Q): is it worth doing for all floors?
+- All floors in this quality. Then Q decides what becomes of the page.
+
 ## Later / optional
 
 - Look and feel. Done: night mode as a day–night cycle (real sun position for Amsterdam in `src/viewer/sun.ts`,

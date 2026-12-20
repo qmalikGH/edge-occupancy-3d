@@ -57,6 +57,7 @@ npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, s
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
 npm run generate    # writes the Parquet tables, meta.json and run-figures.json to public/data/ (git-ignored, deterministic)
 npm run energy      # rewrites public/energy.json from the recordings (free, half a minute); after every change of the climate assumptions
+npm run scene       # rewrites src/scene/day.json from the simulation (who sits where in scene.html; a test compares it)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 npm run operate -- --trial | --record [--disturbances]   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
 ```
@@ -89,6 +90,9 @@ src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (th
                    labels.ts (floor labels in the exploded view, pure geometry) · heatView.ts, heat.ts (temperature view and its colour scale)
 src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
                    src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, Temperature, CalculationPanel, EnergyExplained, format) · src/styles.css
+scene.html         the scene "the cooling breaks down" in two 3D buildings (docs/specs/2026-12-19-cooling-breakdown-3d.md); only in `npm run dev`, not in the build
+src/scene/         model.ts (the calculation) · story.ts (clock and decisions, pure) · seats.ts (who sits where) · SceneView.ts, shapes.ts (three.js) ·
+                   page.ts, scene.css · day.json (from tools/scene.ts)
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
