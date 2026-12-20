@@ -120,10 +120,12 @@ A second, smaller viewer, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involv
 
 - One canvas behind both halves, one camera, one post-processing chain of the size of one half. `draw` renders twice, with viewport and scissor at the place of
   each half's `.stage` element; so side by side or stacked is only CSS. Both stages must have the same size.
-- What differs between the halves (room plates, people, blinds, arrows, cooling units) exists twice; `Half.objects` is switched on for its half only. Building, desks
+- What differs between the halves (room plates, people, blinds, bands of warm air, cooling units) exists twice; `Half.objects` is switched on for its half only. Building, desks
   and surroundings are shared.
 - It starts as the closed model. When it opens, facades, glass, ceilings and the atrium go (`shell`) and the floors glide apart; the roof parts belong to the storey above. The rooms are own plates from the catalogue's
   outlines: they carry the message (pale = lit, darker = 60% light, orange = warm, red stripes = above 26°).
+- Warm air (`air.ts`): one silky band per storey, three storeys for half of the usual air, six for the usual amount, nine with open windows. They cross the facade that
+  faces the camera and leads across the picture, and turn about their length towards the camera. Not red, which means "too hot"; no particles.
 - Outer walls are seen from inside only (single-sided planes), as a backdrop with window and blind, so they never hide people. `seats.ts › outerWalls` picks them
   by direction *and* size: an inner side between two wings faces the same way as an outer one.
 - Shadows are redrawn only when the sun has moved ten minutes or the floors move, once for both halves: what casts one has the same shape in both. Blinds and people

@@ -76,7 +76,7 @@ function show(): void {
     write(gauge.querySelector('b') as HTMLElement, `${average.toFixed(1)}°`);
     mercury.style.height = `${(share(average) * 100).toFixed(1)}%`;
     mercury.style.background = average > TOO_HOT ? '#d31414' : average > 24.8 ? '#f59e0b' : '#3b82f6';
-    write($(`${side}-air`), m.air === 1 ? 'Outside air' : m.air < 1 ? 'Outside air: half' : 'Outside air: windows open');
+    write($(`${side}-air`), m.air === 1 ? 'Hot air coming in' : m.air < 1 ? 'Half as much hot air' : 'Even more hot air');
     [...$(`${side}-units`).querySelectorAll('i')].forEach((u, i) => {
       const off = broken && i >= UNITS.left;
       u.classList.toggle('off', off);

@@ -49,7 +49,7 @@ glow. What it lacks is life and material: desks are coloured blocks, there are n
 
 ### Step 1: the whole scene, rough
 
-Today's building twice, people as simple shapes at their real desks, the trial's calculation, clock, sentences and result. Plain planes for blinds, arrows for
+Today's building twice, people as simple shapes at their real desks, the trial's calculation, clock, sentences and result. Plain planes for blinds, simple bands for
 air, boxes for cooling units. Nothing from Blender yet.
 
 **Stop 1. Q looks at it and decides:** does one understand it in 3D, and is the view right? If he likes, five people who do not know the project look at it,
@@ -85,7 +85,9 @@ A hot day. Two identical office buildings.                     Simulated · scri
 3. **Three decisions,** 5, 15 and 25 minutes after the failure, each with time, sentence and reason, and each with a picture one can see by day:
    - *Blinds:* they come down on the west side. On the other sides they are already down in both buildings, and from 12:45 on the automatic ones are down in
      the west on the right, too. The page says so, as in the trial.
-   - *Less air:* large arrows marked "Outside air" at each building, as thick as the amount, red when it is warmer outside. They also show the open windows.
+   - *Less air:* calm orange bands with fine streamlines cross the facade, one per storey: three storeys for half of the air, six for the usual amount, nine with open
+     windows; marked "Hot air coming in" and "Half as much hot air". (At stop 1 Q asked what the first version, large arrows beside the building, meant, and
+     found the second, red streaks, ugly. The third was chosen from three looks with advice from Codex.)
    - *Light to 60%:* the rooms change to a clearly darker colour, as in the trial. Real lamps in daylight would show nothing.
 4. **The clock runs on** to 16:00, and the rooms turn red one after the other.
 5. **The result** with bars, always calculated from the run just seen, for "this simplified day": "People spent 94% less time in overheated rooms" (94%,

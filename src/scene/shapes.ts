@@ -67,12 +67,6 @@ export const slats = () => pattern(64, 16, (g) => {
   g.fillRect(0, 11, 64, 5);
 });
 
-/** A flat arrow, 14 m long, pointing along +x. */
-export function arrowGeometry(): THREE.BufferGeometry {
-  const shape = new THREE.Shape([[0, -1], [9, -1], [9, -2.4], [14, 0], [9, 2.4], [9, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth: 0.8, bevelEnabled: false }).translate(0, 0, -0.4);
-}
-
 export interface CoolingUnit {
   object: THREE.Group;
   box: THREE.MeshStandardMaterial;

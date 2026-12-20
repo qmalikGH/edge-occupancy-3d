@@ -13,9 +13,10 @@ import type { Manifest } from '../data/types';
 import { Backdrop, createPost, type Post } from '../viewer/look';
 import { FrameProbe, PROBE } from '../viewer/quality';
 import { daylight, sunPosition } from '../viewer/sun';
-import { DATE, DESKS, isTooHot, mean, type Moment, UNITS, WINGS } from './model';
-import { outerWalls, type Seat, seats, wingOf } from './seats';
-import { arrowGeometry, type CoolingUnit, coolingUnit, deskMatrix, figureGeometry, slats, stripes, toThree } from './shapes';
+import { AIR_LEVELS, BAND, bandGeometry, bandMaterial, bandsAt } from './air';
+import { DATE, DESKS, isTooHot, type Moment, UNITS, WINGS } from './model';
+import { outerWalls, type Seat, seats, type Wall, wingOf } from './seats';
+import { type CoolingUnit, coolingUnit, deskMatrix, figureGeometry, slats, stripes, toThree } from './shapes';
 import type { Side } from './story';
 
 const SIDES = ['left', 'right'] as const;
@@ -59,12 +60,12 @@ interface Half {
   objects: THREE.Object3D[];
   rooms: Room[];
   people: { mesh: THREE.InstancedMesh; wings: number[] }[];
-  arrows: THREE.Mesh[];
-  arrowColour: THREE.MeshStandardMaterial;
+  /** The bands of warm air, per storey on which they are drawn. */
+  air: { mesh: THREE.InstancedMesh; there: THREE.InstancedBufferAttribute; y: number }[];
   units: CoolingUnit[];
   /** How lit the rooms are (0 … 1) and the amount of outside air: both glide. */
   light: number;
-  air: number;
+  amount: number;
   moment: Moment | null;
   broken: boolean;
 }
@@ -117,8 +118,13 @@ export class SceneView {
   private slides = false;
   private lastDraw = { at: 0, took: 0 };
   private last = 0;
-  /** Where the arrows are on their way towards the building, 0 … 1. */
-  private blow = 0.5;
+  /** Walls the air can come in through, per storey, and the direction it comes from now (degrees from north). */
+  private airWalls = new Map<number, Wall[]>();
+  private airFrom = -1;
+  private jump = false;
+  private band = { geometry: bandGeometry(), material: bandMaterial() };
+  /** The way across the bands in the last picture: it must not flip while the building is turned. */
+  private airAcross = new THREE.Vector3(0, 1, 0);
   private minute = 0;
   private sunMinute = -1;
   private stopped = false;
@@ -154,7 +160,7 @@ export class SceneView {
     this.scene.add(this.sun, this.sun.target);
 
     const half = (): Half => ({
-      objects: [], rooms: [], people: [], arrows: [], arrowColour: new THREE.MeshStandardMaterial({ roughness: 0.6 }), units: [], light: 1, air: 1, moment: null, broken: false,
+      objects: [], rooms: [], people: [], air: [], units: [], light: 1, amount: 1, moment: null, broken: false,
     });
     this.halves = { left: half(), right: half() };
 
@@ -208,7 +214,7 @@ export class SceneView {
       WINGS.forEach((w) => this.addRoom(half, w, manifest));
       for (const level of office) this.addPeople(half, level, people.filter((s) => s.floor === level));
       this.addUnits(half);
-      this.addArrows(half);
+      for (const level of AIR_LEVELS) this.addAir(half, level, manifest);
     }
     this.resize();
     this.pose(this.goal());
@@ -329,22 +335,24 @@ export class SceneView {
     }
   }
 
-  private arrow = arrowGeometry();
-  /** Air from outside: three large arrows into the building, as thick as the amount. */
-  private addArrows(half: Half): void {
-    for (const share of [0.2, 0.5, 0.8]) {
-      const a = new THREE.Mesh(this.arrow, half.arrowColour);
-      a.userData.share = share;
-      this.scene.add(a);
-      half.objects.push(a);
-      half.arrows.push(a);
-    }
+  private addAir(half: Half, level: number, manifest: Manifest): void {
+    const floor = manifest.floors[level];
+    this.airWalls.set(level, WINGS.filter((w) => w.floor === level).flatMap((w) =>
+      outerWalls(floor?.wings.find((x) => x.wing === w.wing)?.outline ?? [], (floor?.zTop ?? 0) - (floor?.zBottom ?? 0), w.walls)));
+    const geometry = this.band.geometry.clone(), there = new THREE.InstancedBufferAttribute(new Float32Array(1), 1);
+    geometry.setAttribute('there', there);
+    const mesh = new THREE.InstancedMesh(geometry, this.band.material, 1);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    this.add(half, level, mesh);
+    half.air.push({ mesh, there, y: (this.zFloor.get(level) ?? 0) + BAND.above });
   }
 
   // ---- what is shown
 
   /** The minute on the clock and the step of the calculation both halves are in. `broken`: two units have stopped. */
   show(minute: number, moments: Record<Side, Moment>, broken: boolean): void {
+    if (minute < this.minute) this.jump = true; // a new run starts as it is, without gliding there from the end of the last one
     this.minute = minute;
     const c = new THREE.Color();
     for (const side of SIDES) {
@@ -369,11 +377,12 @@ export class SceneView {
   }
   private isOff = (half: Half, unit: number) => half.broken && unit >= UNITS.left;
 
-  /** What glides after a decision: blinds, light, amount of air; and the fans. Returns whether something still moves. */
+  /** What glides after a decision (to its end also in a pause, so that picture and label agree): blinds, light, amount of air; and the fans. Returns whether something still moves. */
   private glide(seconds: number): boolean {
-    if (this.paused) return false;
+    const run = this.band.material.uniforms.run;
+    if (run && this.playing && !this.still && !this.slides) run.value += seconds * 10; // m/s
     let moving = false;
-    const k = this.still || this.slides ? 1 : Math.min(1, seconds * 2.4);
+    const k = this.still || this.slides || this.jump ? 1 : Math.min(1, seconds * 2.4);
     const to = (from: number, goal: number) => {
       if (Math.abs(goal - from) < 0.004) return goal;
       moving = true;
@@ -383,7 +392,7 @@ export class SceneView {
       const half = this.halves[side], m = half.moment;
       if (!m) continue;
       half.light = to(half.light, m.light < 1 ? 0 : 1);
-      half.air = to(half.air, m.air);
+      half.amount = to(half.amount, m.air);
       half.rooms.forEach((r, i) => {
         r.shade = to(r.shade, m.blinds[i] ? 1 : 0);
         for (const b of r.blinds) b.scale.y = Math.max(0.001, r.shade);
@@ -392,13 +401,9 @@ export class SceneView {
         r.calm.color.copy(ROOM_DIM).lerp(ROOM_LIT, half.light).lerp(ROOM_WARM, 0.75 * warmth(t));
         r.hot.color.setScalar(THREE.MathUtils.lerp(0.82, 1, half.light));
       });
-      half.arrowColour.color.set(m.outside > mean(m) ? '#ef4444' : '#3b82f6'); // red: warmer than inside
-      for (const a of half.arrows) a.scale.y = 0.1 + half.air * 1.7;
-      if (this.playing && !this.still && !this.slides) {
-        half.units.forEach((u, i) => { if (!this.isOff(half, i)) u.fan.rotation.y += seconds * 7; });
-        this.blow = (this.blow + seconds * 0.5) % 1;
-      }
+      if (this.playing && !this.still && !this.slides) half.units.forEach((u, i) => { if (!this.isOff(half, i)) u.fan.rotation.y += seconds * 7; });
     }
+    this.jump = false;
     return moving;
   }
 
@@ -576,7 +581,7 @@ export class SceneView {
       this.post.setMood(d, false, false);
       this.renderer.shadowMap.needsUpdate = true;
     }
-    this.placeArrows();
+    this.placeAir();
     const box = this.container.getBoundingClientRect();
     this.renderer.setRenderTarget(null);
     this.renderer.setScissorTest(false);
@@ -592,16 +597,37 @@ export class SceneView {
     }
   }
 
-  /** The arrows stand at the right edge of the picture and point at the building, however it is turned. */
-  private placeArrows(): void {
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const turned = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI));
-    for (const side of SIDES) {
-      for (const a of this.halves[side].arrows) {
-        a.position.set(-2, this.floor === null && this.opened > 0 ? 4 + (a.userData.share as number) * this.height(this.opened) : -500, 8).addScaledVector(right, 66 - 5 * this.blow);
-        a.quaternion.copy(turned);
+  /**
+   * The bands cross the facade that shows best how something comes in from the side: it faces the camera a little and leads across the
+   * picture. They are turned about their length towards the camera, so they never become a line.
+   */
+  private placeAir(): void {
+    const look = new THREE.Vector3(0, 0, 1).applyQuaternion(this.camera.quaternion), right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const out = (w: Wall) => toThree(Math.sin(rad(w.azimuth)), Math.cos(rad(w.azimuth)), 0);
+    const fits = (w: Wall) => Math.abs(out(w).dot(right)) + (out(w).dot(look) > 0.05 ? 1 : 0) + (Math.abs(w.azimuth - this.airFrom) < 2 ? 0.2 : 0);
+    const best = [...(this.airWalls.get(AIR_LEVELS[0]) ?? [])].sort((a, b) => fits(b) - fits(a))[0];
+    if (best) this.airFrom = best.azimuth;
+    const m = new THREE.Matrix4(), y = new THREE.Vector3();
+    const amounts = { left: bandsAt(this.halves.left.amount), right: bandsAt(this.halves.right.amount) };
+    AIR_LEVELS.forEach((level, k) => {
+      const wall = this.airWalls.get(level)?.find((w) => Math.abs(w.azimuth - this.airFrom) < 2);
+      const z = wall ? out(wall) : look; // the geometry goes in along −z
+      const x = new THREE.Vector3().crossVectors(look, z).normalize();
+      if (x.dot(this.airAcross) < 0) x.negate();
+      if (k === 0) this.airAcross.copy(x);
+      y.crossVectors(z, x);
+      m.makeBasis(x.multiplyScalar(BAND.width), y, z.clone().multiplyScalar(BAND.out + BAND.in));
+      for (const side of SIDES) {
+        const half = this.halves[side], air = half.air[k];
+        if (!air) continue;
+        if (wall) m.setPosition(toThree((wall.from[0] + wall.to[0]) / 2, (wall.from[1] + wall.to[1]) / 2, air.y).addScaledVector(z, (BAND.out - BAND.in) / 2));
+        air.mesh.setMatrixAt(0, m);
+        const there = wall && this.floor === null ? (amounts[side][k] ?? 0) * this.opened : 0; // not with one floor open: there the number would mislead
+        air.there.setX(0, there);
+        air.mesh.scale.setScalar(there > 0 ? 1 : 0);
+        air.mesh.instanceMatrix.needsUpdate = air.there.needsUpdate = true;
       }
-    }
+    });
   }
 
   /** Right after loading: ambient occlusion off if that is too slow, then less sharp, then single pictures. */
@@ -654,7 +680,7 @@ export class SceneView {
     const target = new THREE.WebGLRenderTarget(w, h);
     const half = this.halves.left, undo: (() => void)[] = [];
     for (const s of SIDES) for (const o of this.halves[s].objects) o.visible = s === 'left';
-    for (const a of half.arrows) a.visible = false;
+    for (const a of half.air) a.mesh.visible = false;
     const people = new Set<THREE.Object3D>(half.people.map((p) => p.mesh));
     const black = new THREE.MeshBasicMaterial({ color: '#000000' });
     this.scene.traverse((o) => {
