@@ -76,6 +76,26 @@ describe('the clock before anybody touches anything', () => {
     expect(early.on.size).toBe(0);
   });
 
+  it('shows nothing by itself either after a touch while the clock is still running, or before it has started', () => {
+    for (const at of [0, COURSE.settle + 1]) {
+      const c = new Course();
+      run(c, at);
+      c.touch();
+      run(c, COURSE.settle + COURSE.intro + 3 * COURSE.idle);
+      expect([c.minute, c.on.size]).toEqual([REST, 0]);
+    }
+  });
+
+  it('can start at rest, and then still shows what a manager would do', () => {
+    const c = new Course();
+    c.skipIntro();
+    expect([c.phase, c.minute]).toEqual(['rest', REST]);
+    run(c, COURSE.idle + 0.2);
+    expect([...c.on]).toEqual(['blinds']);
+    c.skipIntro();
+    expect(c.phase).toBe('demo');
+  });
+
   it('jumps to 14:00 when somebody switches while it is still running', () => {
     const c = new Course();
     run(c, 1);

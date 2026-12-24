@@ -354,13 +354,15 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <div>
-          <h1>Edge Occupancy 3D</h1>
-          <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
-        </div>
-        <a className="back" href="./">← The cooling failure</a>
-        <div className="badge" title={manifest.note}>
-          Simulated data · not affiliated with the building’s owner or tenants
+        <div className="top-row">
+          <div>
+            <h1>Edge Occupancy 3D</h1>
+            <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
+          </div>
+          <a className="back" href="./">← The cooling failure</a>
+          <div className="badge" title={manifest.note}>
+            Simulated data · not affiliated with the building’s owner or tenants
+          </div>
         </div>
         {headline && <p className="headline">{headline}</p>}
       </header>

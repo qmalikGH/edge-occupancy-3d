@@ -24,6 +24,8 @@ let yours: Day = nobody;
 /** The switches that `yours` was worked out for. */
 let drawn: ReadonlySet<Decision> | null = null;
 let view: SceneView | null = null;
+/** The still picture stands in for the 3D view. It does not move: it shows 14:00 if nobody reacts. */
+let flat = false;
 /** The clock may run: the building, or the still picture in its place, is there. */
 let ready = false;
 /** The floor being looked at. */
@@ -68,7 +70,7 @@ function render(): void {
   recalculate();
   const minute = course.minute, mine = momentAt(yours, minute), theirs = momentAt(nobody, minute), clock = clockText(mine.minute);
   write($('clock'), clock);
-  write($('facts-clock'), clock);
+  write($('facts-clock'), flat ? clockText(REST) : clock);
   write(number('yours'), num(mine.hot));
   write(number('nobody'), num(theirs.hot));
   write($('yours').querySelector('span') as Element, whose());
@@ -185,11 +187,13 @@ function hint(): void {
 
 /** The still picture instead of the 3D view. Switches, numbers and curve go on. */
 function goFlat(why: string): void {
+  if (flat) return; // the first reason stays
+  flat = true;
   view = null;
   floorShown = null;
   ready = true;
   $('stage').classList.remove('floor');
-  if (course.phase === 'intro') course.seek(REST);
+  course.skipIntro();
   const stage = $('stage');
   stage.querySelector('canvas')?.remove(); // a lost one shows the browser's error sign
   stage.style.backgroundImage = `url(${stillUrl})`;
@@ -219,6 +223,7 @@ async function start(): Promise<void> {
     const manifest = parseManifest(await fetch(`${base}manifest.json`).then((r) => r.json()).catch((e: Error) => { throw new LoadError(e.message); }));
     v.show(course.minute, momentAt(yours, course.minute));
     await v.load(`${base}edge.glb`, manifest).catch((e: Error) => { throw new LoadError(e.message); });
+    if (flat) return; // the 3D view was lost while the building was loading
     view = v;
     $('status').hidden = true;
     hint();

@@ -50,6 +50,8 @@ export class Course {
   demonstrated = false;
   private seconds = 0;
   private shown = 0;
+  /** The visitor has done something: nothing happens by itself any more. */
+  private touched = false;
 
   /** `still`: the visitor wants no movement; the view starts at 14:00 and nothing happens by itself. */
   constructor(private still = false) {
@@ -70,7 +72,7 @@ export class Course {
       const x = Math.min(1, this.seconds / COURSE.replay);
       this.minute = x === 1 ? END : BREAKS_AT + (END - BREAKS_AT) * x;
       if (x === 1) this.begin('yours');
-    } else if (this.phase === 'rest' && !this.still && this.seconds >= COURSE.idle) {
+    } else if (this.phase === 'rest' && !this.still && !this.touched && this.seconds >= COURSE.idle) {
       this.begin('demo');
       this.demonstrate();
     } else if (this.phase === 'demo' && this.seconds >= COURSE.between) {
@@ -79,9 +81,17 @@ export class Course {
     }
   }
 
-  /** The visitor has done something (anything): nothing happens by itself any more. A clock that runs goes on. */
+  /** The visitor has done something (anything, at any time): no demonstration any more. A clock that runs goes on. */
   touch(): void {
+    this.touched = true;
     if (this.phase === 'rest' || this.phase === 'demo') this.begin('yours');
+  }
+
+  /** The view is there at once (the still picture): no run from 10:00. */
+  skipIntro(): void {
+    if (this.phase !== 'intro') return;
+    this.minute = REST;
+    this.begin('rest');
   }
 
   switch(what: Decision): void {

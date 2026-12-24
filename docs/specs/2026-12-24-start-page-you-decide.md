@@ -142,4 +142,32 @@ calculation: the word AI is not used for anything on the start page except to sa
 
 ## Review notes
 
-Filled in by `/review-branch`: findings, what was refuted, fixed and left, and why.
+2026-12-24, on commit e0bc0d3: three agents that saw only the spec and the diff (spec and rules, bug hunt, texts and use), then one more that tried
+to refute each finding. 16 findings and one the refuter added: 15 confirmed, 2 refuted. Typecheck, tests and build were green before and after.
+
+Fixed (wrong behaviour or a "Done when" item not met):
+
+- A tap or key while the clock still ran was forgotten, and the demonstration came all the same (`choices.ts`).
+- 3D lost while the building loaded: the finished load replaced the fallback's message and put a second label on the still picture (`page.ts`).
+- Without 3D the demonstration never ran (`page.ts`; added by the refuter).
+- Without 3D "The building shows …" followed the slider although the picture stays at 14:00.
+- Phones: the keyboard focus on the switches was cut off by the frame; nothing said what the stripes mean.
+- Tablets: the first switch moved the switches down by 21 to 44 px.
+- `explore.html` between 861 and 1000 px: the notice had moved to a row of its own. Marked optional by its reviewer, fixed because the spec says the
+  page otherwise looks as before.
+
+Left, optional:
+
+- In short windows from 761 px wide (853 × 533, a phone held sideways) the building is small or below the fold.
+- After "Reset" and "Whole building" the keyboard focus falls back to the page.
+- Screen readers hear the line under the numbers, not the numbers themselves, and on desktop not "One possible answer".
+- The sentence on `explore.html` does not say that "better" means fewer people without a desk (the AI needs fewer open floor hours and less
+  electricity). Its wording is this spec's; changing it is Q's call.
+- On a phone the word "people" and the building's name are missing from the first screen.
+- The track of a switch that is off has 1.7:1 contrast. With reduced motion "Play the day" jumps to 16:00, on purpose.
+- A comment in `kit.ts` still speaks of two halves.
+
+Refuted:
+
+- "The first tap after the demonstration turns Blinds off": it is visibly on, and the spec says the demonstration leaves the switches as they are.
+- "No test says it is warmer outside than in": `model.test.ts` does, for the minutes of the decision; the refuter checked all combinations.

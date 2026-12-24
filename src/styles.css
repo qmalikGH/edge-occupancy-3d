@@ -9,12 +9,12 @@ body { background: var(--bg); }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 .app { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; height: 100%; }
-.top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
-  padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top { grid-column: 1 / -1; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .top h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
 .top .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .top .back { margin-right: auto; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.top .headline { flex-basis: 100%; margin: 0; font-size: 14px; font-weight: 600; }
+.top .headline { margin: 6px 0 0; font-size: 14px; font-weight: 600; }
 .badge { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; white-space: nowrap; }
 
 .stage { position: relative; min-height: 0; overflow: hidden; }
@@ -241,8 +241,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
   .side-body, .side section.grow { flex: none; min-height: 0; overflow: visible; } /* the page scrolls, not the panel */
-  .top { flex-wrap: wrap; gap: 4px 16px; padding: 10px 14px; }
-  .top > div:first-child { flex-basis: 100%; }
+  .top { padding: 10px 14px; }
+  .top-row { flex-wrap: wrap; gap: 4px 16px; }
+  .top-row > div:first-child { flex-basis: 100%; }
   .badge { padding: 4px 10px; border-radius: 10px; white-space: normal; }
   /* Phones: the 3D view gets its own block, legend and time panel sit below it instead of on top. */
   .app > * { min-width: 0; }

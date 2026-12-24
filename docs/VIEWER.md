@@ -148,7 +148,7 @@ many people are too hot with the choice and if nobody reacts.
 - Keyboard: on the building, left and right turn it, up or down opens the top floor and then goes through the floors, Enter goes from one group of
   desks to the next, Escape one step back. A click on a floor flies there.
 - Without WebGL, or when the 3D view is lost, `page.ts › goFlat` shows `assets/still.webp` (the stage at 14:00 if nobody reacts, with its label, on a
-  transparent ground). Switches, numbers and curve go on. Redo it when the look changes.
+  transparent ground). Switches, numbers, curve and the demonstration go on. Redo it when the look changes.
 - In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__step(seconds)`, `__course`.
 
 ### The floor looked at (`NearFloor.ts`)

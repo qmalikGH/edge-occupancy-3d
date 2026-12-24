@@ -175,6 +175,7 @@ footer span { display: block; }
   .legend { margin: 0 0 2px; }
   /* Keep their room: the building must not change its size at the first switch. */
   .whole-day[hidden], .demonstrated[hidden] { display: block !important; visibility: hidden; }
+  .whole-day { min-height: 2.9em; } /* two lines: an empty line has no height */
 }
 
 /* Phone: question, numbers, building and the four switches on one screen. */
@@ -203,17 +204,19 @@ footer span { display: block; }
   .numbers span::before { width: 12px; }
   .legend { grid-area: legend; justify-self: end; width: 96px; margin-top: 3px; font-size: 10px; }
   .legend i { height: 6px; }
-  .legend .striped { display: none; }
   .whole-day { grid-area: day; max-width: none; min-height: 18px; margin-top: 3px; font-size: 12px; }
   .whole-day[hidden] { display: block !important; visibility: hidden; }
   .floorline { grid-area: floor; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 13px; }
   .hint { grid-area: hint; display: none; }
   .hint.flat { display: block; max-width: none; margin-top: 4px; }
-  .view { flex: none; height: clamp(230px, calc(100vh - 372px), 540px); height: clamp(230px, calc(100dvh - 372px), 540px); margin: 0 -14px; }
+  .view { flex: none; height: clamp(230px, calc(100vh - 386px), 540px); height: clamp(230px, calc(100dvh - 386px), 540px); margin: 0 -14px; }
   .flag { padding: 2px 9px; font-size: 11px; }
   .measures { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 4px; overflow: hidden; border: 1px solid var(--rule); border-radius: 12px; background: var(--rule); }
   .measures li, .measures li:last-child { display: flex; border: 0; background: var(--ground); }
   .measures button { grid-template-columns: 1fr 40px; grid-template-areas: 'name knob'; column-gap: 8px; min-height: 52px; margin: 0; padding: 7px 10px; border-radius: 0; }
+  /* The cells are cut at the frame: the focus ring goes inside, light on a switch that is on. */
+  .measures button:focus-visible { outline-offset: -4px; }
+  .measures button[aria-checked='true']:focus-visible { outline-color: #9cc0ff; }
   .measures svg, .measures .why { display: none; }
   .measures .name { font-size: 14px; }
   .timeline { gap: 10px; padding-top: 8px; }
