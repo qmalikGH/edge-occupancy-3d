@@ -25,6 +25,12 @@ export function sumFigures(days: readonly Totals[]): Totals {
   }), { openFloorHours: 0, moved: 0, withoutDesk: 0 });
 }
 
+/** Each recording added up over its days: one sum per recording number. */
+export function recordingSums(recorded: Record<string, readonly { figures: Totals }[]>): Totals[] {
+  const days = Object.values(recorded);
+  return (days[0] ?? []).map((_, n) => sumFigures(days.flatMap((day) => day[n]?.figures ?? [])));
+}
+
 /** Lowest and highest value. Null when all are equal (or there are none): nothing to show. */
 export function spread(values: readonly number[]): { min: number; max: number } | null {
   const min = Math.min(...values), max = Math.max(...values);

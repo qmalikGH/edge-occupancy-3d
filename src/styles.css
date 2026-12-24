@@ -9,11 +9,12 @@ body { background: var(--bg); }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 .app { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; height: 100%; }
-.top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+.top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
   padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
 .top .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .top .back { margin-right: auto; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.top .headline { flex-basis: 100%; margin: 0; font-size: 14px; font-weight: 600; }
 .badge { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; white-space: nowrap; }
 
 .stage { position: relative; min-height: 0; overflow: hidden; }

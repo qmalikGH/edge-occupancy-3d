@@ -1,9 +1,9 @@
 # Edge Occupancy 3D
 
-A hot day, two identical office buildings, two cooling units break down. In one building somebody reacts, in the other nobody does. Then: the full
-simulation behind it, an interactive 3D view of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
+A hot day in an office building: two cooling units just failed. What would you do? Then: the full simulation behind it, an interactive 3D view of
+**simulated** workplace occupancy in a model of The Edge, Amsterdam.
 
-![Two identical buildings at 14:10: calm where somebody reacts, almost everywhere too hot where nobody does](docs/screenshot-start.png)
+![The start page: the building in 3D at 14:00, most floors too hot, with four switches beside it](docs/screenshot-start.png)
 
 ![The model at night: lit windows, street lamps, moonlight](docs/screenshot-night.png)
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
@@ -13,17 +13,19 @@ simulation behind it, an interactive 3D view of **simulated** workplace occupanc
 > layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
-## The start page: the cooling breaks down
+## The start page: what would you do?
 
-- The story plays by itself; "Break 2 of 5 cooling units" starts it at once. On the left three simple decisions follow within half an hour (blinds down, half as much hot
-  air from outside, lights to 60%), on the right nobody does anything. Both buildings have the same 1,120 people, the same sun and the same broken cooling.
-- A room above 26° turns red, with stripes. The number above each building counts the people in such rooms. At the end: over 90% less time in overheated rooms, and what would have
-  happened if somebody had opened the windows instead.
-- Look inside any of the 13 office floors, with the menu or a click, and go as close as a desk. Arrow keys turn the building and change the floor, Enter goes from one
-  group of desks to the next, Escape back.
-- It is **scripted and simplified**: one chosen day, invented numbers, a small calculation (`src/scene/model.ts`). It shows no AI and proves nothing about one.
+- Two of five cooling units fail at 10:00. Four switches: blinds down, less hot air from outside, lights dimmed, windows open. One building shows in 3D
+  which floors get too hot (above 26°: orange to red, with stripes); a number and a curve say how many of the 1,120 people are too hot, with your choice
+  and if nobody reacts. All three good measures together: 95% less time in overheated rooms over the day. Open windows make it worse.
+- The curve is also the time control. "Play the day" runs from the failure to 16:00. If nobody touches anything for 8 seconds, the page shows one
+  possible answer.
+- Look inside any of the 13 office floors with a click, and go as close as a desk. Arrow keys turn the building and change the floor, Enter goes from
+  one group of desks to the next, Escape back.
+- It is **scripted and simplified**: one chosen day, invented numbers, a small calculation (`src/scene/model.ts`). It shows no AI and proves nothing
+  about one.
 
-"Explore the full simulation" leads to everything below, at `explore.html`.
+"The full simulation" leads to everything below, at `explore.html`.
 
 ## The full simulation
 
@@ -326,7 +328,7 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
 | Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| Start page | `index.html`, `src/scene/`, `model/Skripte/build_kit.py` | The scene: calculation, course of the story, two halves drawn by one three.js renderer; people, furniture and the light on the floors made in Blender |
+| Start page | `index.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
 | UI of the full simulation | `explore.html`, `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Link previews | `src/legal/preview.ts` | Address and picture of each page |

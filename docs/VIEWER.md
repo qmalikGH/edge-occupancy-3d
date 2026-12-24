@@ -116,54 +116,57 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 
 ## The start page (`index.html`, `src/scene/`)
 
-Everything above is about the viewer of the app (`explore.html`). This is a second, smaller one, `src/scene/SceneView.ts`; `EdgeScene.ts` is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`.
+Everything above is about the viewer of the app (`explore.html`). The start page has a second, smaller one, `src/scene/SceneView.ts`; `EdgeScene.ts`
+is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`. Spec: `docs/specs/2026-12-24-start-page-you-decide.md`.
 
-- One canvas behind both halves, one camera, one post-processing chain of the size of one half. `draw` renders twice, with viewport and scissor at the place of
-  each half's `.stage` element; so side by side or stacked is only CSS. Both stages must have the same size.
-- What differs between the halves exists twice (people, blinds, bands of warm air, cooling units) or is set right before its half is drawn (`prepare(side)`: lamps, heat).
-  Building, furniture and surroundings are shared.
-- It starts as the closed model. When it opens, facades, glass, ceilings and the atrium go (`shell`) and the floors glide apart; the roof parts belong to the storey above.
-- `FarFloor.ts` is a floor in the whole building: the same rooms, desks and people as from close by (`placements.ts`), with the simple parts `Far_*` of the kit. Its
-  ground is paler than from close by, so that only heat is a strong colour, and gets darker with less light, because one cannot see the lamps from there.
-- `ground.ts` builds ground and walls for both versions. Everything of one material on a floor is one mesh (six for the walls): as single parts they cost half of every picture.
-- The cooling units stand in front on the roof of the east wing; the ones that stop get dark, with a red cross; the crosses face
-  the camera, and from far away they meet in one large one (`raiseCrosses`).
-- Warm air (`air.ts`): one silky band per storey, three storeys for half of the usual air, six for the usual amount, nine with open windows. They cross the facade that
-  faces the camera and leads across the picture, and turn about their length towards the camera. Not red, which means "too hot"; no particles.
-- Posts, heads, panes and blinds of an outer wall are there only while one looks at them from inside (`ground.ts › turn`), so they never hide people. `walls.ts › outerWalls` picks them
-  by direction *and* size: an inner side between two wings faces the same way as an outer one.
-- Shadows are redrawn only when the sun has moved ten minutes or the floors move, once for both halves: what casts one has the same shape in both. Blinds and the simple
-  people cast none; if that changes, each half needs a shadow map of its own.
-- There is one loop, in `page.ts`: clock and counters first, then `SceneView.frame`, so both appear together. Frame times are measured again when the building has opened
-  and when a floor is there. A camera on its way arrives even if the visitor turns the building meanwhile.
-- Camera, gliding and the story use the same small time steps, so a pause or a hidden tab stops all of them together. The visitor gets the camera by dragging or zooming,
-  not by a click; on phones a finger going up or down scrolls the page.
-- Slow computers: ambient occlusion off, pixel ratio 1, then, below 20 pictures a second, single pictures. With software rendering one takes about 1 s
-  at 1440 × 900, about one a second or fewer is shown, and clock and counter wait for it (`due`), so they never contradict the picture.
-- Keyboard: the menu "Look inside" opens any floor; left and right turn the building, up and down change the floor, Enter goes from one group of desks to the next, Escape one step back.
-- Without WebGL, or when the 3D view is lost, `page.ts › goFlat` shows one still picture per half (`assets/still-left.webp`, `still-right.webp`, and `still-open.webp` for the left one with the windows open: screenshots of the stages
-  at 14:30 after a failure at 10:05, 693 × 565, without the labels). Clock, counters, sentences and result go on. Redo them when the look changes.
-- In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__scene.visiblePeople()`, `__step(seconds)`, `__story()`.
+The page is a question: two of five cooling units fail at 10:00, what would you do? Four switches (blinds, less warm outside air, lights, windows)
+work from 10:05; less air and windows exclude each other. One building shows the temperature at the time on the clock, a number and a curve say how
+many people are too hot with the choice and if nobody reacts.
+
+- **Modules.** `choices.ts` (pure): which switches are on, and the clock (the first view runs from 10:00 to 14:00, "Play the day" runs all of it, after
+  8 s without input three switches go on by themselves, once, marked "One possible answer"; with reduced motion nothing moves by itself). `model.ts`:
+  the calculation. `page.ts`: connects them with the page. `curve.ts`, `ramp.ts` (pure): the line in the chart and the colours. There is one loop, in
+  `page.ts`: clock and numbers first, then `SceneView.frame`, so both appear together.
+- **One canvas**, transparent, so the page's ground runs to the edges. Orthographic camera. The home pose is fitted to the corners of every storey's
+  outline (`home`, `fit`), with room above for the label; so the whole building is in the picture at every size.
+- **Model on paper.** Surroundings are removed by node name (`SURROUNDINGS`), materials of facade, glass, roof and furniture get pale, flat colours
+  (`PAPER`), and the building has a soft shadow drawn from its footprint. No tone mapping and no glow, so floors have the colours of `ramp.ts`. Nothing
+  in `edge.glb` or `manifest.json` changes.
+- **Temperature is the only strong colour** (`ramp.ts`): pale up to 25.5°, straw towards 26°, orange to dark red above, with stripes above 26° so
+  that it shows without colour (`ground.ts`; the legend has the same stripes). A floor never shows the other side of 26° than the count does.
+- **It starts as the closed model.** Then facades, glass, ceilings and the atrium go (`shell`) and the floors glide apart; the roof parts belong to the
+  storey above. `FarFloor.ts` is a floor in the whole building: the same rooms, desks and people as from close by (`placements.ts`), with the simple
+  parts `Far_*` of the kit. `ground.ts` builds ground and walls for both versions; everything of one material on a floor is one mesh.
+- The cooling units stand on the roof of the east wing; the two that stopped are dark, with a red cross that faces the camera (from far away one large
+  cross, `raiseCrosses`). The label "2 of 5 cooling units have failed" is HTML, above the roof, with a line down to them (`anchor`, `page.ts`).
+- Posts, heads, panes and blinds of an outer wall are there only while one looks at them from inside (`ground.ts › turn`), so they never hide people.
+  `walls.ts › outerWalls` picks them by direction *and* size: an inner side between two wings faces the same way as an outer one.
+- Shadows are redrawn only when the sun has moved ten minutes or the floors move. Blinds and the simple people cast none.
+- Frame times are measured when the building has loaded, when it has opened and when a floor is there. Slow computers: ambient occlusion off, pixel
+  ratio 1, then, below 20 pictures a second, single pictures; clock and numbers wait for them (`due`), so they never contradict the picture.
+- The visitor gets the camera by dragging or zooming, not by a click; on phones a finger going up or down scrolls the page.
+- Keyboard: on the building, left and right turn it, up or down opens the top floor and then goes through the floors, Enter goes from one group of
+  desks to the next, Escape one step back. A click on a floor flies there.
+- Without WebGL, or when the 3D view is lost, `page.ts › goFlat` shows `assets/still.webp` (the stage at 14:00 if nobody reacts, with its label, on a
+  transparent ground). Switches, numbers and curve go on. Redo it when the look changes.
+- In `npm run dev`: `__scene.capture()`, `__scene.frameTime()`, `__step(seconds)`, `__course`.
 
 ### The floor looked at (`NearFloor.ts`)
 
-Any of the 13 office floors, loaded when it is opened (about 100 kB of light per floor); until then, and without its files, the simple version stays. `setFloor(level)` closes the
-building below it (the model's facades) and shows it on top; a click on it looks at one place from close by. There is one at a time, the last one is freed.
+Any of the 13 office floors, loaded when it is opened (about 100 kB of light per floor); until then, and without its files, the simple version stays.
+`setFloor(level)` closes the building below it (the model's facades) and shows it on top; a click on it looks at one place from close by. There is
+one at a time, the last one is freed.
 
 - `placements.ts` says what stands where (chairs, lamps, windows, railings, meeting tables, plants). `npm run scene` writes the same list to
   `model/Daten/scene_floors.json`, and `model/Skripte/build_kit.py` calculates the soft light under exactly these things. Changed one? Run both.
-- `kit.glb`: things that look along −z and stand on y = 0. Materials called `Tint_*` are white and get a colour per person. A person is nine parts, each an
-  `InstancedMesh`; `people.ts` (pure) gives looks and poses, `NearFloor.move` places the parts. Left arms are mirrored geometry.
-- The floor's shader mixes oak and carpet (a mask drawn from the placements), multiplies by the light of the sky and adds that of the lamps (two grey pictures,
-  seen from above, corners in `BOUNDS`). Above 26° it turns red with stripes; that belongs to the wing, as everywhere.
-- Furniture exists once. `prepare(side)` sets lamps, heat, blinds and which people are visible before a half is drawn. Both halves use the same shadows:
-  the people sit at the same desks; arms, paper and slats, which differ, cast none. Only the shadow of a body that leans back from the heat is a few centimetres off.
-- Warm air comes in at one, two or three of three places along the walls (`air.ts › spotsAt`), in the same bands as on the whole building.
+- `kit.glb`: things that look along −z and stand on y = 0. Materials called `Tint_*` are white and get a colour per person. A person is nine parts, each
+  an `InstancedMesh`; `people.ts` (pure) gives looks and poses, `NearFloor.move` places the parts. Left arms are mirrored geometry.
+- The floor's ground is the colour of its temperature; the oak and carpet of the pictures only give it grain (a mask drawn from the placements), with
+  the light of the sky and of the lamps (two grey pictures, seen from above, corners in `BOUNDS`). Stripes above 26°, as everywhere.
 - `views.ts` says what is there in which view (pure, tested).
 - Phones get a shadow map of 2048 instead of 4096 pixels; the light pictures and the mask have one channel.
 - Windows have a parapet all round; posts, glass and slats appear only where one looks at them from inside.
 - The small light pictures of all floors are one sheet (`floors-sky.webp`, `floors-lamps.webp`; `ground.ts › placeInSheet`).
-- Frame: 3 to 5 ms for a floor, 5 to 7 ms for the whole building at 1440 × 900 (RTX 4070 SUPER), about 1 s with software rendering.
 
 ## Development helper
 
@@ -178,5 +181,5 @@ pixel ratio 1.5, scaled down, with one line of text at the bottom ("Simulated da
 3DBAG / OpenStreetMap credits, Inter). Redo it when the look of the night view changes; keep it under 300 kB so
 messengers show it.
 
-`public/og-start.jpg` (link preview of the start page, 1200×630): the page itself at that size at 14:10 after a failure at 10:05, with larger type, without buttons and
-labels, and with the notice and the credits in a line at the bottom. Below 300 kB, too (a test checks both).
+`public/og-start.jpg` (link preview of the start page, 1200×630): the page itself at that size at 14:00 with nobody reacting, as it opens. Below
+300 kB, too (a test checks both). Redo it, and `src/scene/assets/still.webp`, when the look of the start page changes.

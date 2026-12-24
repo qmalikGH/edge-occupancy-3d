@@ -17,9 +17,9 @@ const ONE = new THREE.Vector3(1, 1, 1);
 /** Where something stands: `y` metres above the floor, looking along its angle. */
 export const at = (s: Spot, y = 0) => new THREE.Matrix4().compose(toThree(s.x, s.y, y), new THREE.Quaternion().setFromAxisAngle(UP, -s.angle), ONE);
 
-/** 0 while it is fine, 1 just below 26°. */
-export const warmth = (t: number) => Math.max(0, Math.min(1, (t - 24.8) / 1.2));
 export const FLUSH = new THREE.Color('#e0452c'), RED = new THREE.Color('#c81e14');
+/** Blinds are grey: only temperature has a strong colour. */
+export const BLIND = '#8b95a5';
 const LAMP = new THREE.Color('#ffd9a0');
 
 /** A grey picture of light (one channel), or a pattern that repeats. */
@@ -41,7 +41,7 @@ export class Kit {
   readonly matte = this.lit(new THREE.MeshStandardMaterial({ roughness: 0.85 }));
   readonly sleek = this.lit(new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.45 }));
   readonly painted = this.lit(new THREE.MeshStandardMaterial({ roughness: 0.88, vertexColors: true }));
-  readonly slab = new THREE.MeshStandardMaterial({ color: '#d9d6cf', roughness: 0.9 });
+  readonly slab = new THREE.MeshStandardMaterial({ color: '#e9e7e3', roughness: 0.9 });
   readonly glass = new THREE.MeshStandardMaterial({ color: '#cfe8f2', roughness: 0.08, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   readonly pane = new THREE.MeshBasicMaterial({ color: '#dff1fb', transparent: true, opacity: 0.35, depthWrite: false });
   private materials = new Map<string, THREE.MeshStandardMaterial>();

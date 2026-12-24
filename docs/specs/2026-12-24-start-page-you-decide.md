@@ -1,6 +1,6 @@
 # The start page: you decide what happens when the cooling fails
 
-Status: approved by Q on 2026-12-24 (look A; design worked out with the impeccable skill) · Date: 2026-12-24 · Branch: `claude/sleepy-archimedes-2e4a1l`
+Status: implemented (approved by Q on 2026-12-24: look A, design worked out with the impeccable skill) · Date: 2026-12-24 · Branch: `claude/sleepy-archimedes-2e4a1l`
 
 ## Goal
 
@@ -84,7 +84,7 @@ shows it.
 Q approved on 2026-12-24 and asked to go straight on, with the design checked against the impeccable skill.
 
 **Design direction.** *Thesis:* one model of the building on which only heat has colour; no dashboard, no cards around a 3D view. *Own world:* a pale, cool ground
-that runs to the edges, the model almost white, near-black type (Archivo, using its width axis), one ramp from pale over straw to orange and red, striped above
+that runs to the edges, the model almost white, near-black type (Archivo), one ramp from pale over straw to orange and red, striped above
 26°, drawing-like labels with leader lines, thin rules instead of boxes, switches as a short schedule of measures with drawn symbols. *Story:* two units fail,
 heat spreads, you switch, the building answers. *First view:* headline and measures on the left, the building large on the right, a sentence with the number
 above it, the curve of the day below. *One authored motion:* the day running to 14:00 while the floors warm up.
@@ -100,19 +100,19 @@ above it, the curve of the day below. *One authored motion:* the day running to 
 
 Checks Claude can run itself, each with a pass/fail result:
 
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] At 1440 × 900, 1280 × 590 and 390 × 664: header, headline, numbers, the whole building and all four switches are on screen without scrolling, and no text
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass
+- [x] At 1440 × 900, 1280 × 590 and 390 × 664: header, headline, numbers, the whole building and all four switches are on screen without scrolling, and no text
       lies on the building (screenshots)
 - [ ] On a desktop the headline is there with the first paint and the view rests at 14:00 at most 6 s after the building has loaded
-- [ ] Each switch alone changes the colour of floors and the numbers, visibly in a screenshot; the numbers equal `model.day` for every allowed combination (test)
-- [ ] Adding a good measure never gives more time above 26°, opening the windows never less (test); windows and less air cannot both be on (test)
+- [x] Each switch alone changes the colour of floors and the numbers, visibly in a screenshot; the numbers equal `model.day` for every allowed combination (test)
+- [x] Adding a good measure never gives more time above 26°, opening the windows never less (test); windows and less air cannot both be on (test)
 - [ ] A tap on a switch shows in picture and numbers within 0.5 s (desktop graphics)
-- [ ] The demonstration starts after 8 s without input, stops at the first tap or key, and does not run with "reduced motion"
-- [ ] A floor above 26° can be told from one below in a grey version of the screenshot
-- [ ] Every control works with the keyboard and has a visible focus; nothing opens over the page
-- [ ] Without WebGL switches, numbers and curve work and the still picture shows
-- [ ] First visit, all files as transferred: at most 5 MB
-- [ ] The sentence on `explore.html` follows from the data (test with AI better, rule better, tie); with no recordings it is absent; otherwise the page looks
+- [x] The demonstration starts after 8 s without input, stops at the first tap or key, and does not run with "reduced motion"
+- [x] A floor above 26° can be told from one below in a grey version of the screenshot
+- [x] Every control works with the keyboard and has a visible focus; nothing opens over the page
+- [x] Without WebGL switches, numbers and curve work and the still picture shows
+- [x] First visit, all files as transferred: at most 5 MB
+- [x] The sentence on `explore.html` follows from the data (test with AI better, rule better, tie); with no recordings it is absent; otherwise the page looks
       as before (screenshots before and after)
 
 What Q looks at in the browser:
@@ -131,6 +131,14 @@ calculation: the word AI is not used for anything on the start page except to sa
 - Look: the pale architecture model of the sketch (proposed), or a dark page with a blue-to-red heat picture (shown to Q as well)?
 - The title of the link preview above.
 - Later, its own spec and its own money question: the AI takes the visitor's place on this page.
+
+## Where the build differs, and what was not measured
+
+- The four switches are a schedule with thin rules, not the white cards of the sketch.
+- The demonstration's mark "One possible answer" has no room of its own on a phone; there the line under the numbers says it.
+- The second page's link back read "← The two buildings"; it now reads "← The cooling failure". Not in this spec, but the old words had become false.
+- Not measured, because this machine draws 3D in software: the 6 s to rest at 14:00 and the 0.5 s to answer a tap (the page sets numbers and colours in
+  the same frame as the tap; the intro takes 4.5 s after the building has loaded, by the clock). Not tried: a real phone, a laptop without a graphics card.
 
 ## Review notes
 

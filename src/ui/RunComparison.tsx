@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { type DayFigures, dayByDay, spread, sumFigures, type Totals } from '../data/allDays';
+import { type DayFigures, dayByDay, recordingSums, spread, sumFigures, type Totals } from '../data/allDays';
 import { slotLabel } from '../data/derive';
 import { type EnergyDay, sumEnergy } from '../data/energyFile';
 import type { Recording, Recordings } from '../data/recordings';
@@ -46,12 +46,11 @@ type Figures = Totals & Partial<Pick<RunFigures, 'fullest'>>;
 /** Sums over all open days: one column per run, and for the AI one sum per recording number. */
 function sums(figures: DayFigures, ai: Recordings | null) {
   const days = Object.values(figures);
-  const recorded = ai ? Object.values(ai.days) : [];
   return {
     count: days.length,
     open: sumFigures(days.map((d) => d.open)),
     rule: sumFigures(days.map((d) => d.rule)),
-    ai: (recorded[0] ?? []).map((_, n) => sumFigures(recorded.flatMap((day) => day[n]?.figures ?? []))),
+    ai: ai ? recordingSums(ai.days) : [],
     single: ai && dayByDay({ days: figures }, ai.days),
   };
 }

@@ -1,29 +1,25 @@
 /**
- * The 3D part of the scene: the building of public/edge.glb once, drawn twice per frame, for the left and the right half of the page, with one
- * camera. What differs between the halves (people, heat, blinds, air, cooling units) exists twice or is set before its half is drawn. The office
- * floors glide apart without facades and ceilings, so one can look at the people (FarFloor.ts); one floor at a time can be looked at from close
- * by, in full quality, on top of the closed building (NearFloor.ts). See docs/VIEWER.md › The start page.
+ * The 3D part of the start page: the building of public/edge.glb as an architecture model, on the page's own ground (the canvas is
+ * transparent), without its surroundings. The office floors glide apart without facades and ceilings, so one can look at the people
+ * (FarFloor.ts); one floor at a time can be looked at from close by, in full quality, on top of the closed building (NearFloor.ts). The only
+ * strong colour is the temperature (ramp.ts). See docs/VIEWER.md › The start page.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Manifest } from '../data/types';
-import { Backdrop, createPost, type Post } from '../viewer/look';
+import { createPost, type Post } from '../viewer/look';
 import { FrameProbe, PROBE } from '../viewer/quality';
-import { daylight, sunPosition } from '../viewer/sun';
-import { AIR_LEVELS, BAND, bandGeometry, bandMaterial, bandsAt } from './air';
+import { sunPosition, daylight } from '../viewer/sun';
 import { FarFloor } from './FarFloor';
 import { Kit } from './kit';
 import { DATE, type Moment, UNITS, WINGS } from './model';
 import { NearFloor } from './NearFloor';
 import { type FloorPlacements, placementsOf } from './placements';
 import { toThree } from './shapes';
-import type { Side } from './story';
 import { facadeIsThere, simpleIsThere, storeyIsThere, type ViewState } from './views';
-import { outerWalls, type Wall } from './walls';
 
-const SIDES = ['left', 'right'] as const;
 /** The two lowest floors stay closed, as the base of the building. */
 const FIRST_OFFICE = 2;
 /** Metres between the floors when the building is open. */
@@ -35,36 +31,67 @@ const VIEW_SIZE = 100;
 /** The cooling units stand in a row on the roof of the east wing, on a frame above the solar panels. */
 const ROOF = { x: 30.5, y: 8, pitch: 4.3, frame: 1.4, above: 12 };
 const roofHeight = (x: number) => 59.3 - 0.117 * (x + 46.9); // as in model/Skripte/layout.py
+/** Empty CSS pixels above the building for the label of the stopped units, and the air around it. */
+const HEADROOM = 34, MARGIN = 1.04;
 
 /** At least 20 pictures a second are wanted; only what is slower gets cheaper rendering. */
 const SETTINGS = { ...PROBE, slowMs: 50, verySlowMs: 130 };
-/** The trip to the roof in seconds: there, stay, back. Together a little less than the story waits (story.ts › HOLD.failure). */
-const TRIP = { there: 0.8, stay: 1.7 };
+
+/** Parts of the model that are not the building. */
+const SURROUNDINGS = /^(Baum_|Gehwege|Gelaende|Gleise|Gruen|Insel_Sockel|Laternen|Nachbar_|Radwege|Sockelplatte|Strassen|Wasser)/;
+/** Metres the storey of a level lies higher when the building is open. */
+const liftOf = (level: number) => (level >= FIRST_OFFICE ? GAP * (level - FIRST_OFFICE + 1) : 0);
+
+/** The model in card and paper: its materials by name. Whatever is missing here keeps its colour. */
+const PAPER: Record<string, string> = {
+  R_Fassade: '#f2f0ec', R_Rahmen: '#f2f0ec', R_Glas: '#a6b0bd', R_Glas_Innen: '#a6b0bd', R_Solar: '#9ba6ba', R_Dach: '#cfd3d9', R_Dach_Gruen: '#cfd3d9',
+  R_Decke: '#d6d9de', R_Technik: '#c3c8cf', R_Pflaster: '#dcdee2', R_Atriumboden: '#dcdee2', R_Parkett: '#dcdee2', R_Holz: '#cfd3d9', R_Baum: '#cfd3d9',
+  R_Stamm: '#cfd3d9', R_Topf: '#cfd3d9', R_Sofa: '#cfd3d9',
+};
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const rad = THREE.MathUtils.degToRad;
-interface Half {
-  /** Everything that belongs to this half only. */
-  objects: THREE.Object3D[];
-  /** The bands of warm air, per storey on which they are drawn. */
-  air: { mesh: THREE.InstancedMesh; there: THREE.InstancedBufferAttribute; y: number }[];
-  units: { cases: THREE.InstancedMesh; crosses: THREE.Group[] };
-  /** How bright the lamps are (0 … 1) and the amount of outside air: both glide. */
-  light: number;
-  amount: number;
-  moment: Moment | null;
-  broken: boolean;
+
+/**
+ * The building's footprint, blurred, as its shadow on the page: calmer than the shadows of thirteen storeys apart. Drawn with a canvas'
+ * shadow, which every browser blurs.
+ */
+function contactShadow(outlines: readonly (readonly [number, number])[][], z: number): THREE.Mesh {
+  const size = 256, span = 160, far = 1000, c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    const k = size / span;
+    g.shadowColor = '#000';
+    g.shadowBlur = 8 * k;
+    g.shadowOffsetX = far;
+    g.setTransform(k, 0, 0, -k, size / 2 - far, size / 2);
+    g.beginPath();
+    for (const o of outlines) {
+      o.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+    }
+    g.fill();
+  }
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.2, depthWrite: false }),
+  );
+  mesh.position.y = z;
+  mesh.userData.noAO = true;
+  return mesh;
 }
 
 interface Pose { target: THREE.Vector3; azimuth: number; down: number; zoom: number }
 
 export interface SceneViewCallbacks {
-  /** The visitor has taken the camera, or given it back. */
-  onFollow: (following: boolean) => void;
   /** `near`: the visitor looks at one place of this floor from close by. */
   onFloor: (level: number | null, near: boolean) => void;
   onContextLost: () => void;
 }
+
+/** Where the stopped cooling units are and where the building ends above them, in CSS pixels of the stage. */
+export interface Anchor { x: number; y: number; top: number }
 
 const materialName = (o: THREE.Object3D): string => {
   const m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -72,21 +99,21 @@ const materialName = (o: THREE.Object3D): string => {
 };
 
 export class SceneView {
-  /** The story's clock is running: draw all the time, fans turn. */
+  /** The clock of the day is running: draw all the time, fans turn. */
   playing = false;
-  /** Paused by the visitor: nothing of the story moves, not even the camera on its way to the roof. */
-  paused = false;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 3000);
   private controls: OrbitControls;
   private post: Post;
-  private backdrop = new Backdrop();
-  private sun = new THREE.DirectionalLight('#fff3e0', 2.7);
+  private sun = new THREE.DirectionalLight('#fff4e6', 1.5);
+  /** The soft shadow of the building on the page. */
+  private shadow: THREE.Mesh | null = null;
+  /** The corners of every storey's outline, for fitting the building into the picture; `level`: the storey it moves with. */
+  private corners: { at: THREE.Vector3; level: number }[] = [];
   /** The office floors, and one storey more for the roof. */
   private floors = new Map<number, THREE.Group>();
   private zFloor = new Map<number, number>();
-  private halves: Record<Side, Half>;
   /** 0 closed … 1 floors apart. */
   private opened = 0;
   private floor: number | null = null;
@@ -94,10 +121,8 @@ export class SceneView {
   /** Where the guided camera belongs; a function, because it depends on the size of the window. */
   private goal = (): Pose => this.home(this.opening ? 1 : this.opened);
   /** `free`: the visitor has taken over meanwhile. Turning, only place and zoom still glide to their goal; zooming, only the place. */
-  private flight: { done: number; dur: number; from: Pose; ofStory: boolean; free?: 'turning' | 'zooming' } | null = null;
+  private flight: { done: number; dur: number; from: Pose; free?: 'turning' | 'zooming' } | null = null;
   private opening: { done: number; dur: number; from: number; to: number } | null = null;
-  /** Seconds until the camera comes back from the roof. */
-  private onRoof = 0;
   /** What is only there while the building is closed: facades, glass and ceilings of a level, and parts of the atrium up to a height. */
   private shell: { object: THREE.Object3D; level?: number; top?: number }[] = [];
   private kit!: Kit;
@@ -105,8 +130,7 @@ export class SceneView {
   private far = new Map<number, FarFloor>();
   /** The floor looked at, in full quality, once its light is loaded. */
   private close: NearFloor | null = null;
-  /** The turning parts of the cooling units, the same in both halves but for those that have stopped. */
-  private fans: THREE.InstancedMesh[] = [];
+  private units!: { cases: THREE.InstancedMesh; fans: THREE.InstancedMesh[]; crosses: THREE.Group[]; group: THREE.Group };
   private turned = 0;
   /** A place on the floor that is looked at from close by. */
   private near: THREE.Vector3 | null = null;
@@ -116,42 +140,39 @@ export class SceneView {
   private slides = false;
   private lastDraw = { at: 0, took: 0 };
   private last = 0;
-  /** Walls the air can come in through, per storey, and the direction it comes from now (degrees from north). */
-  private airWalls = new Map<number, Wall[]>();
-  private airFrom = -1;
   private jump = false;
-  private band = { geometry: bandGeometry(), material: bandMaterial() };
-  /** The way across the bands in the last picture: it must not flip while the building is turned. */
-  private airAcross = new THREE.Vector3(0, 1, 0);
   private minute = 0;
+  private moment: Moment | null = null;
+  /** How bright the lamps are (0 … 1): glides. */
+  private light = 1;
   private sunMinute = -1;
   private stopped = false;
   private loads = 0;
   private deskShown = -1;
+  /** The corners of the roof's box, without the floors apart. */
+  private roof = new THREE.Box3();
   /** Phones and tablets have little memory on the graphics card. */
   private small = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
   private down: { x: number; y: number } | null = null;
 
-  /** `stages`: the two elements over the canvas in whose place the halves are drawn. `still`: no movement (reduced motion). */
-  constructor(private container: HTMLElement, private stages: Record<Side, HTMLElement>, private still: boolean, private cb: SceneViewCallbacks) {
+  /** `stage`: the element the canvas fills. `still`: no movement (reduced motion). */
+  constructor(private stage: HTMLElement, private still: boolean, private cb: SceneViewCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setClearAlpha(0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // only when the sun or the floors have moved (see draw)
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    container.prepend(this.renderer.domElement);
+    stage.prepend(this.renderer.domElement);
     this.renderer.domElement.tabIndex = 0;
     this.renderer.domElement.setAttribute('role', 'img');
-    this.renderer.domElement.setAttribute('aria-label', 'Both buildings in 3D. Arrow keys turn them and change the floor, Escape goes back.');
+    this.renderer.domElement.setAttribute('aria-label', 'The building in 3D, coloured by temperature. Arrow keys turn it and go through its floors, Enter goes to a desk, Escape goes back.');
 
-    this.scene.background = this.backdrop.texture;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.4;
+    this.scene.environmentIntensity = 0.3;
     pmrem.dispose();
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#aeb8c6', 1.1));
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b7bfcb', 1.7));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -164,11 +185,6 @@ export class SceneView {
     this.sun.target.position.set(0, 40, 0);
     this.scene.add(this.sun, this.sun.target);
 
-    const half = (): Half => ({
-      objects: [], air: [], units: { cases: null as unknown as THREE.InstancedMesh, crosses: [] }, light: 1, amount: 1, moment: null, broken: false,
-    });
-    this.halves = { left: half(), right: half() };
-
     const el = this.renderer.domElement;
     this.controls = new OrbitControls(this.camera, el);
     this.controls.enablePan = false;
@@ -177,9 +193,12 @@ export class SceneView {
     this.controls.maxPolarAngle = rad(86);
     this.controls.addEventListener('change', this.invalidate);
     this.post = createPost(this.renderer, this.scene, this.camera);
+    // Daylight on paper: no glow. The colours of the floors stay as ramp.ts says, so no tone mapping either.
+    this.post.bloom.enabled = false;
+    this.post.gtao.blendIntensity = 0.75;
 
     const sizes = new ResizeObserver(this.resize);
-    for (const x of [container, stages.left]) sizes.observe(x);
+    sizes.observe(stage);
     el.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointercancel', () => { this.down = null; }); // the finger scrolls the page
     // The camera is the visitor's once it has really been turned or zoomed, not with every click or touch.
@@ -210,8 +229,15 @@ export class SceneView {
       this.floors.set(level, group);
       this.scene.add(group);
     }
+    for (const o of [...root.children]) if (SURROUNDINGS.test(o.name)) root.remove(o);
+    this.paper(root);
     this.scene.add(root);
     root.updateMatrixWorld(true);
+    const roof = Math.max(...office) + 1;
+    this.corners = manifest.floors.flatMap((f) => f.wings.flatMap((w) => w.outline.flatMap(([x, y]) =>
+      [{ at: toThree(x, y, f.zFloor), level: f.level }, { at: toThree(x, y, f.zTop), level: f.level + 1 === roof ? roof : f.level }])));
+    this.shadow = contactShadow(manifest.floors[0]?.wings.map((w) => w.outline) ?? [], (manifest.floors[0]?.zBottom ?? 0) - 0.05);
+    this.scene.add(this.shadow);
     for (const o of [...root.children]) {
       const [, digits, inside] = /^Etage_(\d\d)(_Innen)?$/.exec(o.name) ?? [];
       const level = Number(digits);
@@ -219,18 +245,15 @@ export class SceneView {
       else if (digits && level >= FIRST_OFFICE) this.openFloor(o, level, !!inside);
       else o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
     }
+    this.roof.setFromObject(this.floors.get(ROOF.above + 1) as THREE.Group);
     for (const level of office) {
       const plan = placementsOf(manifest, level, WINGS), far = new FarFloor(kit, plan);
       this.plans.set(level, plan);
       this.far.set(level, far);
       this.floors.get(level)?.add(far.group);
     }
-    for (const side of SIDES) {
-      const half = this.halves[side];
-      this.addUnits(half);
-      for (const level of AIR_LEVELS) this.addAir(half, level, manifest);
-      half.moment = null; // dress everybody with the next show()
-    }
+    this.addUnits();
+    this.moment = null; // dress everybody with the next show()
     this.resize();
     this.pose(this.goal());
     this.setOpen(0);
@@ -238,6 +261,20 @@ export class SceneView {
   }
 
   // ---- building the scene
+
+  private paper(root: THREE.Object3D): void {
+    root.traverse((c) => {
+      const colour = PAPER[materialName(c)];
+      if (!colour) return;
+      const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      m.color.set(colour);
+      m.map = null;
+      m.emissive?.set('#000000');
+      m.metalness = 0;
+      m.roughness = 0.9;
+      m.needsUpdate = true;
+    });
+  }
 
   private atrium(node: THREE.Object3D): void {
     node.traverse((c) => {
@@ -260,7 +297,6 @@ export class SceneView {
     for (const c of parts) {
       const name = materialName(c);
       c.receiveShadow = true;
-      if (name === 'R_Solar') ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).envMapIntensity = 0.15; // the bright studio made them white
       if (inside) c.visible = false; // the rooms come from FarFloor and NearFloor
       else if (hasRoof && /^R_(Dach|Technik|Solar)$/.test(name)) {
         c.castShadow = true;
@@ -272,23 +308,17 @@ export class SceneView {
     }
   }
 
-  private add(half: Half, level: number, o: THREE.Object3D): void {
-    o.userData.level = level;
-    this.floors.get(level)?.add(o);
-    half.objects.push(o);
-  }
-
-  /** Five cooling units on the roof; the last ones, which stop, stand in front. */
-  private addUnits(half: Half): void {
-    const place = (i: number) => new THREE.Matrix4().setPosition(toThree(ROOF.x, ROOF.y - (UNITS.all - 1 - i) * ROOF.pitch, roofHeight(ROOF.x) + ROOF.frame));
-    const places = Array.from({ length: UNITS.all }, (_, i) => place(i)), group = new THREE.Group();
-    this.add(half, ROOF.above + 1, group);
+  /** Five cooling units on the roof; the last ones have stopped, stand in front, are dark and carry a red cross. */
+  private addUnits(): void {
+    const places = Array.from({ length: UNITS.all }, (_, i) => new THREE.Matrix4().setPosition(this.unit(i))), group = new THREE.Group();
+    this.floors.get(ROOF.above + 1)?.add(group);
     const cases = this.kit.put('Cooler', places, group).find((m) => (m.material as THREE.Material).name === 'Tint_Case');
     if (!cases) throw new Error('The cooling unit has no case.');
-    this.fans.push(...this.kit.put('Cooler_Fan', places, group, false));
-    // A red cross with a white edge shows which ones have stopped (see `raiseCrosses`).
-    const bar = new THREE.BoxGeometry(4.6, 0.22, 0.75), edge = new THREE.BoxGeometry(5, 0.1, 1.15), red = new THREE.MeshBasicMaterial({ color: '#e11d1d', depthTest: false, transparent: true }), white = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
-    const crosses = places.map(() => {
+    const c = new THREE.Color();
+    places.forEach((_, i) => cases.setColorAt(i, c.set(i >= UNITS.left ? '#3c434d' : '#dfe6ee')));
+    const fans = this.kit.put('Cooler_Fan', places, group, false);
+    const bar = new THREE.BoxGeometry(4.6, 0.22, 0.75), edge = new THREE.BoxGeometry(5, 0.1, 1.15), red = new THREE.MeshBasicMaterial({ color: '#d7261e', depthTest: false, transparent: true }), white = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
+    const crosses = places.map((_, i) => {
       const cross = new THREE.Group();
       for (const a of [Math.PI / 4, -Math.PI / 4]) {
         const b = new THREE.Mesh(bar, red), e = new THREE.Mesh(edge, white);
@@ -298,19 +328,21 @@ export class SceneView {
         b.renderOrder = 6;
         cross.add(e, b);
       }
-      cross.visible = false;
+      cross.visible = i >= UNITS.left;
       group.add(cross);
       return cross;
     });
-    half.units = { cases, crosses };
+    this.units = { cases, fans, crosses, group };
   }
+
+  private unit = (i: number) => toThree(ROOF.x, ROOF.y - (UNITS.all - 1 - i) * ROOF.pitch, roofHeight(ROOF.x) + ROOF.frame);
 
   /** The crosses face the camera. Near the roof every stopped unit has its own; from far away they meet in one large cross. */
   private raiseCrosses(): void {
     const far = THREE.MathUtils.clamp((1.8 - this.camera.zoom) / 0.3, 0, 1);
     const facing = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
     const stopped = UNITS.all - UNITS.left, y = roofHeight(ROOF.x) + ROOF.frame + 2.95;
-    for (const side of SIDES) this.halves[side].units.crosses.forEach((x, i) => {
+    this.units.crosses.forEach((x, i) => {
       const own = (UNITS.all - 1 - i) * ROOF.pitch, middle = ((stopped - 1) / 2) * ROOF.pitch;
       x.quaternion.copy(facing);
       x.scale.setScalar(1 + far);
@@ -318,31 +350,13 @@ export class SceneView {
     });
   }
 
-  /** Fans of the units that still run. `fans` holds the meshes of the left half, then those of the right one. */
+  /** Fans of the units that still run. */
   private turnFans(): void {
-    const m = new THREE.Matrix4(), spin = new THREE.Matrix4(), per = this.fans.length / 2;
-    this.fans.forEach((mesh, k) => {
-      const half = this.halves[k < per ? 'left' : 'right'];
-      for (let i = 0; i < UNITS.all; i++) {
-        if (this.isOff(half, i)) continue;
-        m.setPosition(toThree(ROOF.x, ROOF.y - (UNITS.all - 1 - i) * ROOF.pitch, roofHeight(ROOF.x) + ROOF.frame));
-        mesh.setMatrixAt(i, m.clone().multiply(spin.makeRotationY(this.turned + i)));
-      }
+    const m = new THREE.Matrix4(), spin = new THREE.Matrix4();
+    for (const mesh of this.units.fans) {
+      for (let i = 0; i < UNITS.left; i++) mesh.setMatrixAt(i, m.setPosition(this.unit(i)).clone().multiply(spin.makeRotationY(this.turned + i)));
       mesh.instanceMatrix.needsUpdate = true;
-    });
-  }
-
-  private addAir(half: Half, level: number, manifest: Manifest): void {
-    const floor = manifest.floors[level];
-    this.airWalls.set(level, WINGS.filter((w) => w.floor === level).flatMap((w) =>
-      outerWalls(floor?.wings.find((x) => x.wing === w.wing)?.outline ?? [], (floor?.zTop ?? 0) - (floor?.zBottom ?? 0), w.walls)));
-    const geometry = this.band.geometry.clone(), there = new THREE.InstancedBufferAttribute(new Float32Array(1), 1);
-    geometry.setAttribute('there', there);
-    const mesh = new THREE.InstancedMesh(geometry, this.band.material, 1);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 3;
-    this.add(half, level, mesh);
-    half.air.push({ mesh, there, y: (this.zFloor.get(level) ?? 0) + BAND.above });
+    }
   }
 
   /** Loads the floor that is looked at in full quality; until then, and without its files, it stays simple. */
@@ -372,66 +386,82 @@ export class SceneView {
 
   // ---- what is shown
 
-  /** The minute on the clock and the step of the calculation both halves are in. `broken`: two units have stopped. */
-  show(minute: number, moments: Record<Side, Moment>, broken: boolean): void {
-    if (minute < this.minute) this.jump = true; // a new run starts as it is, without gliding there from the end of the last one
-    this.minute = minute;
-    const c = new THREE.Color();
-    for (const side of SIDES) {
-      const half = this.halves[side], m = moments[side];
-      if (half.moment === m && half.broken === broken) continue;
-      half.moment = m;
-      half.broken = broken;
-      for (const f of this.far.values()) f.dress(side, m);
-      half.units.crosses.forEach((x, i) => {
-        x.visible = this.isOff(half, i);
-        half.units.cases.setColorAt(i, c.set(x.visible ? '#3c434d' : '#dfe6ee'));
-      });
-      if (half.units.cases?.instanceColor) half.units.cases.instanceColor.needsUpdate = true;
-      this.invalidate();
-    }
-  }
-  private isOff = (half: Half, unit: number) => half.broken && unit >= UNITS.left;
+  // ---- what is shown
 
-  /** What glides after a decision (to its end also in a pause, so that picture and label agree): blinds, light, amount of air; and the fans. Returns whether something still moves. */
+  /** The minute on the clock and the step of the calculation that is shown. */
+  show(minute: number, moment: Moment): void {
+    this.minute = minute;
+    if (this.moment === moment) return;
+    this.moment = moment;
+    for (const f of this.far.values()) f.dress(moment);
+    this.invalidate();
+  }
+
+  /** What glides after a switch: temperatures, blinds, lamps, people; and the fans. Returns whether something still moves. */
   private glide(seconds: number): boolean {
-    const run = this.band.material.uniforms.run;
-    if (run && this.playing && !this.still && !this.slides) run.value += seconds * 10; // m/s
+    const m = this.moment;
+    if (!m) return false;
     let moving = false;
-    const k = this.still || this.slides || this.jump ? 1 : Math.min(1, seconds * 2.4);
-    const to = (from: number, goal: number) => {
-      if (Math.abs(goal - from) < 0.004) return goal;
+    const jump = this.still || this.slides || this.jump;
+    if (Math.abs(m.light - this.light) > 0.004 && !jump) {
+      this.light += (m.light - this.light) * Math.min(1, seconds * 6);
       moving = true;
-      return from + (goal - from) * k;
-    };
-    for (const side of SIDES) {
-      const half = this.halves[side], m = half.moment;
-      if (!m) continue;
-      half.light = to(half.light, m.light);
-      half.amount = to(half.amount, m.air);
-    }
-    if (this.playing && !this.still && !this.slides) {
+    } else this.light = m.light;
+    if (this.playing && !this.still && !this.slides && this.units) {
       this.turned += seconds * 7;
       this.turnFans();
     }
-    const now = { left: this.halves.left.moment, right: this.halves.right.moment }, jump = this.still || this.slides || this.jump;
-    for (const f of this.far.values()) if (f.update(now, seconds, jump)) moving = true;
+    for (const f of this.far.values()) if (f.update(m, seconds, jump)) moving = true;
     if (this.isClose && this.close) {
       const moves = this.playing && !this.still && !this.slides;
-      if (this.close.update(now, seconds, moves, jump, this.still || this.slides)) moving = true;
+      if (this.close.update(m, seconds, moves, jump, this.still || this.slides)) moving = true;
     }
     this.jump = false;
     return moving;
   }
 
+  /** Where the label of the stopped units belongs; null while one floor is looked at. */
+  anchor(): Anchor | null {
+    if (this.floor !== null || !this.units) return null;
+    const w = this.stage.clientWidth, h = this.stage.clientHeight, lift = this.units.group.parent?.position.y ?? 0;
+    const at = (v: THREE.Vector3) => {
+      const p = v.project(this.camera);
+      return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+    };
+    const middle = at(this.unit(UNITS.all - 1).lerp(this.unit(UNITS.left), 0.5).add(new THREE.Vector3(0, 5 + lift, 0)));
+    const { min, max } = this.roof;
+    const top = Math.min(...[min.x, max.x].flatMap((x) => [min.z, max.z].map((z) => at(new THREE.Vector3(x, max.y + lift, z)).y)));
+    return { x: middle.x, y: middle.y, top };
+  }
+
   // ---- camera
 
-  private height(open: number): number { return 58 + open * GAP * (this.floors.size); }
-
+  /** The whole building, as large as fits, seen from the guided direction: fitted to the corners of its storeys. */
   private home(open: number): Pose {
-    const high = this.height(open) * Math.cos(rad(DOWN)) + 66 * Math.sin(rad(DOWN)), aspect = this.camera.right / this.camera.top;
-    const zoom = Math.min(VIEW_SIZE / high, (VIEW_SIZE * aspect) / 124) / 1.03;
-    return { target: new THREE.Vector3(-2, this.height(open) / 2 - 1, 8), azimuth: AZIMUTH, down: DOWN, zoom };
+    const points = this.corners.map(({ at, level }) => new THREE.Vector3(at.x, at.y + open * liftOf(level), at.z));
+    return this.fit(points, AZIMUTH, DOWN, HEADROOM);
+  }
+
+  /** The pose in which the points fill the picture, with `headroom` CSS pixels free above them. */
+  private fit(points: THREE.Vector3[], azimuth: number, down: number, headroom: number): Pose {
+    const a = rad(azimuth), e = rad(down);
+    const out = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), out).normalize(), up = new THREE.Vector3().crossVectors(out, right);
+    const u = [Infinity, -Infinity], v = [Infinity, -Infinity], middle = new THREE.Vector3();
+    for (const p of points) {
+      middle.addScaledVector(p, 1 / points.length);
+      for (const [range, axis] of [[u, right], [v, up]] as const) {
+        range[0] = Math.min(range[0] as number, p.dot(axis));
+        range[1] = Math.max(range[1] as number, p.dot(axis));
+      }
+    }
+    const [u0 = 0, u1 = 0] = u, [v0 = 0, v1 = 0] = v, aspect = this.camera.right / this.camera.top;
+    const room = headroom / Math.max(1, this.stage.clientHeight);
+    const zoom = Math.min((VIEW_SIZE * (1 - room)) / (v1 - v0), (VIEW_SIZE * aspect) / (u1 - u0)) / MARGIN;
+    // Aim higher by half the headroom, so that the building stands lower.
+    const lift = (room * VIEW_SIZE) / zoom / 2;
+    const target = middle.clone().addScaledVector(right, (u0 + u1) / 2 - middle.dot(right)).addScaledVector(up, (v0 + v1) / 2 + lift - middle.dot(up));
+    return { target, azimuth, down, zoom };
   }
 
   private current(): Pose {
@@ -455,7 +485,7 @@ export class SceneView {
   /** 0: the closed building … 1: floors apart. */
   private setOpen(open: number): void {
     this.opened = open;
-    for (const [level, g] of this.floors) g.position.y = open * GAP * (level - FIRST_OFFICE + 1);
+    for (const [level, g] of this.floors) g.position.y = open * liftOf(level);
     this.arrange();
   }
 
@@ -489,10 +519,10 @@ export class SceneView {
     this.post.gtao.updateGtaoMaterial({ radius: floor !== null ? 0.8 : 2.2 });
   }
 
-  /** The guided camera goes to its new goal. `ofStory`: a pause stops it. */
-  private fly(goal: () => Pose, dur: number, ofStory = false): void {
+  /** The guided camera goes to its new goal. */
+  private fly(goal: () => Pose, dur: number): void {
     this.goal = goal;
-    this.flight = this.still || this.slides ? null : { done: 0, dur, from: this.current(), ofStory };
+    this.flight = this.still || this.slides ? null : { done: 0, dur, from: this.current() };
     if (!this.flight) this.pose(goal());
     this.invalidate();
   }
@@ -500,8 +530,8 @@ export class SceneView {
   /** The building opens: the floors glide apart. */
   open(): void {
     if (this.floor !== null) return; // somebody has already opened a floor
-    this.spread(1, 1.8);
-    this.fly(() => this.home(1), 1.8);
+    this.spread(1, 1.6);
+    this.fly(() => this.home(1), 1.6);
   }
 
   /** Moves the floors apart (1) or together (0). */
@@ -513,42 +543,21 @@ export class SceneView {
     } else this.opening = { done: 0, dur, from: this.opened, to };
   }
 
-  /** To the roof and back (the story waits meanwhile). Not for somebody who has taken the camera. */
-  visitRoof(): void {
-    if (!this.following || this.floor !== null || this.still || this.slides) return;
-    const target = toThree(ROOF.x, ROOF.y - 2 * ROOF.pitch, roofHeight(ROOF.x) + ROOF.frame + GAP * (ROOF.above + 1 - FIRST_OFFICE + 1));
-    this.fly(() => ({ target, azimuth: 24, down: 38, zoom: 2.9 }), TRIP.there, true);
-    this.onRoof = TRIP.there + TRIP.stay;
-  }
-
   /** Back to the guided camera and the whole building. */
   follow(): void { this.setFloor(null); }
 
-  /** The camera goes where the page sends it, until the visitor turns it. */
-  private guided(): void {
-    this.following = true;
-    this.cb.onFollow(true);
-  }
-
   private take = (how: 'turning' | 'zooming' = 'turning'): void => {
-    // A camera on its way still arrives, or the building would stay small in a corner of the picture; from the roof it comes back.
-    if (this.onRoof > 0) {
-      this.goal = () => this.home(1);
-      this.flight = { done: 0, dur: 0.6, from: this.current(), ofStory: false, free: how };
-    } else if (this.flight && this.flight.free !== 'zooming') this.flight = this.flight.free === how ? this.flight : { ...this.flight, ofStory: false, free: how };
-    this.onRoof = 0;
-    if (!this.following) return;
+    // A camera on its way still arrives, or the building would stay small in a corner of the picture.
+    if (this.flight && this.flight.free !== 'zooming') this.flight = this.flight.free === how ? this.flight : { ...this.flight, free: how };
     this.following = false;
-    this.cb.onFollow(false);
   };
 
-  /** One floor seen from above in both halves; null: the whole building. */
+  /** One floor seen from above; null: the whole building. */
   setFloor(level: number | null): void {
     const before = this.floor;
     this.floor = level;
-    this.guided();
+    this.following = true;
     this.near = null;
-    this.onRoof = 0;
     if (level === null && this.close) {
       this.close.dispose();
       this.close = null;
@@ -565,11 +574,11 @@ export class SceneView {
       return;
     }
     void this.loadClose(level);
-    const y = this.zFloor.get(level) ?? 0;
-    this.fly(() => ({ target: new THREE.Vector3(-4, y - 5, 7), azimuth: AZIMUTH, down: 44, zoom: Math.min((VIEW_SIZE * this.camera.right) / this.camera.top / 98, VIEW_SIZE / 74) }), 0.9);
+    const points = this.corners.filter((c) => c.level === level).map((c) => c.at);
+    this.fly(() => this.fit(points, AZIMUTH, 44, 0), 0.9);
   }
 
-  /** A place on the floor from close by, in both halves; null: the whole floor again. */
+  /** A place on the floor from close by; null: the whole floor again. */
   private lookNear(place: THREE.Vector3 | null): void {
     if (!place) {
       this.setFloor(this.floor);
@@ -579,10 +588,13 @@ export class SceneView {
     const { azimuth } = this.current(), a = rad(azimuth);
     const target = new THREE.Vector3(place.x - Math.sin(a) * 1.2, (this.zFloor.get(this.floor ?? 0) ?? 0) + 0.6, place.z + Math.cos(a) * 1.2);
     this.near = target;
-    this.guided();
+    this.following = true;
     this.cb.onFloor(this.floor, true);
     this.fly(() => ({ target, azimuth, down: 33, zoom: VIEW_SIZE / 9.5 }), 0.9);
   }
+
+  /** The floor being looked at; null: the whole building. */
+  get level(): number | null { return this.floor; }
 
   /** Turns the building by so many degrees (keyboard). */
   turn(degrees: number): void {
@@ -609,18 +621,14 @@ export class SceneView {
     const d = this.down;
     this.down = null;
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return; // a drag, not a click
-    for (const side of SIDES) {
-      const r = this.stages[side].getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
-      if (this.opened === 0 && this.floor === null) return; // still closed
-      const tops = this.floor === null ? [...this.far.values()].flatMap((f) => f.tops) : (this.far.get(this.floor)?.tops ?? []);
-      const hit = ray.intersectObjects(tops, false)[0], level = hit?.object.userData.level as number | undefined;
-      if (!hit || level === undefined) return;
-      if (level !== this.floor) this.setFloor(level);
-      else this.lookNear(hit.point);
-    }
+    if (this.opened === 0 && this.floor === null) return; // still closed
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
+    const tops = this.floor === null ? [...this.far.values()].flatMap((f) => f.tops) : (this.far.get(this.floor)?.tops ?? []);
+    const hit = ray.intersectObjects(tops, false)[0], level = hit?.object.userData.level as number | undefined;
+    if (!hit || level === undefined) return;
+    if (level !== this.floor) this.setFloor(level);
+    else this.lookNear(hit.point);
   };
 
   // ---- drawing
@@ -628,9 +636,8 @@ export class SceneView {
   invalidate = (): void => { this.dirty = Math.max(this.dirty, 3); };
 
   private resize = (): void => {
-    const stage = this.stages.left.getBoundingClientRect();
-    const w = Math.max(1, Math.round(stage.width)), h = Math.max(1, Math.round(stage.height));
-    this.renderer.setSize(Math.max(1, this.container.clientWidth), Math.max(1, this.container.clientHeight));
+    const w = Math.max(1, this.stage.clientWidth), h = Math.max(1, this.stage.clientHeight);
+    this.renderer.setSize(w, h, false);
     this.post.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.top = VIEW_SIZE / 2;
     this.camera.bottom = -VIEW_SIZE / 2;
@@ -656,7 +663,7 @@ export class SceneView {
       }
     }
     const f = this.flight;
-    if (f && !(f.ofStory && this.paused)) {
+    if (f) {
       f.done += seconds / f.dur;
       if (f.free) this.controls.update();
       const e = ease(Math.min(1, f.done)), to = this.goal(), own = f.free ? this.current() : null, mix = (a: number, b: number) => a + (b - a) * e;
@@ -665,11 +672,7 @@ export class SceneView {
         target: f.from.target.clone().lerp(to.target, e), azimuth: own?.azimuth ?? mix(f.from.azimuth, to.azimuth), down: own?.down ?? mix(f.from.down, to.down),
         zoom: own && f.free === 'zooming' ? own.zoom : mix(f.from.zoom, to.zoom),
       });
-    } else if (!f && this.controls.update()) this.invalidate();
-    if (this.onRoof > 0 && !this.paused) {
-      this.onRoof -= seconds;
-      if (this.onRoof <= 0) this.fly(() => this.home(1), 0.8, true);
-    }
+    } else if (this.controls.update()) this.invalidate();
     if (this.glide(seconds) || (this.playing && !this.still && !this.slides)) this.invalidate();
     if (this.probe) this.measure(now);
     if (this.dirty <= 0) return;
@@ -685,10 +688,10 @@ export class SceneView {
 
   /**
    * Whether the page may show something new. A slow machine gets single pictures and is busy with them for at most a quarter of the time;
-   * clock and counter then wait for the picture, so that they never contradict it.
+   * clock and numbers then wait for the picture, so that they never contradict it.
    */
   due(): boolean { return !this.slides || performance.now() - this.lastDraw.at >= this.lastDraw.took * 3; }
-  /** Seconds of the story that may pass until the next picture: never so many that a sentence or decision is not seen. */
+  /** Seconds of the day's clock that may pass until the next picture: never so many that a step of the demonstration is not seen. */
   get most(): number { return this.slides ? 1 : 0.25; }
   /** The visitor has pressed something: show it at once. */
   wake(): void {
@@ -697,69 +700,20 @@ export class SceneView {
   }
 
   private draw(): void {
-    // The sun moves slowly: a new shadow every ten simulated minutes is enough. Both halves use the same one: what casts a shadow (floors,
-    // furniture, cooling units, bodies from close by) has the same shape in both, but for a body that leans back a little; blinds, arms and the
-    // simple people cast none.
+    // The sun moves slowly: a new shadow every ten simulated minutes is enough.
     if (Math.abs(this.minute - this.sunMinute) >= 10) {
       this.sunMinute = this.minute;
       const d = daylight(sunPosition(DATE, this.minute));
       this.sun.position.copy(this.sun.target.position).addScaledVector(toThree(...d.dir), 450);
-      this.backdrop.paint(d);
-      this.post.setMood(d, false, false);
       this.renderer.shadowMap.needsUpdate = true;
     }
-    this.placeAir();
     this.raiseCrosses();
-    const box = this.container.getBoundingClientRect();
-    this.renderer.setRenderTarget(null);
-    this.renderer.setScissorTest(false);
-    this.renderer.clear();
-    for (const side of SIDES) {
-      const half = this.halves[side], way = this.camera.position.clone().sub(this.controls.target).normalize();
-      for (const s of SIDES) for (const o of this.halves[s].objects) o.visible = s === side;
-      this.kit.setLamps(half.light);
-      for (const f of this.far.values()) if (f.group.visible) f.prepare(side, way);
-      if (this.isClose) this.close?.prepare(side, way, this.near !== null);
-      const r = this.stages[side].getBoundingClientRect();
-      const x = r.left - box.left, y = box.bottom - r.bottom;
-      this.renderer.setViewport(x, y, r.width, r.height);
-      this.renderer.setScissor(x, y, r.width, r.height);
-      this.renderer.setScissorTest(true);
-      this.post.render();
-    }
-  }
-
-  /**
-   * The bands cross the facade that shows best how something comes in from the side: it faces the camera a little and leads across the
-   * picture. They are turned about their length towards the camera, so they never become a line.
-   */
-  private placeAir(): void {
-    const look = new THREE.Vector3(0, 0, 1).applyQuaternion(this.camera.quaternion), right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const out = (w: Wall) => toThree(Math.sin(rad(w.azimuth)), Math.cos(rad(w.azimuth)), 0);
-    const fits = (w: Wall) => Math.abs(out(w).dot(right)) + (out(w).dot(look) > 0.05 ? 1 : 0) + (Math.abs(w.azimuth - this.airFrom) < 2 ? 0.2 : 0);
-    const best = [...(this.airWalls.get(AIR_LEVELS[0]) ?? [])].sort((a, b) => fits(b) - fits(a))[0];
-    if (best) this.airFrom = best.azimuth;
-    const m = new THREE.Matrix4(), y = new THREE.Vector3();
-    const amounts = { left: bandsAt(this.halves.left.amount), right: bandsAt(this.halves.right.amount) };
-    AIR_LEVELS.forEach((level, k) => {
-      const wall = this.airWalls.get(level)?.find((w) => Math.abs(w.azimuth - this.airFrom) < 2);
-      const z = wall ? out(wall) : look; // the geometry goes in along −z
-      const x = new THREE.Vector3().crossVectors(look, z).normalize();
-      if (x.dot(this.airAcross) < 0) x.negate();
-      if (k === 0) this.airAcross.copy(x);
-      y.crossVectors(z, x);
-      m.makeBasis(x.multiplyScalar(BAND.width), y, z.clone().multiplyScalar(BAND.out + BAND.in));
-      for (const side of SIDES) {
-        const half = this.halves[side], air = half.air[k];
-        if (!air) continue;
-        if (wall) m.setPosition(toThree((wall.from[0] + wall.to[0]) / 2, (wall.from[1] + wall.to[1]) / 2, air.y).addScaledVector(z, (BAND.out - BAND.in) / 2));
-        air.mesh.setMatrixAt(0, m);
-        const there = wall && this.floor === null ? (amounts[side][k] ?? 0) * this.opened : 0; // not with one floor open: there the number would mislead
-        air.there.setX(0, there);
-        air.mesh.scale.setScalar(there > 0 ? 1 : 0);
-        air.mesh.instanceMatrix.needsUpdate = air.there.needsUpdate = true;
-      }
-    });
+    const way = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.kit.setLamps(this.light);
+    for (const f of this.far.values()) if (f.group.visible) f.prepare(way);
+    if (this.isClose) this.close?.prepare(way);
+    if (this.shadow) this.shadow.visible = this.floor === null;
+    this.post.render();
   }
 
   /** Whenever there is much more to draw than before: closed, then open, then a floor. */
@@ -796,7 +750,7 @@ export class SceneView {
     return this.renderer.domElement.toDataURL('image/png');
   }
 
-  /** Milliseconds per frame, both halves, waiting for the graphics card. */
+  /** Milliseconds per frame, waiting for the graphics card. */
   frameTime(frames = 40): number {
     const gl = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now();
     for (let i = 0; i < frames; i++) {
@@ -804,68 +758,5 @@ export class SceneView {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     }
     return (performance.now() - t) / frames;
-  }
-
-  /**
-   * How many of the 1,120 people show at least `share` of their figure in the picture as it is now, and the size of a whole figure in
-   * pixels (the 90th percentile without the building, because people also hide each other).
-   */
-  visiblePeople(share = 0.25): { seen: number; of: number; pixels: number } {
-    const w = this.stages.left.clientWidth * 2, h = this.stages.left.clientHeight * 2;
-    const target = new THREE.WebGLRenderTarget(w, h);
-    const half = this.halves.left, undo: (() => void)[] = [];
-    for (const s of SIDES) for (const o of this.halves[s].objects) o.visible = s === 'left';
-    for (const a of half.air) a.mesh.visible = false;
-    for (const f of this.far.values()) f.prepare('left', this.camera.position.clone().sub(this.controls.target).normalize());
-    const floors = [...this.far.values()].map((f) => f.peopleOf('left')), people = new Set<THREE.Object3D>(floors.flat());
-    const black = new THREE.MeshBasicMaterial({ color: '#000000' });
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || people.has(m)) return;
-      const before = m.material;
-      m.material = black;
-      undo.push(() => { m.material = before; });
-    });
-    // Every person gets a colour of their own; counting its pixels with and without the rest of the building.
-    let id = 0;
-    const white = new THREE.MeshBasicMaterial({ color: '#ffffff' }), c = new THREE.Color();
-    for (const parts of floors) {
-      const first = id;
-      for (const mesh of parts) {
-        const before = mesh.material, colours = mesh.instanceColor?.array.slice();
-        mesh.material = white;
-        for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, c.setRGB(((first + i + 1) >> 8) / 255, ((first + i + 1) & 255) / 255, 1, THREE.LinearSRGBColorSpace));
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        id = first + mesh.count;
-        undo.push(() => {
-          mesh.material = before;
-          if (colours && mesh.instanceColor) mesh.instanceColor.array.set(colours);
-          else mesh.instanceColor = null;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        });
-      }
-    }
-    const background = this.scene.background;
-    this.scene.background = null;
-    const count = () => {
-      this.renderer.setRenderTarget(target);
-      this.renderer.setScissorTest(false);
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
-      const px = new Uint8Array(w * h * 4), n = new Uint32Array(65536);
-      this.renderer.readRenderTargetPixels(target, 0, 0, w, h, px);
-      for (let i = 0; i < px.length; i += 4) if (px[i + 2] === 255) n[(px[i] ?? 0) * 256 + (px[i + 1] ?? 0)]!++;
-      return n;
-    };
-    const seen = count();
-    black.colorWrite = black.depthWrite = false;
-    const full = count();
-    this.renderer.setRenderTarget(null);
-    this.scene.background = background;
-    undo.forEach((f) => f());
-    target.dispose();
-    this.invalidate();
-    const whole = [...full.slice(1, id + 1)].sort((a, b) => a - b)[Math.floor(id * 0.9)] ?? 0;
-    return { seen: [...seen.slice(1, id + 1)].filter((n) => n >= share * whole).length, of: id, pixels: Math.round(whole / 4) };
   }
 }

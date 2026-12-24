@@ -170,7 +170,7 @@ Done when: the comparison shows energy and comfort next to the numbers from step
 
 ## Step 10 – The building manager (in progress)
 
-Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-19-cooling-breakdown-3d.md`
+Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-24-start-page-you-decide.md`
 
 Q found the app hard to understand: what the AI does, what one can do, how to tell good from bad. New direction: something breaks, somebody acts, and one sees next
 to it what happens when nobody does.
@@ -181,6 +181,9 @@ to it what happens when nobody does.
 - ✅ One floor in full quality, made in Blender (level 7). Stop 2 (Q, 2026-12-20): yes, all floors.
 - ✅ All 13 office floors, the whole building and the cooling units in this quality; keyboard, phone layout, a still picture without 3D graphics.
 - ✅ The scene is the start page, the app before it lives at `explore.html` (`docs/specs/2026-12-20-start-page.md`). Things on the start page: CC BY 4.0 (Q, 2026-12-20).
+- ✅ The start page asks instead of telling: one building as an architecture model on a calm ground, temperature as the only strong colour, four switches
+  the visitor sets, a curve that is also the clock (`docs/specs/2026-12-24-start-page-you-decide.md`, Q, 2026-12-24). One sentence on `explore.html`
+  says how the AI did.
 - Before it goes online (Q): a real phone, a laptop without a graphics card, and five people who do not know the project, with the address of Vercel's preview.
 - Open: the AI's own test in this scene (a paid call, below $1, only with Q's OK); one more event after the other.
 
