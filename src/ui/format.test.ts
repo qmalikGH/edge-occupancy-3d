@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISTURBANCE_IDS, disturbanceOn } from '../data/disturbances';
-import { aiReactions, answerText, comfortText, dayByDayText, degrees, disturbanceName, disturbanceText, energyText, mwh, ownText, reportText, savedText, verdictText } from './format';
+import { aiHeadline, aiReactions, answerText, comfortText, dayByDayText, degrees, disturbanceName, disturbanceText, energyText, mwh, ownText, reportText, savedText, verdictText } from './format';
 
 describe('ownText', () => {
   it('names the run and the visitor’s changes in time order', () => {
@@ -42,6 +42,25 @@ describe('verdictText', () => {
 
   it('names every figure that decided', () => {
     expect(verdictText(t(0, 100, 1), [t(3, 90, 1), t(0, 110, 1), t(0, 100, 2)])).toMatch(/^The fixed rule did better than the AI in 3 of 3 recordings, with fewer people without a desk, fewer open floor hours or fewer moves\./);
+  });
+});
+
+describe('aiHeadline', () => {
+  const t = (withoutDesk: number, openFloorHours: number, moved: number) => ({ withoutDesk, openFloorHours, moved });
+  const run = (openFloorHours: number) => ({ figures: t(0, openFloorHours, 0) });
+  /** Two days; on each the rule has 100 open floor hours. */
+  const figures = Object.fromEntries(['2026-04-07', '2026-04-08'].map((date) => [date, { open: { ...t(0, 200, 0), fullest: null }, rule: { ...t(0, 100, 0), fullest: null } }]));
+  const recorded = (...hours: number[]) => ({ '2026-04-07': hours.map(run), '2026-04-08': hours.map(run) });
+  const start = 'An AI model ran this building for 2 simulated days, choosing which floors to open. ';
+
+  it('counts the recordings over all days and says it whoever did better', () => {
+    expect(aiHeadline(figures, recorded(110, 120, 90))).toBe(`${start}A simple fixed rule did better in 2 of 3 recordings.`);
+    expect(aiHeadline(figures, recorded(90, 80, 120))).toBe(`${start}It did better than a simple fixed rule in 2 of 3 recordings.`);
+    expect(aiHeadline(figures, recorded(90, 120))).toBe(`${start}Neither it nor a simple fixed rule did better more often.`);
+  });
+
+  it('is absent without recordings', () => {
+    expect(aiHeadline(figures, {})).toBeNull();
   });
 });
 

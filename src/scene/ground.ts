@@ -1,6 +1,6 @@
 /**
- * The floor itself: oak, carpet under the desks and in the meeting rooms, the light that Blender has calculated; and the heat, which belongs to
- * the room and not to the people. One piece per wing.
+ * The floor itself, which shows the heat: it belongs to the room and not to the people. One piece per wing. And what is built on a floor: walls,
+ * rails, windows, cores.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -13,16 +13,14 @@ import { toThree } from './shapes';
 const BOUNDS = { x0: -50, y0: -40, x1: 42, y1: 20 };
 const SHEET = { across: 4, first: 2, floors: 13 };
 
-export interface Ground { wing: number; warm: { value: number }; hot: { value: number }; top: THREE.Mesh }
+export interface Ground { wing: number; tint: { value: THREE.Color }; hot: { value: number }; top: THREE.Mesh }
 export interface GroundLook {
   /** The floor's own large light pictures; without them the small ones of all floors. */
   light?: { sky: THREE.Texture; lamps: THREE.Texture };
   /** Width of the stripes of a room that is too hot (m). */
   stripes: number;
-  /** By how much the whole floor gets darker without lamps (0 … 1): from far away one does not see the lamps themselves. */
-  dims: number;
-  /** How far oak and carpet go towards a pale, warm white (0 … 1): among many floors only the heat may be a strong colour. */
-  pale: number;
+  /** How bright the darkest corner stays (0 … 1): from far away the colour must stay the one of the legend. */
+  shade: number;
   /** Metres per pixel of the carpet's outline. */
   fine: number;
 }
@@ -62,16 +60,21 @@ function carpetMask({ carpets, rooms }: FloorPlacements, fine: number): THREE.Ca
   return t;
 }
 
+/**
+ * The floor of each wing in the colour of its temperature (ramp.ts), not lit by the sun, so that it is the colour of the legend; corners and
+ * the places under furniture are darker (Blender's light), and from close by oak and carpet show through as light and dark.
+ */
 export function layGround(kit: Kit, floor: FloorPlacements, look: GroundLook, into: THREE.Object3D): { grounds: Ground[]; dispose: () => void } {
   const mask = carpetMask(floor, look.fine), sheet = placeInSheet(floor.level);
   const part = look.light ? 'uvL' : `vec2(${sheet.u.toFixed(5)}, ${sheet.v.toFixed(5)}) + clamp(uvL, 0.002, 0.998) * vec2(${sheet.du.toFixed(5)}, ${sheet.dv.toFixed(5)})`;
+  const detail = look.light ? 0.3 : 0;
   const used: { dispose: () => void }[] = [mask];
   const grounds = floor.outlines.map(({ wing, outline }): Ground => {
-    const warm = { value: 0 }, hot = { value: 0 };
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.62 });
+    const tint = { value: new THREE.Color('#d7dce3') }, hot = { value: 0 };
+    const mat = new THREE.MeshBasicMaterial();
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, {
-        uWood: { value: kit.wood }, uCarpet: { value: kit.carpet }, uMask: { value: mask }, uLamp: kit.lamp, uWarm: warm, uHot: hot,
+        uWood: { value: kit.wood }, uCarpet: { value: kit.carpet }, uMask: { value: mask }, uLamp: kit.lamp, uTint: tint, uHot: hot,
         uSky: { value: look.light?.sky ?? kit.sky }, uLamps: { value: look.light?.lamps ?? kit.lamps },
       });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloor;')
@@ -79,36 +82,30 @@ export function layGround(kit: Kit, floor: FloorPlacements, look: GroundLook, in
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vFloor;
         uniform sampler2D uWood, uCarpet, uMask, uSky, uLamps;
-        uniform float uLamp, uWarm, uHot;
-        float floorLamps;`)
+        uniform float uLamp, uHot;
+        uniform vec3 uTint;`)
         .replace('#include <map_fragment>', `
         vec2 place = vec2(vFloor.x, -vFloor.z), uvL = (place - vec2(${BOUNDS.x0.toFixed(1)}, ${BOUNDS.y0.toFixed(1)})) / vec2(${(BOUNDS.x1 - BOUNDS.x0).toFixed(1)}, ${(BOUNDS.y1 - BOUNDS.y0).toFixed(1)});
         vec2 uvLight = ${part};
         float soft = texture2D(uMask, uvL).r;
-        vec3 ground = mix(texture2D(uWood, place / 2.4).rgb, texture2D(uCarpet, place).rgb, soft);
-        ground = mix(ground, vec3(1.0, 0.95, 0.86), ${look.pale.toFixed(2)});
-        ground *= 1.0 - ${look.dims.toFixed(2)} * clamp((1.0 - uLamp) / 0.4, 0.0, 1.0);
-        // Above 26° the room glows red, with broad stripes that can be told without colour.
+        float grain = dot(mix(texture2D(uWood, place / 2.4).rgb, texture2D(uCarpet, place).rgb, soft), vec3(0.3, 0.59, 0.11));
+        // Above 26° broad stripes, which can be told without colour.
         float stripe = smoothstep(0.42, 0.50, abs(fract((place.x + place.y) / ${look.stripes.toFixed(1)}) - 0.5) * 2.0);
-        ground = mix(ground, ground * vec3(1.25, 0.82, 0.50), uWarm * 0.8 * (1.0 - uHot));
-        float grey = dot(ground, vec3(0.3, 0.59, 0.11));
-        vec3 red = mix(vec3(1.0, 0.36, 0.28), vec3(0.62, 0.05, 0.03), stripe) * (0.55 + grey);
-        ground = mix(ground, red, uHot * 0.86);
+        vec3 ground = uTint * (1.0 - 0.34 * stripe * uHot);
+        ground *= 1.0 + ${detail.toFixed(2)} * clamp(grain * 3.0 - 1.0, -0.5, 0.5);
         float open = texture2D(uSky, uvLight).r;
-        floorLamps = texture2D(uLamps, uvLight).r;
-        diffuseColor.rgb = ground * mix(0.16, 0.72, open * open);`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ground * vec3(1.0, 0.80, 0.55) * floorLamps * uLamp * 0.5;');
+        float lamps = texture2D(uLamps, uvLight).r * uLamp;
+        diffuseColor.rgb = ground * (mix(${look.shade.toFixed(2)}, 1.0, open) + ${(detail * 0.3).toFixed(2)} * lamps);`);
     };
-    mat.customProgramCacheKey = () => `ground ${part} ${look.stripes} ${look.dims} ${look.pale}`;
+    mat.customProgramCacheKey = () => `ground ${part} ${look.stripes} ${look.shade}`;
     const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
     const top = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), mat);
-    top.receiveShadow = true;
     top.userData.level = floor.level;
     const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.34, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.35, 0), kit.slab);
     slab.receiveShadow = slab.castShadow = true; // otherwise the sun would shine through the floor
     into.add(top, slab);
     used.push(mat, top.geometry, slab.geometry);
-    return { wing: WINGS.findIndex((w) => w.floor === floor.level && w.wing === wing), warm, hot, top };
+    return { wing: WINGS.findIndex((w) => w.floor === floor.level && w.wing === wing), tint, hot, top };
   });
   return { grounds, dispose: () => used.forEach((x) => x.dispose()) };
 }

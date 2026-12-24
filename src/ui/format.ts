@@ -1,7 +1,7 @@
 /** Number, date and text formats shared by the side panel. */
 import { ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { slotLabel } from '../data/derive';
-import { type DayByDay, type Decider, spread, type Totals, verdict } from '../data/allDays';
+import { type DayByDay, type DayFigures, type Decider, recordingSums, spread, sumFigures, type Totals, verdict } from '../data/allDays';
 import { type Disturbance, type DisturbanceId, disturbanceOn, type Report } from '../data/disturbances';
 import { levelList } from '../data/levels';
 import type { ClimateDay } from '../data/climate';
@@ -140,6 +140,21 @@ export function verdictText(rule: Totals, ai: readonly Totals[]): string {
   return `${who}${why}. Without a desk: rule ${num(rule.withoutDesk)}, AI ${range(ai.map((x) => x.withoutDesk))}. `
     + `Open floor hours: rule ${num(rule.openFloorHours)}, AI ${range(ai.map((x) => x.openFloorHours))}. `
     + `Moved: rule ${num(rule.moved)}, AI ${range(ai.map((x) => x.moved))}.`;
+}
+
+/**
+ * What the app says first, under its name: the recorded AI against the fixed rule over all days, in one sentence. Says it as
+ * openly when the AI did better. Null when there are no recordings.
+ */
+export function aiHeadline(figures: DayFigures, recorded: Record<string, readonly { figures: Totals }[]>): string | null {
+  const days = Object.keys(recorded).filter((date) => figures[date]);
+  const ai = recordingSums(Object.fromEntries(days.map((date) => [date, recorded[date] ?? []])));
+  if (ai.length === 0) return null;
+  const v = verdict(sumFigures(days.map((date) => (figures[date] as DayFigures[string]).rule)), ai);
+  const who = v.rule > v.ai ? `A simple fixed rule did better in ${v.rule} of ${v.recordings} recordings.`
+    : v.ai > v.rule ? `It did better than a simple fixed rule in ${v.ai} of ${v.recordings} recordings.`
+    : 'Neither it nor a simple fixed rule did better more often.';
+  return `An AI model ran this building for ${days.length} simulated days, choosing which floors to open. ${who}`;
 }
 
 /** The same question day by day: the sums can hide that the AI does better on many single days. */

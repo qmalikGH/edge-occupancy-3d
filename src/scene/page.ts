@@ -1,275 +1,239 @@
-/** The start page, index.html: connects the course of the scene (story.ts), the 3D view (SceneView.ts) and what is written beside it. */
+/** The start page, index.html: connects the switches and the clock (choices.ts), the 3D view (SceneView.ts) and what is written beside it. */
+import '@fontsource-variable/archivo/wght.css';
 import { inject } from '@vercel/analytics';
 import { parseManifest } from '../data/manifest';
-import stillLeft from './assets/still-left.webp?url';
-import stillOpen from './assets/still-open.webp?url';
-import stillRight from './assets/still-right.webp?url';
-import { averageAt, onFloor, REACTS, TO, TOO_HOT, UNITS, WINGS, WRONG } from './model';
+import stillUrl from './assets/still.webp?url';
+import { against, BREAKS_AT, Course, END, outcome, REST } from './choices';
+import { stepPath, xOf, yOf } from './curve';
+import { type Day, type Decision, momentAt, onFloor, WINGS } from './model';
+import { legendGradient } from './ramp';
 import { SceneView } from './SceneView';
-import { type Side, Story } from './story';
 
-const SIDES = ['left', 'right'] as const;
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const clockText = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
 const num = (x: number) => Math.round(x).toLocaleString('en-GB');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** The thermometer reaches from 23° to 29°, so that 26° is its middle. */
-const share = (celsius: number) => Math.max(0.04, Math.min(1, (celsius - 23) / 6));
+const touch = matchMedia('(pointer: coarse)').matches;
+const FLOORS = [...new Set(WINGS.map((w) => w.floor))];
 
-let story = new Story();
-let paused = false;
+const course = new Course(still);
+const nobody = outcome(new Set());
+/** Everybody in the building; they stay at their desks all afternoon. */
+const ALL = momentAt(nobody, BREAKS_AT).inside;
+let yours: Day = nobody;
+/** The switches that `yours` was worked out for. */
+let drawn: ReadonlySet<Decision> | null = null;
+let view: SceneView | null = null;
+/** The still picture stands in for the 3D view. It does not move: it shows 14:00 if nobody reacts. */
+let flat = false;
+/** The clock may run: the building, or the still picture in its place, is there. */
 let ready = false;
-/** Set when the 3D view cannot go on; stays on the button. */
-let problem = '';
 /** The floor being looked at. */
 let floorShown: number | null = null;
-/** Without 3D graphics a still picture takes its place; clock, numbers and sentences go on. */
-let flat = false;
-let view: SceneView | null = null;
+let near = false;
 
-const button = $<HTMLButtonElement>('break'), pause = $<HTMLButtonElement>('pause');
+const switches = [...document.querySelectorAll<HTMLButtonElement>('[data-measure]')];
+const time = $<HTMLInputElement>('time'), play = $<HTMLButtonElement>('play'), reset = $<HTMLButtonElement>('reset');
 
 /** Sets a text only when it has changed: this runs in every frame. */
 const write = (el: Element, text: string) => { if (el.textContent !== text) el.textContent = text; };
+const number = (id: string) => $(id).querySelector('b') as HTMLElement;
+const percent = (y: number) => `${y.toFixed(2)}%`;
+/** Whose switches these are: the demonstration's are not the visitor's. */
+const whose = () => (course.demonstrated ? 'with these measures' : 'with your choice');
 
-function line(el: HTMLElement, kind: string, minute: number | null, what: string, why: string): void {
-  const li = document.createElement('li');
-  li.className = kind;
-  if (minute !== null) {
-    const t = document.createElement('time');
-    t.textContent = `${clockText(minute)} `;
-    li.append(t);
+/** What depends on the switches only: the day that follows, its line, the labels. */
+function recalculate(): void {
+  if (drawn === course.on) return;
+  drawn = course.on;
+  const any = course.on.size > 0;
+  yours = any ? outcome(course.on) : nobody;
+  for (const b of switches) b.setAttribute('aria-checked', String(course.on.has(b.dataset.measure as Decision)));
+  $('yours').hidden = !any;
+  reset.hidden = !any;
+  $('line-yours').setAttribute('d', any ? stepPath(yours, ALL) : '');
+  $('dot-yours').hidden = !any;
+  $('whole-day').hidden = !any;
+}
+
+/** The line under the numbers. A phone has no room for the demonstration's mark, so there the line says it itself. */
+function wholeDay(): void {
+  const [wide, narrow] = $('whole-day').children as unknown as [Element, Element];
+  const change = against(yours, nobody), more = `${Math.abs(change)}% ${change < 0 ? 'less' : 'more'} time`;
+  const text = !course.on.size ? '' : change === 0 ? 'Over the whole day: as much time in rooms above 26° as with nobody reacting'
+    : `Over the whole day: ${more} in rooms above 26°`;
+  write(wide, text);
+  write(narrow, course.on.size && course.demonstrated ? `One possible answer: ${more} above 26°` : text);
+}
+
+function render(): void {
+  recalculate();
+  const minute = course.minute, mine = momentAt(yours, minute), theirs = momentAt(nobody, minute), clock = clockText(mine.minute);
+  write($('clock'), clock);
+  write($('facts-clock'), flat ? clockText(REST) : clock);
+  write(number('yours'), num(mine.hot));
+  write(number('nobody'), num(theirs.hot));
+  write($('yours').querySelector('span') as Element, whose());
+  $('demonstrated').hidden = !course.demonstrated || course.on.size === 0;
+  wholeDay();
+
+  const x = percent(xOf(minute) / 10);
+  $('cursor').style.left = $('dot-yours').style.left = $('dot-nobody').style.left = x;
+  $('dot-yours').style.top = percent(yOf(mine.hot, ALL));
+  $('dot-nobody').style.top = percent(yOf(theirs.hot, ALL));
+  const value = String(Math.round(minute / 5) * 5);
+  if (time.value !== value) time.value = value;
+  const spoken = `${clock}: ${course.on.size ? `${num(mine.hot)} too hot ${whose()}, ` : ''}${num(theirs.hot)} if nobody reacts`;
+  if (time.getAttribute('aria-valuetext') !== spoken) time.setAttribute('aria-valuetext', spoken);
+  play.classList.toggle('playing', course.playing);
+  write(play.querySelector('span') as Element, course.playing ? 'Stop' : 'Play the day');
+
+  $('floorline').hidden = floorShown === null;
+  if (floorShown !== null) {
+    const here = onFloor(mine, floorShown);
+    write($('floor-text'), `Level ${floorShown}: too hot for ${here.hot} of ${here.inside}`);
   }
-  const b = document.createElement('b');
-  b.textContent = what;
-  li.append(b, ` ${why}`);
-  el.append(li);
+  view?.show(minute, mine);
 }
 
-/** What has been shown of this run: the trip to the roof, the result. */
-let visited = false, finished = false;
-let written = -1;
-function sentences(): void {
-  if (written === story.sentences.length) return;
-  if (written <= 0) for (const s of SIDES) $(`${s}-says`).replaceChildren();
-  if (story.sentences.length === 0) {
-    line($('left-says'), 'quiet', null, 'All is well.', story.replayOf === null ? 'Press the red button and see what happens.' : 'The same two units are about to stop again.');
-    line($('right-says'), 'quiet', null, 'All is well.', 'The same building, the same people, the same sun.');
-    written = 0;
-    return;
-  }
-  for (const s of story.sentences.slice(Math.max(0, written))) line($(`${s.side}-says`), s.kind, s.minute, s.what, s.why);
-  written = story.sentences.length;
-}
-
-function buttons(): void {
-  const waiting = story.phase === 'waiting';
-  button.disabled = !ready || !waiting || story.replayOf !== null;
-  button.classList.toggle('ready', !button.disabled);
-  write(button, problem ? problem : !ready ? 'Loading the building …' : waiting ? `Break ${UNITS.all - UNITS.left} of ${UNITS.all} cooling units` : `${UNITS.all - UNITS.left} of ${UNITS.all} cooling units have stopped`);
-  pause.hidden = !ready || story.phase === 'over';
-  write(pause, paused ? 'Go on' : 'Pause');
-  inside.disabled = !ready || flat;
-}
-
-function show(): void {
-  const moments = { left: story.moment('left'), right: story.moment('right') }, broken = story.brokeAt !== null;
-  write($('clock'), clockText(story.minute));
-  write($('outside'), `☀ ${Math.round(moments.left.outside)}° outside`);
-  for (const side of SIDES) {
-    const m = moments[side], average = averageAt(story[side], story.minute);
-    const b = $(`${side}-now`).querySelector('b') as HTMLElement;
-    write(b, num(m.hot));
-    b.classList.toggle('hot', m.hot > 0);
-    const gauge = $(`${side}-gauge`), mercury = gauge.querySelector('em') as HTMLElement;
-    write(gauge.querySelector('b') as HTMLElement, `${average.toFixed(1)}°`);
-    mercury.style.height = `${(share(average) * 100).toFixed(1)}%`;
-    mercury.style.background = average > TOO_HOT ? '#d31414' : average > 24.8 ? '#f59e0b' : '#3b82f6';
-    const here = floorShown === null ? null : onFloor(m, floorShown), level = $(`${side}-level`);
-    level.hidden = !here;
-    if (here) write(level, `Level ${floorShown}: too hot for ${here.hot} of ${here.inside}`);
-    write($(`${side}-gauge`).querySelector('span') as HTMLElement, here ? 'building' : 'average');
-    write($(`${side}-air`), m.air === 1 ? 'Hot air coming in' : m.air < 1 ? 'Half as much hot air' : 'Even more hot air');
-    [...$(`${side}-units`).querySelectorAll('i')].forEach((u, i) => {
-      const off = broken && i >= UNITS.left;
-      u.classList.toggle('off', off);
-      write(u, off ? '×' : '✣');
-    });
-  }
-  view?.show(story.minute, moments, broken);
-  sentences();
-  buttons();
-}
-
-function finish(): void {
-  const r = story.result(), most = Math.max(r.left, r.right), end = $('end');
-  const bar = (name: string, hours: number) => `<div class="total"><div>${name}</div><span><i style="width:${((hours / most) * 62).toFixed(1)}%"></i>${num(hours)} hours</span></div>`;
-  end.innerHTML = `
-    <h2 id="end-title">${story.wrong ? 'That made it worse.' : `People spent ${num(r.less * 100)}% less time in overheated rooms.`}</h2>
-    <p>Hours in rooms above ${TOO_HOT}° until ${clockText(TO)} on this simplified day, all people added up:</p>
-    ${bar(story.wrong ? 'Windows open' : 'The manager reacted', r.left)}
-    ${bar('Nobody reacted', r.right)}
-    ${story.wrong ? bar('The good reaction', r.good) : ''}
-    <p>${story.wrong
-      ? 'Opening the windows feels right, but on a hot day it brings the heat in.'
-      : `It also took ${num(r.lessElectricity * 100)}% less electricity. Both buildings had the same people, the same sun and the same broken cooling.`}</p>
-    <button id="other" class="main">${story.wrong ? 'Show the good reaction' : 'What if somebody had opened the windows instead?'}</button>
-    <button id="again">Again from the start</button>
-    <a class="more" href="explore.html">Explore the full simulation →</a>`;
-  const at = story.brokeAt, next = story.wrong ? REACTS : WRONG;
-  $('other').onclick = () => restart(new Story(next, at));
-  $('again').onclick = () => restart(new Story());
-  end.hidden = false;
-  $('other').focus({ preventScroll: true });
-  end.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); // below the halves on phones
-}
-
-function restart(next: Story): void {
-  story = next;
-  paused = visited = finished = false;
-  written = -1;
-  $('end').hidden = true;
-  write($('left-title'), next.wrong ? 'The windows are opened' : 'The building manager reacts');
-  view?.follow();
-  if (flat) stills();
-  show();
-  scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+/** The label of the stopped units stands above the roof, outside the building, with a line down to them. */
+function placeFlag(): void {
+  const at = view?.anchor() ?? null, flag = $('flag'), leader = $('leader');
+  flag.hidden = leader.hidden = !at;
+  if (!at) return;
+  const stage = $('stage'), half = flag.offsetWidth / 2;
+  const top = Math.max(2, at.top - flag.offsetHeight - 8), x = Math.max(half + 4, Math.min(stage.clientWidth - half - 4, at.x));
+  flag.style.transform = `translate(${Math.round(x - half)}px, ${Math.round(top)}px)`;
+  const from = top + flag.offsetHeight;
+  leader.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(from)}px)`;
+  leader.style.height = `${Math.max(0, at.y - from)}px`;
 }
 
 let last = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  if (!view || view.due()) { // single pictures: the story waits for them
+  if (!view || view.due()) { // single pictures: the clock waits for them
     const seconds = Math.min(view?.most ?? 0.25, (now - (last || now)) / 1000); // the same limit as the 3D view's, so both stay together
     last = now;
     step(seconds);
   }
   view?.frame(now);
-}
-let running = false;
-function run(): void {
-  if (!running) requestAnimationFrame(frame);
-  running = true;
+  placeFlag();
 }
 
 /** Lets `seconds` pass and shows what is then. */
 function step(seconds: number): void {
-  const goesOn = ready && !paused && story.phase !== 'over';
-  if (view) {
-    view.playing = goesOn;
-    view.paused = paused;
-  }
-  if (goesOn) story.advance(seconds);
-  show();
-  if (story.brokeAt !== null && !visited) {
-    visited = true;
-    view?.visitRoof();
-  }
-  if (story.phase === 'over' && !finished) {
-    finished = true;
-    finish();
-  }
+  if (ready) course.advance(seconds);
+  if (view) view.playing = course.playing;
+  render();
 }
 
-button.onclick = () => {
-  if (story.phase !== 'waiting') return;
-  paused = false;
-  story.breakUnits();
+/** Something the visitor has done: shown at once, also on a slow computer. */
+function act(change: () => void): void {
+  change();
   view?.wake();
-};
-pause.onclick = () => {
-  paused = !paused;
-  view?.wake();
-};
-$('follow').onclick = () => view?.follow();
-$('whole').onclick = () => view?.back();
-// Every office floor, the highest first.
-const inside = $<HTMLSelectElement>('inside');
-for (const level of [...new Set(WINGS.map((w) => w.floor))].sort((a, b) => b - a)) inside.add(new Option(`Level ${level}`, String(level)));
-inside.onchange = () => view?.setFloor(inside.value ? Number(inside.value) : null);
+  render();
+}
 
-// Keyboard: left and right turn the building, up and down change the floor, Enter goes from desk to desk, Escape one step back.
+for (const b of switches) b.addEventListener('click', () => act(() => course.switch(b.dataset.measure as Decision)));
+reset.addEventListener('click', () => act(() => course.reset()));
+play.addEventListener('click', () => act(() => { if (course.playing) course.seek(course.minute); else course.replay(); }));
+time.addEventListener('input', () => act(() => course.seek(Number(time.value))));
+$('whole').addEventListener('click', () => view?.back());
+
+// What the curve says under the pointer, before one presses.
+time.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const readout = $('readout'), r = (time.parentElement as HTMLElement).getBoundingClientRect();
+  const share = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), minute = BREAKS_AT + Math.round((share * (END - BREAKS_AT)) / 5) * 5;
+  const mine = momentAt(yours, minute).hot, theirs = momentAt(nobody, minute).hot;
+  write(readout, `${clockText(minute)} · ${course.on.size ? `${num(mine)} ${whose()}, ` : ''}${num(theirs)} if nobody reacts`);
+  readout.hidden = false;
+  readout.style.left = `${Math.max(0, Math.min(r.width - readout.offsetWidth, share * r.width - readout.offsetWidth / 2))}px`;
+});
+time.addEventListener('pointerleave', () => { $('readout').hidden = true; });
+
+// Anything the visitor does ends what happens by itself.
+for (const type of ['pointerdown', 'wheel', 'keydown'] as const) addEventListener(type, () => course.touch(), { capture: true, passive: true });
+
+// Keyboard: on the building (or nowhere in particular) left and right turn it, up and down go through the floors, Enter goes from desk to desk.
 addEventListener('keydown', (e) => {
-  if (!view || !ready || flat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') view.back();
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') view.turn(e.key === 'ArrowLeft' ? -12 : 12); // in the menu, too: it keeps the focus after a choice
-  else if (e.target instanceof HTMLSelectElement) return;
-  else if (e.key === 'Enter' && floorShown !== null && !(e.target as HTMLElement).closest('button, a')) view.nextDesk();
-  else if (floorShown !== null && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-    const to = floorShown + (e.key === 'ArrowUp' ? 1 : -1);
-    if (WINGS.some((w) => w.floor === to)) view.setFloor(to);
+  if (!view || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { view.back(); return; }
+  const onBuilding = e.target instanceof HTMLCanvasElement;
+  if (!onBuilding && e.target !== document.body) return;
+  const level = view.level;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') view.turn(e.key === 'ArrowLeft' ? -12 : 12);
+  else if (level === null && onBuilding && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter')) view.setFloor(Math.max(...FLOORS));
+  else if (level !== null && e.key === 'Enter') view.nextDesk();
+  else if (level !== null && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const to = level + (e.key === 'ArrowUp' ? 1 : -1);
+    if (FLOORS.includes(to)) view.setFloor(to);
   } else return;
   e.preventDefault();
 });
 
-for (const side of SIDES) {
-  $(`${side}-now`).innerHTML = `Too hot for <b>0</b> of ${num(story.moment('left').inside)} <span>people</span>`;
-  $(`${side}-units`).innerHTML = `Cooling ${'<i></i>'.repeat(UNITS.all)}`;
+document.documentElement.style.setProperty('--ramp', legendGradient());
+write($('people'), num(ALL));
+write($('scale'), `${num(ALL)} people`);
+$('line-nobody').setAttribute('d', stepPath(nobody, ALL));
+render();
+
+function hint(): void {
+  const click = touch ? 'Tap' : 'Click';
+  write($('hint'), floorShown === null ? `${click} a floor to look inside.` : `${click} a desk to go closer${touch ? '' : ', or press Enter'}.`);
+  $('hint').hidden = !view || near;
 }
-show();
+
+/** The still picture instead of the 3D view. Switches, numbers and curve go on. */
+function goFlat(why: string): void {
+  if (flat) return; // the first reason stays
+  flat = true;
+  view = null;
+  floorShown = null;
+  ready = true;
+  $('stage').classList.remove('floor');
+  course.skipIntro();
+  const stage = $('stage');
+  stage.querySelector('canvas')?.remove(); // a lost one shows the browser's error sign
+  stage.style.backgroundImage = `url(${stillUrl})`;
+  $('status').hidden = true;
+  write($('hint'), `${why} The picture shows ${clockText(REST)} if nobody reacts.`);
+  $('hint').hidden = false;
+  $('hint').classList.add('flat');
+  render();
+}
 
 class LoadError extends Error {}
 
-/** Both halves at 14:30 after a failure at 10:05. */
-function stills(): void {
-  $('left-stage').style.backgroundImage = `url(${story.wrong ? stillOpen : stillLeft})`;
-  $('right-stage').style.backgroundImage = `url(${stillRight})`;
-}
-
-/** The still picture instead of the 3D view. The story runs on beside it. */
-function goFlat(why: string): void {
-  flat = true;
-  ready = true;
-  view = null;
-  floorShown = null;
-  $('sides').classList.add('flat');
-  $('sides').querySelector('canvas')?.remove(); // a lost one shows the browser's error sign
-  inside.value = '';
-  stills();
-  for (const id of ['whole', 'follow']) $(id).hidden = true;
-  $('hint').textContent = why;
-  $('hint').hidden = false;
-  show();
-  run();
-}
-
 async function start(): Promise<void> {
-  const stop = (text: string) => {
-    problem = text;
-    ready = false;
-    show();
-  };
+  requestAnimationFrame(frame);
   try {
-    const stages: Record<Side, HTMLElement> = { left: $('left-stage'), right: $('right-stage') };
-    const v = new SceneView($('sides'), stages, still, {
-      onFollow: (following) => { $('follow').hidden = following; },
-      onFloor: (level, near) => {
+    const v = new SceneView($('stage'), still, {
+      onFloor: (level, close) => {
         floorShown = level;
-        $('whole').hidden = level === null;
-        write($('whole'), near ? 'Whole floor' : 'Whole building');
-        $('hint').hidden = level === null || near;
-        inside.value = level === null ? '' : String(level);
+        near = close;
+        $('stage').classList.toggle('floor', level !== null);
+        write($('whole'), close ? 'Whole floor' : 'Whole building');
+        hint();
       },
-      onContextLost: () => goFlat('The 3D view stopped. Reload the page to get it back; the picture shows 14:30.'),
+      onContextLost: () => goFlat('The 3D view stopped. Reload the page to get it back.'),
     });
     const base = import.meta.env.BASE_URL;
     const manifest = parseManifest(await fetch(`${base}manifest.json`).then((r) => r.json()).catch((e: Error) => { throw new LoadError(e.message); }));
-    v.show(story.minute, { left: story.moment('left'), right: story.moment('right') }, false);
+    v.show(course.minute, momentAt(yours, course.minute));
     await v.load(`${base}edge.glb`, manifest).catch((e: Error) => { throw new LoadError(e.message); });
-    if (flat) return;
+    if (flat) return; // the 3D view was lost while the building was loading
     view = v;
-    if (import.meta.env.DEV) Object.assign(window, { __scene: v, __step: step, __story: () => story });
-    // A moment to see the closed building, then it opens.
-    setTimeout(() => {
-      v.open();
-      setTimeout(() => { ready = !problem; }, still ? 0 : 1800);
-    }, still ? 0 : 1200);
-    run();
+    $('status').hidden = true;
+    hint();
+    if (import.meta.env.DEV) Object.assign(window, { __scene: v, __step: step, __course: course });
+    // A moment to see the closed building, then it opens, and then the day runs.
+    setTimeout(() => v.open(), still ? 0 : 500);
+    setTimeout(() => { ready = true; }, still ? 0 : 1100);
   } catch (e) {
     console.error(e);
-    if (flat) return; // the still picture is there already
-    if (e instanceof LoadError) stop('The building could not be loaded. Please reload.');
-    else goFlat('3D graphics are not available in this browser; the picture shows 14:30.');
+    goFlat(e instanceof LoadError ? 'The building could not be loaded. Please reload.' : '3D graphics are not available in this browser.');
   }
 }
 void start();

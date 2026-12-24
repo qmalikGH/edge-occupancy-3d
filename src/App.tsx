@@ -13,7 +13,7 @@ import { AiDecisions } from './ui/AiDecisions';
 import { CalculationPanel } from './ui/CalculationPanel';
 import { DisturbancePicker, Reactions } from './ui/Disturbance';
 import { FloorList, floorMark, type WeekDayPlan } from './ui/FloorList';
-import { comfortText, degrees, everyDayText, fmtDate, pct } from './ui/format';
+import { aiHeadline, comfortText, degrees, everyDayText, fmtDate, pct } from './ui/format';
 import { RunComparison } from './ui/RunComparison';
 import { type Shows, ShowsSwitch, TemperatureScale } from './ui/Temperature';
 import { useRuns } from './useRuns';
@@ -66,7 +66,7 @@ function defaultDay(occ: Occupancy): number {
 const Splash = ({ text }: { text: string }) => (
   <div className="splash">
     <p>{text}</p>
-    <nav className="splash-legal">Simulated data · <a href="./">← The two buildings</a> · <LegalLinks /></nav>
+    <nav className="splash-legal">Simulated data · <a href="./">← The cooling failure</a> · <LegalLinks /></nav>
   </div>
 );
 
@@ -143,6 +143,8 @@ export function App() {
   // The data as loaded, and the calendar.
   const baseline = loaded?.occupancy ?? null;
   const weeks = useMemo(() => (baseline ? groupWeeks(baseline) : []), [baseline]);
+  // About the days as they are, whatever is picked below.
+  const headline = useMemo(() => (runFiles.recordings && runFiles.figures ? aiHeadline(runFiles.figures.days, runFiles.recordings.days) : null), [runFiles]);
 
   // Floors needed (src/data/floorsNeeded.ts): calculated for the days of the selected week only, on the loaded data.
   const office = useMemo(() => (baseline ? officeFloors(baseline) : []), [baseline]);
@@ -352,14 +354,17 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <div>
-          <h1>Edge Occupancy 3D</h1>
-          <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
+        <div className="top-row">
+          <div>
+            <h1>Edge Occupancy 3D</h1>
+            <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
+          </div>
+          <a className="back" href="./">← The cooling failure</a>
+          <div className="badge" title={manifest.note}>
+            Simulated data · not affiliated with the building’s owner or tenants
+          </div>
         </div>
-        <a className="back" href="./">← The two buildings</a>
-        <div className="badge" title={manifest.note}>
-          Simulated data · not affiliated with the building’s owner or tenants
-        </div>
+        {headline && <p className="headline">{headline}</p>}
       </header>
 
       <main className="stage">
