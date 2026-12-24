@@ -1,6 +1,6 @@
 # The start page: you decide what happens when the cooling fails
 
-Status: draft · Date: 2026-12-24 · Branch: `claude/sleepy-archimedes-2e4a1l`
+Status: approved by Q on 2026-12-24 (look A; design worked out with the impeccable skill) · Date: 2026-12-24 · Branch: `claude/sleepy-archimedes-2e4a1l`
 
 ## Goal
 
@@ -81,8 +81,20 @@ shows it.
 
 ## Plan
 
-Filled in by the implementing session before any code is written, approved by Q. Numbered steps, each small
-enough to check.
+Q approved on 2026-12-24 and asked to go straight on, with the design checked against the impeccable skill.
+
+**Design direction.** *Thesis:* one model of the building on which only heat has colour; no dashboard, no cards around a 3D view. *Own world:* a pale, cool ground
+that runs to the edges, the model almost white, near-black type (Archivo, using its width axis), one ramp from pale over straw to orange and red, striped above
+26°, drawing-like labels with leader lines, thin rules instead of boxes, switches as a short schedule of measures with drawn symbols. *Story:* two units fail,
+heat spreads, you switch, the building answers. *First view:* headline and measures on the left, the building large on the right, a sentence with the number
+above it, the curve of the day below. *One authored motion:* the day running to 14:00 while the floors warm up.
+
+1. `choices.ts` with tests: switches, exclusion, procedure, the clock of first view, replay and demonstration.
+2. 3D: one building instead of two (`SceneView`, `FarFloor`, `NearFloor`), surroundings hidden, pale materials, floors coloured by temperature (`ground.ts`),
+   air bands removed, a label at the failed units.
+3. Page: `index.html`, `scene.css`, `page.ts`, the curve with its time control, typeface.
+4. Still picture, link preview, the sentence on the second page.
+5. Look at it at all sizes, compare with "Done when", design and code review, documents.
 
 ## Done when
 
