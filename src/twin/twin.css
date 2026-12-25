@@ -52,6 +52,8 @@ h1 small { display: block; margin: 8px 0 0 3px; color: var(--muted); font-size: 
 .changes li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 7px; padding: 3px; font-weight: 650; line-height: 1.3; }
 .changes button { padding: 2px 0; border: 0; background: none; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
 .changes button:hover { text-decoration: underline; }
+/* Only for screen readers. */
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* Cause and effect: one under the other, each with an arrow from the one before. */
 .story { margin: 4px 0 0 3px; }
 .story li { position: relative; padding: 9px 0 0 20px; line-height: 1.32; }
@@ -149,16 +151,16 @@ footer { position: absolute; right: 28px; bottom: 12px; left: 28px; color: var(-
   .legend small { grid-area: 2 / 1 / 3 / 3; font-size: 11px; line-height: 1.1; text-align: right; }
   .legend small:empty { display: none; }
   .hint { width: 190px; margin-top: 6px; font-size: 13px; }
-  .changes { width: calc(100% - 156px); margin-top: 4px; font-size: 12.5px; }
+  .changes { max-height: 54px; width: calc(100% - 156px); margin-top: 4px; font-size: 12.5px; }
   .changes li { grid-template-columns: auto auto 1fr; gap: 0 5px; padding: 0; }
-  .changes .undo { justify-self: start; padding: 0; }
-  .changes li:nth-last-child(n + 3) { display: none; }
+  .changes button { padding: 4px 0; }
+  .changes .undo { justify-self: start; }
   .story { margin: 2px 0 0; font-size: 12.5px; }
   .story li { padding: 1px 0 0 14px; line-height: 1.25; }
   .story li::before { display: none; }
   .story li::after { top: 6px; left: 0; border: 4px solid transparent; border-left: 5px solid var(--muted); }
   .story li:nth-child(n + 4) { display: none; }
-  .reset { display: none; }
+  .reset { width: calc(100% - 156px); margin: 0; padding: 3px 0; font-size: 12.5px; text-align: left; }
   .tags button { width: 54px; gap: 5px; padding: 0 3px; }
   .tags span { font-size: 11px; }
   .tags b { font-size: 12.5px; }
@@ -192,4 +194,8 @@ footer { position: absolute; right: 28px; bottom: 12px; left: 28px; color: var(-
   .legend { margin-top: 12px; }
   .legend li { padding: 3px; }
   .changes { margin-top: 8px; }
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+  footer { line-height: 1.35; white-space: normal; }
+  .time { bottom: 56px; }
 }

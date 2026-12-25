@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '../src/data/manifest.ts';
 import { shareWater } from '../src/twin/climate.ts';
-import { type Change, parseTwin, stateOf, type Thing, type TwinFile } from '../src/twin/format.ts';
+import { type Change, parseTwin, pumpAt, stateOf, type Thing, type TwinFile } from '../src/twin/format.ts';
 import { Sim } from '../src/twin/sim.ts';
 import { story } from '../src/twin/story.ts';
 import { carAt, type Chunk, MINUTES, Run, TOTALS } from '../src/twin/track.ts';
@@ -107,6 +107,14 @@ describe('what a change does', () => {
   it('without a canteen people eat outside', () => {
     expect(day(SCENARIOS['canteen closed']!()).run.total('outside', h(14))).toBeGreaterThan(day([]).run.total('outside', h(14)) + 100);
   });
+  it('a pump that stands does not start again when it breaks', () => {
+    const run = day([...at(h(9), 'pump', 'off', 0, 1), ...at(h(12), 'pump', 'broken', 0, 1)]).run;
+    for (let t = h(9, 10); t < h(17); t += 300) for (let l = 0; l < run.levels; l++) expect(run.at('water', t, l)).toBe(0);
+  });
+  it('counts everybody who moves once, however often they do', () => {
+    const { sim, run } = day(SCENARIOS['one pump stopped']!());
+    expect(run.total('moved', h(23))).toBe(sim.people.filter((p) => p.moved).length);
+  });
   it('a repaired pump cools again', () => {
     const run = day([...at(h(9), 'pump', 'off', 0), ...at(h(12), 'pump', 'on', 0)]).run, worse = day(SCENARIOS['one pump stopped']!()).run;
     expect(run.room(14, h(15))).toBeLessThan(worse.room(14, h(15)) - 2);
@@ -130,6 +138,16 @@ describe('the parts', () => {
     expect(stateOf(list, 'pump', 0, 200).is).toBe('on');
     expect(stateOf(list, 'pump', 1, 150).is).toBe('on');
   });
+  it('knows whether a pump runs: on a broken bearing for a while, and never again once it stands', () => {
+    const at15 = (list: Change[], t: number) => pumpAt(list, 0, t, 900), broken = at(1000, 'pump', 'broken', 0);
+    expect(at15(broken, 999)).toEqual({ runs: true, broken: false });
+    expect(at15(broken, 1899)).toEqual({ runs: true, broken: true });
+    expect(at15(broken, 1900)).toEqual({ runs: false, broken: true });
+    expect(at15([...broken, ...at(500, 'pump', 'off', 0)], 1100)).toEqual({ runs: false, broken: true });
+    expect(at15([...broken, ...at(1500, 'pump', 'broken', 0)], 1950).runs).toBe(false);
+    expect(at15([...broken, ...at(3000, 'pump', 'broken', 0)], 3010).runs).toBe(false);
+    expect(at15([...broken, ...at(2000, 'pump', 'on', 0)], 2500)).toEqual({ runs: true, broken: false });
+  });
   it('knows where a car is', () => {
     const rides = [[100, 0, 110, 5, 3], [120, 5, 130, 0, 1]];
     expect(carAt(rides, 50)).toMatchObject({ level: 0, people: 0, moves: 0 });
@@ -137,6 +155,23 @@ describe('the parts', () => {
     expect(carAt(rides, 115)).toMatchObject({ level: 5, moves: 0 });
     expect(carAt(rides, 125)).toMatchObject({ level: 2.5, people: 1, moves: -1 });
     expect(carAt(rides, 500)).toMatchObject({ level: 0, people: 0, moves: 0 });
+  });
+  it('never says that nobody notices a stopped lift while people wait longer', () => {
+    const normal = day([]).run;
+    for (const i of lifts(6)) {
+      const list = at(h(8, 30), 'lift', 'off', i), run = day(list).run;
+      for (let t = h(9); t < h(18); t += 1800) {
+        const longer = run.total('waited', t) - normal.total('waited', t), usual = normal.total('waited', t) - normal.total('waited', h(8, 30)), told = story(run, normal, list, t);
+        if (longer > 5 && longer > 0.25 * usual) expect(told.some((s) => s.kind === 'bad')).toBe(true);
+        else expect(told.some((s) => /longer for a lift/.test(s.text))).toBe(false);
+      }
+    }
+    const all = at(h(21), 'lift', 'off', ...lifts(6));
+    expect(story(day(all).run, normal, all, h(21, 30)).some((s) => /other lifts/.test(s.text))).toBe(false);
+  });
+  it('says that there is no water only when there is none', () => {
+    const list = SCENARIOS['both pumps broken']!(), run = day(list).run, normal = day([]).run;
+    for (let t = h(9, 1); t < h(10); t += 60) if (story(run, normal, list, t).some((s) => /No cold water/.test(s.text))) expect(t).toBeGreaterThanOrEqual(h(9) + TWIN.pump.broken);
   });
   it('tells cause and effect, and says so when there is none', () => {
     const normal = day([]).run, pump = SCENARIOS['one pump stopped']!(), run = day(pump).run;

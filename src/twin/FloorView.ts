@@ -1,4 +1,4 @@
-/** One floor of the open building: the same rooms, desks and walls as on the start page, but the ground shows only whether the light is on. */
+/** One floor of the open building: the same rooms, desks and walls as in cooling.html, but the ground shows only whether the light is on. */
 import * as THREE from 'three';
 import { buildWalls, type Ground, layGround } from '../scene/ground';
 import { at, type Kit } from '../scene/kit';

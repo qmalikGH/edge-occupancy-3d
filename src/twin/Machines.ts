@@ -85,7 +85,7 @@ export class Machines {
   private simple: { group: THREE.Group; wheel: THREE.Object3D; body: THREE.MeshStandardMaterial; lamp: THREE.MeshBasicMaterial }[] = [];
   /** The two pumps with all their parts, once loaded. */
   private detail: { group: THREE.Group; wheel: THREE.Group; bearing: THREE.MeshStandardMaterial; knife: THREE.Plane; cut: number }[] = [];
-  private loading = false; private hidden = UNITS; private near = false;
+  private loading = false; private failed = false; private hidden = UNITS; private near = false;
   private turned = Array.from({ length: UNITS }, () => 0); private speed = Array.from({ length: UNITS }, () => 1);
   private wheel = [0, 0]; private spin = [1, 1]; private wear = [0, 0];
   private went = 0; private branch: number[] = [];
@@ -170,7 +170,7 @@ export class Machines {
       this.detail = YARD.pumps.map(() => this.assemble(root.clone()));
     } catch (e) {
       console.error(e); // the simple ones stay
-      this.loading = false;
+      this.failed = true;
     }
   }
   private assemble(root: THREE.Object3D): (typeof this.detail)[number] {
@@ -294,6 +294,7 @@ export class Machines {
     this.yard.visible = shown.yard;
     const near = look?.thing === 'pump' ? look.which : -1;
     if (near >= 0) void this.load();
+    else if (this.failed) this.loading = this.failed = false; // tried again the next time somebody goes to a pump
     this.simple.forEach((p, i) => {
       const st = s.pumps[i] ?? { runs: false, broken: false };
       this.spin[i] = glide(this.spin[i] as number, st.runs ? (st.broken ? 0.5 : 1) : 0, 1.4);

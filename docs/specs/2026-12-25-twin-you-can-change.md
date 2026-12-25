@@ -46,10 +46,15 @@ Weather, power, ventilation, doors, fire alarm, moving furniture or the canteen,
 
 ## Done when
 
-- [ ] A stopped lift, pump, cooling unit, a closed floor and a closed canteen each show an effect that is right in direction and can be undone.
-- [ ] Before a change nothing differs from the normal day (test).
-- [ ] Everybody who came in goes home, no lift carries more than 13, nobody works on a closed floor (tests, also with changes).
-- [ ] It runs in the browser at laptop and phone size; typecheck, tests, build pass.
-- [ ] Docs are true again.
+- [x] A stopped lift, pump, cooling unit, a closed floor and a closed canteen each show an effect that is right in direction and can be undone.
+- [x] Before a change nothing differs from the normal day (test).
+- [x] Everybody who came in goes home, no lift carries more than 13, nobody works on a closed floor (tests, also with changes).
+- [x] It runs in the browser at laptop and phone size; typecheck, tests, build pass.
+- [x] Docs are true again.
 
 ## Review notes
+
+An independent agent read spec and code. Fixed: the page said "Nobody notices" while people waited longer after one lift had stopped; people who moved twice
+counted twice; a pump with a broken bearing was called dead five minutes too early; breaking a pump that already stood made it run again; on a phone older changes
+could not be undone; the footer cut off the legal links on tablets; a jump in time could get lost right after a change; keyboard focus got lost on the
+card; a pump model that failed to load was asked for again and again. Not tested: a real phone, a computer with a graphics card.

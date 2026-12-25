@@ -39,12 +39,15 @@ let top = 182, topTo = 182;
 /** What the words at the edges take from the picture. */
 function insets(s: Subject): Insets {
   if (narrow.matches) return { left: s.kind === 'building' ? 58 : 14, right: 14, top: s.kind === 'building' ? top : 150, bottom: s.kind === 'building' ? 178 : 340 };
-  return { left: s.kind === 'building' ? 390 : 330, right: s.kind === 'building' ? 40 : 330, top: s.kind === 'building' ? 40 : 100, bottom: 150 };
+  return { left: s.kind === 'building' ? 424 : 330, right: s.kind === 'building' ? 40 : 330, top: s.kind === 'building' ? 40 : 100, bottom: 150 };
 }
 
 // ---- time
 
+/** Where the clock should go as soon as the day is worked out that far. */
+let wanted: number | null = null;
 function seek(to: number, go = true): void {
+  wanted = null;
   t = Math.min(DAY.to, Math.max(DAY.from, to));
   if (go) playing = true;
 }
@@ -70,6 +73,15 @@ time.addEventListener('input', () => seek(Number(time.value), false));
 
 // ---- what a visitor changes
 
+/** Fills a box anew without taking the keyboard away from whoever is in it. */
+function refill(box: HTMLElement, items: readonly HTMLElement[]): void {
+  const at = [...box.querySelectorAll('button')].findIndex((b) => b === document.activeElement);
+  box.replaceChildren(...items);
+  if (at < 0) return;
+  const now = box.querySelectorAll('button');
+  (now[Math.min(at, now.length - 1)] ?? play).focus({ preventScroll: true });
+}
+
 /** Works out the day again with the present list of changes. */
 function again(): void {
   if (!file || !send || !normal) return;
@@ -82,7 +94,6 @@ function again(): void {
 function change(list: { thing: Thing; which: number; to: Change['to'] }[], goBack = true): void {
   const at = Math.floor(t) + 1;
   changes = [...changes, ...list.map((c) => ({ ...c, at }))].sort((a, b) => a.at - b.at);
-  // On and off at the same second: nothing happened.
   playing = true;
   if (goBack) returns = subject.kind === 'machine' ? 3 : 2.2;
   again();
@@ -103,7 +114,7 @@ function marks(): void {
   // What was done with one press is one line.
   const groups: Change[][] = [];
   for (const c of changes) { const g = groups.find(([x]) => x && x.at === c.at && x.thing === c.thing && x.to === c.to); if (g) g.push(c); else groups.push([c]); }
-  $('changes').replaceChildren(...groups.map((g) => {
+  refill($('changes'), groups.map((g) => {
     const c = g[0] as Change, name = g.length > 1 ? `${g.length} ${c.thing === 'unit' ? 'cooling units' : `${c.thing}s`}` : nameOf(c.thing, c.which);
     const li = document.createElement('li'), when = button(clockText(c.at), () => seek(c.at - 60)), what = document.createElement('span'), x = button('Undo', () => undo(g), 'undo');
     when.setAttribute('aria-label', `Go to ${clockText(c.at)}`);
@@ -130,6 +141,7 @@ let drawnKey = '';
 function card(): void {
   const s = subject, box = $('card');
   drawnKey = cardKey();
+  if (s.kind === 'building' && box.contains(document.activeElement)) $('stage').querySelector('canvas')?.focus({ preventScroll: true });
   box.hidden = s.kind === 'building';
   if (s.kind === 'building') return;
   const acts: HTMLButtonElement[] = [], others: HTMLButtonElement[] = [];
@@ -163,8 +175,8 @@ function card(): void {
   write($('title'), title);
   write($('about'), text);
   $('others').hidden = !others.length;
-  $('others').replaceChildren(...others);
-  $('acts').replaceChildren(...acts);
+  refill($('others'), others);
+  refill($('acts'), acts);
   facts = '';
 }
 let facts = '';
@@ -215,7 +227,7 @@ addEventListener('keydown', (e) => {
 // ---- every picture
 
 const rows = [...document.querySelectorAll<HTMLElement>('#legend li')];
-let told = '';
+let told = '', said = '';
 function words(r: Run): void {
   write($('clock'), clockText(t));
   $('cursor').style.left = percent(share(t));
@@ -236,12 +248,15 @@ function words(r: Run): void {
   if (key !== told) {
     told = key;
     $('story').replaceChildren(...steps.map((s) => { const li = document.createElement('li'); li.className = s.kind; li.textContent = s.text; return li; }));
+    // Read out only when something new happens, not with every number.
+    const news = steps.map((s) => s.text.replace(/[\d.,]+/g, '')).join('|');
+    if (news !== said) { said = news; write($('said'), steps.map((s) => s.text).join('. ')); }
     room();
   }
 }
 
 /** How far down the words reach on a phone. */
-function room(): void { if (subject.kind === 'building') topTo = narrow.matches ? Math.min(270, Math.max(182, $('story').getBoundingClientRect().bottom + 14)) : 182; }
+function room(): void { if (subject.kind === 'building') topTo = narrow.matches ? Math.min(300, Math.max(182, $('story').getBoundingClientRect().bottom + 14)) : 182; }
 
 /** Beside every floor its number and how many people are on it; signs at the machines; numbers at long queues. */
 function floorTags(r: Run): void {
@@ -310,11 +325,14 @@ let last = 0, manual = false;
 function step(seconds: number): void {
   const r = run();
   if (!r || !r.upto) return;
+  // The day may still be being worked out: the clock waits, and then goes where it was sent.
+  const limit = Math.min(DAY.to, Math.max(START, r.ready - 300));
+  if (wanted !== null && limit >= wanted) { t = wanted; wanted = null; }
   if (playing && ready) {
     for (let left = seconds; left > 0; left -= 1 / 60) t += speed() * Math.min(left, 1 / 60);
-    t = Math.min(t, Math.max(START, r.ready - 300)); // the day is still being worked out
     if (t >= DAY.to) { t = DAY.to; playing = false; }
   }
+  if (t > limit) { wanted ??= t; t = limit; }
   if (returns > 0 && (returns -= seconds) <= 0) view?.back();
   view?.draw({ run: r, normal: changed ? normal : null, changes: shownChanges }, t, seconds);
   top += (topTo - top) * Math.min(1, seconds * 4);

@@ -104,7 +104,8 @@ apps and the AI recordings are not touched. It holds:
 - Up to two floors people take the stairs. A long queue or a long wait: the stairs, if it is not too far; the longer the wait, the further. No lift in
   one's own core: another core.
 - Lifts: six, two per core, 13 people each. They pick up whoever waits, in their direction. Above level 12 only the west core goes on.
-- Own floor closed, or too warm for ten minutes (from 26.5° to 28.5°, everybody is different): a free desk on the nearest floor that is cooler. None left: home.
+- Own floor closed, or too warm for 10 to 20 minutes (from 26.5° to 28.5°, everybody is different): a free desk on the nearest floor that is cooler. None left: home, if it is
+  one degree more than they bear, or if their floor is closed.
 - Canteen full or closed: outside.
 - Cooling (`climate.ts`): five units make cold water, two pumps push it up. Both pumps: every floor gets the same share of what it asks for. One pump:
   half the water, the lowest floors first. Every floor has one temperature: sun, people, machines, light and outside air against the water. A pump with

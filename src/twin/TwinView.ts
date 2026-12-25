@@ -16,7 +16,7 @@ import { FrameProbe, PROBE } from '../viewer/quality';
 import { daylight, sunPosition } from '../viewer/sun';
 import { Crowd } from './crowd';
 import { FloorView } from './FloorView';
-import { type Change, stateOf, type TwinFile } from './format';
+import { type Change, pumpAt, stateOf, type TwinFile } from './format';
 import { Machines, type MachineState, UNITS } from './Machines';
 import { canteen, type Core, coresOf, dayFloor, ENTRANCE } from './plan';
 import { Streams } from './Streams';
@@ -29,7 +29,7 @@ const LOOK = { building: 27, floor: 40, upright: 58, machine: 16 };
 const FLIGHT = 1.3;
 const SETTINGS = { ...PROBE, slowMs: 40, verySlowMs: 130 };
 const SURROUNDINGS = /^(Baum_|Gehwege|Gelaende|Gleise|Gruen|Insel_Sockel|Laternen|Nachbar_|Radwege|Sockelplatte|Strassen|Wasser)/;
-/** The closed model in card and paper, as on the start page (SceneView.ts › PAPER). */
+/** The closed model in card and paper, as in cooling.html (SceneView.ts › PAPER). */
 const PAPER: Record<string, string> = { R_Glas: '#a6b0bd', R_Glas_Innen: '#a6b0bd', R_Solar: '#9ba6ba', R_Fassade: '#f2f0ec', R_Rahmen: '#f2f0ec', R_Technik: '#c3c8cf' };
 const rad = THREE.MathUtils.degToRad, clamp = THREE.MathUtils.clamp;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -424,7 +424,7 @@ export class TwinView {
     const is = (thing: Change['thing'], i: number) => stateOf(d.changes, thing, i, t);
     return {
       units: Array.from({ length: UNITS }, (_, i) => is('unit', i).is === 'on'),
-      pumps: [0, 1].map((i) => { const s = is('pump', i); return { runs: s.is === 'on' || (s.is === 'broken' && t < s.since + TWIN.pump.broken), broken: s.is === 'broken' }; }),
+      pumps: [0, 1].map((i) => pumpAt(d.changes, i, t, TWIN.pump.broken)),
       lifts: d.run.rides.map((r, i) => {
         const c = carAt(r, t);
         return { ...c, runs: is('lift', i).is === 'on', doors: c.moves ? 0 : clamp(Math.min(t - c.since, (c.until - t) * 1.2) / 1.6, 0, 1) };

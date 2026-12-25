@@ -44,6 +44,20 @@ export function parseTwin(x: unknown): TwinFile {
   return f;
 }
 /** How a thing is at a second, after all changes until then. */
+/**
+ * How a pump is at a time. With a broken bearing it runs on for a while (`lasts`, seconds); one that stands stays as it is, and breaking it twice does not
+ * give it more time.
+ */
+export function pumpAt(changes: readonly Change[], which: number, t: number, lasts: number): { runs: boolean; broken: boolean } {
+  let on = true, broken = false, stops = Infinity;
+  for (const c of [...changes].sort((a, b) => a.at - b.at)) if (c.thing === 'pump' && c.which === which && c.at <= t) {
+    if (c.at >= stops) on = false;
+    if (c.to === 'on') { on = true; broken = false; stops = Infinity; }
+    else if (c.to === 'off') on = false;
+    else { if (on && !broken) stops = c.at + lasts; broken = true; }
+  }
+  return { runs: on && t < stops, broken };
+}
 export function stateOf(changes: readonly Change[], thing: Thing, which: number, t: number): { is: Change['to']; since: number } {
   let is: Change['to'] = 'on', since = 0;
   for (const c of changes) if (c.thing === thing && c.which === which && c.at <= t && c.at >= since) { is = c.to; since = c.at; }

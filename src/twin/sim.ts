@@ -7,7 +7,7 @@ import { TWIN as N, ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { stream, uniform } from '../../tools/random.ts';
 import type { Manifest } from '../data/types.ts';
 import { Climate } from './climate.ts';
-import type { Change, PlanPerson, TwinFile } from './format.ts';
+import { type Change, type PlanPerson, pumpAt, type TwinFile } from './format.ts';
 import { canteen, type Core, coresOf } from './plan.ts';
 import { CANTEEN_SEAT, type Chunk, END, FROM, seatInRoom, Track } from './track.ts';
 
@@ -23,7 +23,7 @@ interface Person {
   doing: 'desk' | 'meet' | 'lunch' | null; back: number;
   errands: Errand[]; next: number;
   /** Goes up when somebody is interrupted: what was planned before no longer happens. */
-  token: number; seat: number; arrived: boolean;
+  token: number; seat: number; arrived: boolean; moved: boolean;
 }
 interface Waiting { p: Person; to: number; goal: number; since: number; tries: number; then: (t: number) => void }
 interface Car {
@@ -49,13 +49,14 @@ export class Sim {
   private owner: Int32Array; private desksOn: number[][];
   private levelOf: number[];
   private climate: Climate;
-  private pumps = [{ runs: true, stops: Infinity }, { runs: true, stops: Infinity }];
+  private changes: readonly Change[];
   private units = Array.from({ length: N.climate.units }, () => true);
   private canteenOpen = true;
   private tables: boolean[]; private served: number[];
 
   constructor(manifest: Manifest, file: TwinFile, changes: readonly Change[] = []) {
     this.file = file;
+    this.changes = changes;
     this.cores = coresOf(manifest);
     this.zOf = manifest.floors.map((f) => f.zFloor);
     this.levelOf = manifest.places.map((p) => p.floor);
@@ -72,7 +73,7 @@ export class Sim {
       this.owner[plan.desk] = i;
       return {
         plan, speed, patience: Math.round(uniform(r, ...N.queue.patience)), farUp: Math.round(uniform(r, ...N.stairs.farUp)), leavesAt: uniform(r, ...N.heat.leaves), bears: N.heat.after * (1 + r()), warmSince: -1,
-        desk: plan.desk, node: file.door, level: -1, state: 'out', doing: null, back: 0, errands: this.errandsOf(plan, r, speed), next: 0, token: 0, seat: -1, arrived: false,
+        desk: plan.desk, node: file.door, level: -1, state: 'out', doing: null, back: 0, errands: this.errandsOf(plan, r, speed), next: 0, token: 0, seat: -1, arrived: false, moved: false,
       };
     });
     // Whatever is changed at a second happens before anybody moves in it.
@@ -86,7 +87,6 @@ export class Sim {
     for (let t = this.now; t < end; t++) {
       const list = this.due[t];
       if (list) { for (let i = 0; i < list.length; i++) (list[i] as (t: number) => void)(t); this.due[t] = []; } // more may be added meanwhile
-      for (const p of this.pumps) if (p.runs && t >= p.stops) p.runs = false;
       if (t % N.climate.step === 0) this.warmth(t);
       for (const c of this.cars) this.step(c, t);
       if (t % 60 === 0) this.writeDown(t);
@@ -301,7 +301,7 @@ export class Sim {
       this.owner[p.desk] = -1;
       this.owner[d] = me;
       p.desk = d;
-      this.track.add('moved', 1);
+      if (!p.moved) { p.moved = true; this.track.add('moved', 1); } // everybody counts once
       return true;
     }
     return false;
@@ -361,10 +361,8 @@ export class Sim {
         const q = this.queue(car.core, level);
         for (const w of [...q]) { this.leaveQueue(q, w, t); this.go(w.p, w.to, t, w.then); }
       }
-    } else if (c.thing === 'pump') {
-      const p = this.pumps[c.which];
-      if (p) { p.runs = c.to !== 'off'; p.stops = c.to === 'broken' ? t + N.pump.broken : Infinity; }
-    } else if (c.thing === 'unit') this.units[c.which] = on;
+    } else if (c.thing === 'pump') return; // looked up when the warmth is worked out
+    else if (c.thing === 'unit') this.units[c.which] = on;
     else if (c.thing === 'canteen') {
       this.canteenOpen = on;
       if (!on) for (const p of this.people) if (p.state === 'stays' && p.doing === 'lunch') { p.token++; this.rise(p, t); this.track.add('outside', 1); this.eatOutside(p, t); }
@@ -386,7 +384,7 @@ export class Sim {
 
   private warmth(t: number): void {
     const rooms = this.climate.rooms, H = N.heat;
-    this.climate.step(t, this.track.level, this.pumps.filter((p) => p.runs).length, this.units.filter(Boolean).length);
+    this.climate.step(t, this.track.level, [0, 1].filter((i) => pumpAt(this.changes, i, t, N.pump.broken).runs).length, this.units.filter(Boolean).length);
     for (const p of this.people) {
       if (p.state !== 'stays' || p.doing !== 'desk') continue;
       const warm = rooms[p.level] as number;
