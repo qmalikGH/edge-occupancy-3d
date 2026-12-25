@@ -7,12 +7,12 @@
     <meta name="theme-color" content="#e5e6e9" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111827'/%3E%3Cpath d='M7 23V11l9-4 9 4v12' fill='none' stroke='%232563eb' stroke-width='2.5'/%3E%3Cpath d='M12 23v-6h8v6' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E" />
     <title>Edge Occupancy 3D – a building you can change</title>
-    <meta name="description" content="A simulated digital twin of an office building in 3D. Stop a lift, break a pump, close a floor, and see what it does to 1,267 people." />
+    <meta name="description" content="A simulated digital twin of an office building in 3D. Stop a lift, break a pump, change the weather, and see what it does to 1,267 people." />
     <!-- Link previews. og:image, og:url and twitter:image need absolute URLs; vite.config.ts adds them at build time (src/legal/preview.ts). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Edge Occupancy 3D" />
     <meta property="og:title" content="An office building you can change" />
-    <meta property="og:description" content="Stop a lift, break a pump, close a floor: what happens to 1,267 simulated people? Simulated data; not affiliated with the building’s owner or tenants." />
+    <meta property="og:description" content="Stop a lift, break a pump, change the weather: what happens to 1,267 simulated people? Simulated data; not affiliated with the building’s owner or tenants." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="./src/twin/twin.css" />
   </head>
@@ -30,10 +30,14 @@
 
     <section class="now" aria-label="Now">
       <h1><span id="clock">08:22</span><small id="day">A normal Tuesday</small></h1>
+      <button class="weather" id="weather" type="button" aria-expanded="false" aria-controls="weather-card" aria-label="Weather" aria-describedby="outside-now" data-sky="clear">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sunny"><circle cx="12" cy="12" r="4.4" /><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M5.4 18.6l1.8-1.8M16.8 7.2l1.8-1.8" /></g><path class="moon" d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z" /><path class="cloudy" d="M7 17.5a4 4 0 0 1-.3-8 5.4 5.4 0 0 1 10.4 1.2 3.5 3.5 0 0 1-.2 6.8z" /><path class="rainy" d="M8.5 19.6l-1 2.4M12.5 19.6l-1 2.4M16.5 19.6l-1 2.4" /></svg>
+        <span id="outside-now">21° outside</span>
+      </button>
       <ul class="legend" id="legend">
         <li data-total="inside"><span>In the building</span><b>0</b><small></small></li>
         <li data-total="waiting"><span>Waiting for a lift</span><b>0</b><small></small></li>
-        <li data-total="warm"><span>Too warm</span><b>0</b><small></small></li>
+        <li data-total="warm"><span>Too warm or cold</span><b>0</b><small></small></li>
       </ul>
       <p class="hint" id="hint"></p>
       <ul class="changes" id="changes" aria-label="What you changed"></ul>
@@ -44,6 +48,19 @@
 
     <div class="sides" id="sides" role="group" aria-label="How to see the building" hidden><button type="button" id="outside" aria-pressed="false">Outside</button><button type="button" id="inside-view" aria-pressed="true">Inside</button></div>
     <button class="back" id="back" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H3M7 4 3 8l4 4" /></svg><span>Whole building</span></button>
+
+    <aside class="card" id="weather-card" aria-labelledby="weather-title" hidden>
+      <button class="close" id="weather-close" type="button" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+      <h2 id="weather-title">Weather</h2>
+      <p class="label"><label for="high">Warmest<span class="wide"> today</span></label><output id="high-now" for="high">25°</output></p>
+      <input class="high" id="high" type="range" min="-10" max="40" step="1" value="25" />
+      <p class="label" id="sky-label">Sky</p>
+      <div class="seg" role="group" aria-labelledby="sky-label"><button type="button" data-set="sky" data-to="clear" aria-pressed="false">Clear</button><button type="button" data-set="sky" data-to="clouds" aria-pressed="false">Cloudy</button><button type="button" data-set="sky" data-to="rain" aria-pressed="false">Rain</button></div>
+      <p class="label" id="season-label">Season</p>
+      <div class="seg" role="group" aria-labelledby="season-label"><button type="button" data-set="season" data-to="spring" aria-pressed="false">Spring</button><button type="button" data-set="season" data-to="summer" aria-pressed="false">Summer</button><button type="button" data-set="season" data-to="winter" aria-pressed="false">Winter</button></div>
+      <p class="label" id="blinds-label">Blinds</p>
+      <div class="seg" role="group" aria-labelledby="blinds-label"><button type="button" data-set="blinds" data-to="auto" aria-pressed="false">Automatic</button><button type="button" data-set="blinds" data-to="up" aria-pressed="false">Up</button><button type="button" data-set="blinds" data-to="down" aria-pressed="false">Down</button></div>
+    </aside>
 
     <aside class="card" id="card" aria-label="What you look at" hidden>
       <h2 id="title"></h2>

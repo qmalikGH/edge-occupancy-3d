@@ -93,13 +93,13 @@ src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected
                    src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, Temperature, CalculationPanel, EnergyExplained, format) · src/styles.css
 cooling.html       "two cooling units failed, what would you do?" with one building in 3D (docs/specs/2026-12-24-start-page-you-decide.md);
                    scripted, no AI; plain TypeScript, no React
-index.html         the start page: a simulated digital twin one can change: stop a lift, break a pump, close a floor (docs/specs/2026-12-25-twin-you-can-change.md); no AI; plain TypeScript, no React
+index.html         the start page: a simulated digital twin one can change: stop a lift, break a pump, close a floor, change the weather (docs/specs/2026-12-25-twin-you-can-change.md, -weather-and-sun.md); no AI; plain TypeScript, no React
 explore.html       the app with everything else (src/main.tsx, src/App.tsx)
 src/scene/         model.ts (the calculation) · choices.ts (switches and clock, pure) · SceneView.ts (three.js) · kit.ts (the things and materials all floors share) · ground.ts (floor and walls) ·
                    FarFloor.ts (a floor in the whole building) · NearFloor.ts (the floor looked at, full quality) · placements.ts (what stands where, also for Blender) · people.ts (who they are, how they move) ·
                    ramp.ts (temperature colours) · curve.ts (the chart line) · walls.ts, shapes.ts, views.ts · page.ts, scene.css · day.json (from tools/scene.ts) · assets/ (written by model/Skripte/build_kit.py, never by hand; only still.webp is our own screenshot)
 src/twin/          pure, Node runs them too (no parameter properties): plan.ts (entrance, lifts, canteen, what one can walk on) · ways.ts · format.ts (public/data/twin.json, changes) · climate.ts · sim.ts (the day with changes) ·
-                   track.ts (its record) · course.ts (clock) · story.ts (cause and effect in words); three.js: TwinView.ts, FloorView.ts, crowd.ts, Streams.ts, Machines.ts · engine.ts, worker.ts · page.ts, twin.css · assets/pump.glb (our own design)
+                   track.ts (its record) · course.ts (clock) · story.ts (cause and effect in words); three.js: TwinView.ts, FloorView.ts, crowd.ts, Streams.ts, Machines.ts, Facade.ts (blinds, sunlight), Sky.ts (sun, clouds, rain, shadow) · engine.ts, worker.ts · page.ts, weatherCard.ts, twin.css · assets/pump.glb (our own design)
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md

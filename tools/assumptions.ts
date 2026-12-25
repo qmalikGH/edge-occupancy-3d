@@ -246,18 +246,24 @@ export const TWIN = {
   lunch: { inHouse: 0.55, counters: 3, serve: 14 }, // share who eat in the canteen; seconds at the counter
   climate: {
     step: 300, // seconds
-    weather: { mean: 19, swing: 6, clear: 0.9 }, // 25° at 16:00
+    high: 25, // °C at 16:00 on the normal day
+    seasons: { spring: { date: '2026-05-19', high: 25 }, summer: { date: '2026-06-23', high: 31 }, winter: { date: '2026-12-22', high: 2 } }, // where the sun stands, and a usual temperature
+    skies: { clear: { clear: 0.9, swing: 6 }, clouds: { clear: 0.12, swing: 3.5 }, rain: { clear: 0.03, swing: 2.5 } }, // share of clear sky; °C above and below the mean
     start: 22.5, // °C at 05:00
     stores: 8, // Wh per m² and °C: the air and what it warms quickly, not the concrete
     walls: 0.7, leaks: 0.1, height: 2.8, // W per m² and °C, air changes per hour, m
-    sun: { window: 0.6, through: 0.4, blind: 0.25, blindsAbove: 60 }, // shares; W per m² of floor at which blinds come down by themselves
+    sun: { window: 0.6, through: 0.3, blind: 0.25, blindsAbove: 230 }, // shares; W per m² of wall at which its blinds come down by themselves
     air: { perArea: 0.7, perPerson: 7, incoming: 18 }, // l/s per m² and person, °C
     light: 5, alwaysOn: 2, device: 60, person: 75, // W per m², per m², per person, per person
     hours: [6, 21] as [number, number], // light and air
     cooling: { above: 23, floor: 48, building: 21 }, // °C from which a floor asks for water; W per m² one floor can take, and all cooling units together make
     units: 5,
     pumps: [0, 0.5, 1], // share of the water with none, one, both
+    heating: { below: 21.5, floor: 45, building: 60 }, // °C under which a wing asks for warmth; W per m² its radiators give at most, and the boiler makes for everybody and the incoming air
   },
   pump: { broken: 900 }, // seconds a pump still runs on a broken bearing
+  boiler: { broken: 1800 }, // seconds until a leaking boiler gives nothing any more
+  cold: { cold: 18, leaves: [17.5, 15] as [number, number] }, // °C: too cold; when somebody looks for a warmer desk. The rest as for heat
+  rain: { stayIn: 0.6 }, // share of those who would go out for lunch and eat in the canteen instead
   heat: { warm: 26, leaves: [26.5, 28.5] as [number, number], after: 600, cooler: 1.5, gives: 1 }, // °C: too warm; when somebody looks for another desk, after how many seconds; how much cooler it must be there; how much above it they go home if there is none
 };

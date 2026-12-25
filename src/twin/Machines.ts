@@ -1,5 +1,5 @@
 /**
- * The machines of the twin: cooling units on the roof, two pumps beside the building, the pipes between them and the floors, and six lifts. They are drawn
+ * The machines of the twin: cooling units on the roof, two pumps and the boiler beside the building, the pipes between them and the floors, and six lifts. They are drawn
  * larger than they are where one could not see them otherwise (units, pumps). The pump one looks into is a model of its own (assets/pump.glb,
  * designed for this project, 27 parts); from far away a simple one stands there.
  */
@@ -9,13 +9,14 @@ import { TWIN } from '../../tools/assumptions.ts';
 import type { Kit } from '../scene/kit';
 import { toThree } from '../scene/shapes';
 import pumpUrl from './assets/pump.glb?url';
+import type { MachineThing } from './format';
 import type { Core } from './plan';
 
 export const UNITS = TWIN.climate.units;
 /** Where things stand, in the model's frame (x east, y north). */
 const ROOF = { x: 30.2, y: 5.5, pitch: 6.7, size: 1.55, over: 12 };
-export const YARD = { x: 53.5, y: -29, w: 21, d: 21, pumps: [[53.5, -24.5], [53.5, -34.5]] as [number, number][], size: 0.0098, axis: 1.14 };
-const COLD = new THREE.Color('#0aa5bd'), TEPID = new THREE.Color('#d08a4e'), DRY = new THREE.Color('#a9b3bb'), BACK = new THREE.Color('#b7a79c');
+export const YARD = { x: 53.5, y: -37.5, w: 21, d: 38, boiler: [53, -50] as [number, number], pumps: [[53.5, -24.5], [53.5, -34.5]] as [number, number][], size: 0.0098, axis: 1.14 };
+const COLD = new THREE.Color('#0aa5bd'), TEPID = new THREE.Color('#d08a4e'), DRY = new THREE.Color('#a9b3bb'), BACK = new THREE.Color('#b7a79c'), WARM = new THREE.Color('#ee8a2a');
 const RED = new THREE.Color('#d7261e'), STEEL = new THREE.Color('#c3c9ce');
 /** Parts of the pump that are cut open, and parts that turn. */
 const SHELL = /^(casing|lantern|guard|housing|cowl|terminal|stator|cover_bolts|motor_bolts)/, TURNS = /^(shaft|impeller|coupling|rotor|fan)$/;
@@ -24,8 +25,10 @@ export interface MachineState {
   units: boolean[];
   pumps: { runs: boolean; broken: boolean }[];
   lifts: { level: number; people: number; moves: number; runs: boolean; doors: number }[];
-  /** Share of the water every floor gets. */
-  water: number[];
+  /** `load`: share of all its warmth that is wanted now, `gives`: share it can still give. */
+  boiler: { runs: boolean; broken: boolean; gives: number; load: number };
+  /** Share of the water every floor gets, and W/m² of warmth. */
+  water: number[]; heat: number[];
 }
 
 /** Pipes: straight pieces with marks that move with the water. */
@@ -79,7 +82,7 @@ export class Machines {
   readonly group = new THREE.Group();
   /** What one can click on, with what it is in `userData.pick`. */
   readonly picks: THREE.Mesh[] = [];
-  private pipes = new Pipes(110);
+  private pipes = new Pipes(200);
   private deck!: THREE.Mesh;
   private roof = new THREE.Group(); private yard = new THREE.Group();
   private cases!: THREE.InstancedMesh; private fans: THREE.InstancedMesh[] = []; private inside: THREE.Group[] = []; private unitCase: THREE.InstancedMesh[] = [];
@@ -97,12 +100,13 @@ export class Machines {
   constructor(kit: Kit, private cores: readonly Core[], private levels: number, roofOutline: readonly [number, number][]) {
     this.addRoof(kit, roofOutline);
     this.addYard();
+    this.addBoiler();
     this.addLifts();
     this.branch = Array.from({ length: levels }, () => 0);
     this.group.add(this.pipes.mesh, this.roof, this.yard, this.works);
   }
 
-  private pick(thing: 'lift' | 'pump' | 'unit', which: number, w: number, h: number, d: number, into: THREE.Object3D): THREE.Mesh {
+  private pick(thing: MachineThing, which: number, w: number, h: number, d: number, into: THREE.Object3D): THREE.Mesh {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     m.userData = { pick: { thing, which }, noAO: true };
     this.picks.push(m);
@@ -197,6 +201,57 @@ export class Machines {
       return { group, wheel, bearing, knife, cut: 0 };
   }
 
+  // ---- the boiler
+
+  private boiler!: { group: THREE.Group; front: THREE.Mesh; window: THREE.MeshBasicMaterial; lamp: THREE.MeshBasicMaterial; flames: THREE.Mesh[]; inside: THREE.Group; puddle: THREE.Mesh; fire: number; tick: number };
+  private addBoiler(): void {
+    const mat = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), red = mat('#a9563c', 0.55), dark = mat('#39424f'), steel = mat('#c3c9ce', 0.4, 0.3), copper = mat('#c9793f', 0.35, 0.5);
+    const group = new THREE.Group(), inside = new THREE.Group(), W = 4.8, H = 5, D = 3.6;
+    // A cabinet of five sides; the front comes off when one looks inside.
+    group.add(box(W + 0.4, 0.4, D + 0.4, dark), box(W, 0.14, D, red, 0, 0.4), box(W, 0.14, D, red, 0, 0.4 + H), box(0.14, H, D, red, -W / 2 + 0.07, 0.4), box(0.14, H, D, red, W / 2 - 0.07, 0.4), box(W, H, 0.14, red, 0, 0.4, -D / 2 + 0.07));
+    const front = box(W, H, 0.14, red, 0, 0.4, D / 2 - 0.07), window = new THREE.MeshBasicMaterial(), lamp = new THREE.MeshBasicMaterial(), round = (r: number, m: THREE.Material, z: number, x = 0, y = 0) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.12, 36).rotateX(Math.PI / 2), m); c.position.set(x, y, z); return c; };
+    front.add(round(0.92, dark, 0.08, 0, -0.75), round(0.72, window, 0.13, 0, -0.75), round(0.2, lamp, 0.1, 1.7, 1.9));
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.06), dark);
+    plate.position.set(-1.2, 1.85, 0.1);
+    front.add(plate);
+    const chimney = tube(0.42, 2.2, steel, 0.4 + H);
+    chimney.position.set(-1.3, chimney.position.y, -0.8);
+    group.add(front, chimney);
+    // Inside: burners with their flames, the coil the water runs through, the tank above.
+    const flames: THREE.Mesh[] = [];
+    for (let i = 0; i < 6; i++) {
+      const x = -1.75 + i * 0.7, burner = tube(0.17, 0.45, dark, 0.6), flame = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.15, 14).translate(0, 0.57, 0), new THREE.MeshBasicMaterial({ color: '#ff9a2e' })), core = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.62, 12).translate(0, 0.32, 0.16), new THREE.MeshBasicMaterial({ color: '#fff0b0' }));
+      burner.position.x = x;
+      flame.position.set(x, 1.05, 0);
+      flame.add(core);
+      flames.push(flame);
+      inside.add(burner, flame);
+    }
+    for (let k = 0; k < 4; k++) for (const z of [-0.5, 0.5]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.1, 12).rotateZ(Math.PI / 2), copper); p.position.set(0, 2.45 + k * 0.38, z); inside.add(p); }
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 4, 28).rotateZ(Math.PI / 2), steel);
+    tank.position.set(0, 4.5, 0);
+    inside.add(tank);
+    group.add(inside);
+    group.position.copy(toThree(...YARD.boiler, 0.2));
+    const puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4fa9d8', roughness: 0.1, transparent: true, opacity: 0.8 }));
+    puddle.position.copy(toThree(YARD.boiler[0] + 0.8, YARD.boiler[1] - 2.4, 0.27));
+    this.yard.add(group, puddle);
+    this.pick('boiler', 0, 5.4, 7, 4.4, this.yard).position.copy(group.position);
+    this.boiler = { group, front, window, lamp, flames, inside, puddle, fire: 0, tick: 0 };
+  }
+  private heatUp(s: MachineState['boiler'], dt: number, open: boolean, still: boolean): void {
+    const b = this.boiler, on = s.runs && s.load > 0.004 ? 0.35 + 0.65 * Math.sqrt(Math.min(1, s.load)) * s.gives : 0;
+    b.fire = still ? on : b.fire + (on - b.fire) * Math.min(1, dt * 3);
+    b.tick += dt;
+    b.flames.forEach((f, i) => { f.visible = b.fire > 0.03; const k = still ? 1 : 1 + 0.13 * Math.sin(b.tick * 13 + i * 2.1) + 0.07 * Math.sin(b.tick * 29 + i); f.scale.set(b.fire, Math.max(0.01, b.fire * k), b.fire); });
+    b.window.color.set('#1c222b').lerp(new THREE.Color('#ff9a2e'), b.fire > 0.03 ? 0.45 + 0.5 * b.fire + (still ? 0 : 0.05 * Math.sin(b.tick * 11)) : 0);
+    b.lamp.color.set(s.runs && !s.broken ? '#2fbf71' : '#d7261e');
+    b.front.visible = !open;
+    b.inside.visible = open;
+    b.puddle.visible = s.broken;
+    b.puddle.scale.setScalar(0.4 + 3.1 * Math.sqrt(1 - s.gives));
+  }
+
   // ---- lifts
 
   private addLifts(): void {
@@ -256,14 +311,15 @@ export class Machines {
   /** Where a car is, for the camera: the middle of its floor. */
   carAt(i: number, y: number): THREE.Vector3 { const c = this.cores[i >> 1] as Core, [x, z] = c.cars[i & 1] as [number, number]; return toThree(x, z, 0).setY(y); }
   /** Boxes to frame: a pump, a cooling unit, the yard. */
-  frame(thing: 'pump' | 'unit' | 'yard', which: number, roofY: number): THREE.Vector3[] {
-    const c = thing === 'pump' ? toThree(...(YARD.pumps[which] as [number, number]), 0) : thing === 'unit' ? this.unitAt(which).setY(roofY) : toThree(YARD.x, YARD.y, 0), [w, h] = thing === 'pump' ? [3.4, 6.4] : thing === 'unit' ? [4.6, 4.6] : [YARD.w / 2, 5];
+  frame(thing: 'pump' | 'unit' | 'boiler' | 'yard', which: number, roofY: number): THREE.Vector3[] {
+    const c = thing === 'boiler' ? toThree(...YARD.boiler, 0) : thing === 'pump' ? toThree(...(YARD.pumps[which] as [number, number]), 0) : thing === 'unit' ? this.unitAt(which).setY(roofY) : toThree(YARD.x, YARD.y, 0), [w, h] = thing === 'boiler' ? [3.6, 7.6] : thing === 'pump' ? [3.4, 6.4] : thing === 'unit' ? [4.6, 4.6] : [YARD.w / 2, 5];
     return [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, 1].map((k) => new THREE.Vector3(c.x + a * w, c.y + k * h, c.z + b * (thing === 'yard' ? YARD.d / 2 : 2)))));
   }
   /** Where the signs of the machines belong. */
-  sign(thing: 'lift' | 'pump' | 'unit', which: number, yOf: (level: number) => number, roofY: number): THREE.Vector3 {
+  sign(thing: MachineThing, which: number, yOf: (level: number) => number, roofY: number): THREE.Vector3 {
     if (thing === 'unit') return this.unitAt(which).setY(roofY + 5.5);
     if (thing === 'pump') return toThree(...(YARD.pumps[which] as [number, number]), 7.4);
+    if (thing === 'boiler') return toThree(...YARD.boiler, 8.4);
     const c = this.cores[which] as Core;
     return toThree(c.stairs[0], c.stairs[1], 0).setY(yOf(Math.max(...c.levels)) + 5);
   }
@@ -320,7 +376,8 @@ export class Machines {
       d.bearing.emissive.copy(RED).multiplyScalar(wear * 0.4);
     });
 
-    this.near = look?.thing === 'pump' || look?.thing === 'unit';
+    this.heatUp(s.boiler, seconds, open && look?.thing === 'boiler', still);
+    this.near = look !== null && look.thing !== 'lift';
     this.water(s, dt, runs, cooled, yOf, roofY, shown.yard && shown.roof, shown.open);
     this.moveLifts(s, yOf, look?.thing === 'lift' ? look.which : -1, shown);
   }
@@ -355,8 +412,17 @@ export class Machines {
     }
     // And back to the roof, warmer.
     this.pipes.line([P(rise.x + 1.6, rise.y, yOf(0) + 2.4), P(rise.x + 1.6, rise.y, roofY + 0.8), P(rise.x + 1.6, last, roofY + 0.8)], 0.3, push ? BACK : DRY, this.went, 0.5 * clear);
+    // Warm water from the boiler, up beside the cold one: only as far as somebody needs it.
+    const b = s.boiler, asked = b.runs && b.load > 0.004, hot = asked ? WARM.clone().lerp(DRY, 0.35 * (1 - b.gives)) : DRY, [bx, by] = YARD.boiler, up = { x: rise.x + 3.4, y: rise.y - 0.6 }, marks = asked ? (this.near ? 0.35 : 0.9) : 0;
+    this.warm = (this.warm + dt * (asked ? 4 + 6 * b.load : 0)) % 4200;
+    this.pipes.line([P(bx - 2.3, by, h + 2.4), P(up.x, by, h + 2.4), P(up.x, up.y, h + 2.4), P(up.x, up.y, top - 0.8)], 0.42, hot, this.warm, marks);
+    if (open) for (let l = 0; l < this.levels; l++) {
+      const w = asked ? (s.heat[l] ?? 0) : 0;
+      if (w >= 4) this.pipes.line([P(up.x, up.y, yOf(l) + 1.5), P(l === 13 ? 9 : l === 14 ? -17 : 33, up.y, yOf(l) + 1.5)], 0.14 + 0.12 * Math.min(1, w / 30), hot, this.warm, marks);
+    }
     this.pipes.end();
   }
+  private warm = 0;
 
   private moveLifts(s: MachineState, yOf: (l: number) => number, look: number, shown: { shafts: boolean; only: number }): void {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color(), none = new THREE.Matrix4().makeScale(0, 0, 0), slide = new THREE.Matrix4();

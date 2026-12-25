@@ -1,11 +1,13 @@
 /** What is written down of a day, minute by minute: how many people pass where, wait and sit, how warm it is. Sent in pieces from the worker to the page. Pure. */
 
+import { ROOMS } from './climate.ts';
+
 export const FROM = 5 * 3600, END = 24 * 3600, MINUTES = (END - FROM) / 60;
-export const TOTALS = ['inside', 'waiting', 'long', 'longest', 'warm', 'moved', 'home', 'climbed', 'outside', 'waited', 'arrived', 'late'] as const;
+export const TOTALS = ['inside', 'waiting', 'long', 'longest', 'warm', 'cold', 'moved', 'home', 'climbed', 'outside', 'canteen', 'waited', 'arrived', 'late'] as const;
 /**
- * `inside`, `waiting` for a lift, `long`: for more than two minutes, `longest` wait in seconds, `warm`: on a floor above 26°: now. The others since the
- * morning: people who `moved` to another desk or went `home` because of heat or a closed floor, `climbed` more than two floors, ate `outside` although
- * they wanted to the canteen; minutes `waited`; how many `arrived` at their desk and how many minutes `late`, all together.
+ * `inside`, `waiting` for a lift, `long`: for more than two minutes, `longest` wait in seconds, `warm`, `cold`: where it is above 26° or below 18°: now. The others since the
+ * morning: people who `moved` to another desk or went `home` because of heat, cold or a closed floor, `climbed` more than two floors, ate `outside` although
+ * they wanted to the canteen, or ate in the `canteen`; minutes `waited`; how many `arrived` at their desk and how many minutes `late`, all together.
  */
 export type Total = (typeof TOTALS)[number];
 
@@ -22,22 +24,22 @@ export interface Chunk {
   /** Per car: `[start, from level, end, to level, people]` */
   rides: number[][][];
 }
-const NAMES = ['level', 'queue', 'flow', 'stairs', 'lift', 'rooms', 'water', 'totals'] as const;
+const NAMES = ['level', 'queue', 'flow', 'stairs', 'lift', 'rooms', 'water', 'heat', 'totals'] as const;
 type Name = (typeof NAMES)[number];
 
 /** The arrays of a day; the simulation fills them, the page reads them. */
 export class Days {
   readonly per: Record<Name, number>;
-  readonly data: { level: Uint16Array; queue: Uint16Array; flow: Uint8Array; stairs: Uint8Array; lift: Uint8Array; rooms: Uint16Array; water: Uint8Array; totals: Float32Array };
+  readonly data: { level: Uint16Array; queue: Uint16Array; flow: Uint8Array; stairs: Uint8Array; lift: Uint8Array; rooms: Int16Array; water: Uint8Array; heat: Uint8Array; totals: Float32Array };
   readonly levels: number;
   constructor(levels: number, cores: number, pieces: number, _cars: number) {
     this.levels = levels;
     const gaps = cores * (levels - 1) * 2;
-    this.per = { level: levels, queue: cores * levels, flow: pieces * 2, stairs: gaps, lift: gaps, rooms: levels, water: levels, totals: TOTALS.length };
+    this.per = { level: levels, queue: cores * levels, flow: pieces * 2, stairs: gaps, lift: gaps, rooms: levels * ROOMS, water: levels, heat: levels, totals: TOTALS.length };
     const n = (k: Name) => this.per[k] * MINUTES;
     this.data = {
       level: new Uint16Array(n('level')), queue: new Uint16Array(n('queue')), flow: new Uint8Array(n('flow')), stairs: new Uint8Array(n('stairs')), lift: new Uint8Array(n('lift')),
-      rooms: new Uint16Array(n('rooms')), water: new Uint8Array(n('water')), totals: new Float32Array(n('totals')),
+      rooms: new Int16Array(n('rooms')), water: new Uint8Array(n('water')), heat: new Uint8Array(n('heat')), totals: new Float32Array(n('totals')),
     };
   }
 }
@@ -61,11 +63,12 @@ export class Track extends Days {
   queue(t: number, core: number, level: number, people: number): void { this.data.queue[minuteOf(t) * this.per.queue + core * this.levels + level] = people; }
   seat(t: number, seat: number, taken: boolean): void { this.seats.push(t, seat, taken ? 1 : 0); }
   ride(car: number, ride: number[]): void { this.rides[car]?.push(ride); }
-  minute(t: number, now: Pick<Record<Total, number>, 'waiting' | 'long' | 'longest' | 'warm'>, rooms: ArrayLike<number>, water: ArrayLike<number>): void {
+  minute(t: number, now: Pick<Record<Total, number>, 'waiting' | 'long' | 'longest' | 'warm' | 'cold'>, climate: { rooms: ArrayLike<number>; water: ArrayLike<number>; heat: ArrayLike<number> }): void {
     const m = minuteOf(t);
     Object.assign(this.sum, now);
     this.data.level.set(this.level, m * this.levels);
-    for (let l = 0; l < this.levels; l++) { this.data.rooms[m * this.levels + l] = Math.round((rooms[l] as number) * 100); this.data.water[m * this.levels + l] = Math.round((water[l] as number) * 100); }
+    for (let i = 0; i < this.per.rooms; i++) this.data.rooms[m * this.per.rooms + i] = Math.round((climate.rooms[i] as number) * 100);
+    for (let l = 0; l < this.levels; l++) { this.data.water[m * this.levels + l] = Math.round((climate.water[l] as number) * 100); this.data.heat[m * this.levels + l] = Math.round(climate.heat[l] as number); }
     TOTALS.forEach((k, i) => { this.data.totals[m * TOTALS.length + i] = this.sum[k]; });
   }
   /** Minutes `from` … `to` (not included), and the seats and rides since the last piece. */
@@ -98,9 +101,9 @@ export class Run extends Days {
   private row(t: number): number { return Math.min(Math.max(0, this.upto - 1), Math.max(0, minuteOf(t))); }
   total(k: Total, t: number): number { return this.data.totals[this.row(t) * TOTALS.length + TOTALS.indexOf(k)] as number; }
   at(k: Exclude<Name, 'totals' | 'flow'>, t: number, i: number): number { return this.data[k][this.row(t) * this.per[k] + i] as number; }
-  /** °C, gliding between two minutes. */
-  room(level: number, t: number): number {
-    const r = this.row(t), a = this.data.rooms[r * this.levels + level] as number, b = this.data.rooms[Math.min(this.upto - 1, r + 1) * this.levels + level] as number;
+  /** °C of a floor, or of its west (0), south (1) or east (2) wing, gliding between two minutes. */
+  room(level: number, t: number, wing = -1): number {
+    const r = this.row(t), n = this.per.rooms, i = level * ROOMS + 1 + wing, a = this.data.rooms[r * n + i] as number, b = this.data.rooms[Math.min(this.upto - 1, r + 1) * n + i] as number;
     return (a + (b - a) * Math.min(1, Math.max(0, (t - FROM) / 60 - r))) / 100;
   }
   /** People per minute, smoothed over a few minutes before and after. */

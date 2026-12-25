@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '../src/data/manifest.ts';
-import { shareWater } from '../src/twin/climate.ts';
-import { type Change, parseTwin, pumpAt, stateOf, type Thing, type TwinFile } from '../src/twin/format.ts';
+import { airOutside, blindDown, shareWater, sunAt } from '../src/twin/climate.ts';
+import { boilerAt, type Change, type Outdoors, parseTwin, pumpAt, stateOf, type Thing, TODAY, type TwinFile } from '../src/twin/format.ts';
 import { Sim } from '../src/twin/sim.ts';
 import { story } from '../src/twin/story.ts';
 import { carAt, type Chunk, MINUTES, Run, TOTALS } from '../src/twin/track.ts';
@@ -19,10 +19,10 @@ const at = (t: number, thing: Thing, to: Change['to'], ...which: number[]): Chan
 interface Day { sim: Sim; run: Run; /** The whole record of the day, every number in it. */ bytes: string }
 const bytesOf = (c: Chunk): string => createHash('sha256').update(JSON.stringify([c.from, c.to, c.seats, c.rides, c.arrays.map((a) => Buffer.from(a).toString('base64'))])).digest('hex');
 const days = new Map<string, Day>();
-function day(changes: Change[]): Day {
-  const key = JSON.stringify(changes), known = days.get(key);
+function day(changes: Change[], weather: Partial<Outdoors> = {}): Day {
+  const key = JSON.stringify([changes, weather]), known = days.get(key);
   if (known) return known;
-  const sim = new Sim(manifest, file, changes), run = new Run(manifest.floors.length, 3, file.edges.length, 6);
+  const sim = new Sim(manifest, file, changes, { ...TODAY, ...weather }), run = new Run(manifest.floors.length, 3, file.edges.length, 6);
   sim.run(h(24));
   const chunk = sim.chunk(0, MINUTES), bytes = bytesOf(chunk); // it hands out lists only once
   run.take(chunk);
@@ -39,6 +39,7 @@ const SCENARIOS: Record<string, () => Change[]> = {
   'both pumps broken': () => at(h(9), 'pump', 'broken', 0, 1),
   'three cooling units stopped': () => at(h(10), 'unit', 'off', 0, 1, 2),
   'one floor closed': () => at(h(10), 'floor', 'off', 9),
+  'the boiler leaks': () => at(h(6, 30), 'boiler', 'broken', 0),
   'canteen closed': () => at(h(12, 10), 'canteen', 'off', 0),
 };
 
@@ -74,7 +75,7 @@ describe.each(Object.entries(SCENARIOS))('%s', (_, changes) => {
 describe('what a change does', () => {
   it('normally nobody is too warm, moves, climbs or eats outside for want of a canteen', () => {
     const { run } = day([]);
-    for (const k of ['warm', 'moved', 'home', 'climbed'] as const) for (let t = h(6); t < h(22); t += 600) expect(run.total(k, t)).toBe(0);
+    for (const k of ['warm', 'cold', 'moved', 'home', 'climbed'] as const) for (let t = h(6); t < h(22); t += 600) expect(run.total(k, t)).toBe(0);
   });
   it('without lifts people climb, and arrive later', () => {
     const run = day(SCENARIOS['all lifts stopped']!()).run, normal = day([]).run;
@@ -118,6 +119,98 @@ describe('what a change does', () => {
   it('a repaired pump cools again', () => {
     const run = day([...at(h(9), 'pump', 'off', 0), ...at(h(12), 'pump', 'on', 0)]).run, worse = day(SCENARIOS['one pump stopped']!()).run;
     expect(run.room(14, h(15))).toBeLessThan(worse.room(14, h(15)) - 2);
+  });
+});
+
+const HOT: Partial<Outdoors> = { high: 35, season: 'summer' }, COLD: Partial<Outdoors> = { high: -10, season: 'winter' };
+const noBoiler = () => at(h(7), 'boiler', 'off', 0), onePump = () => at(h(9), 'pump', 'off', 0);
+
+describe.each<[string, Partial<Outdoors>, () => Change[]]>([
+  ['heat', HOT, () => []], ['heat and one pump', HOT, onePump], ['heat with the blinds up', { ...HOT, blinds: 'up' }, () => []], ['frost', COLD, () => []], ['frost without a boiler', COLD, noBoiler], ['rain', { sky: 'rain' }, () => []],
+])('weather: %s', (_, weather, changes) => {
+  it('brings everybody home, with at most 13 in a lift, the same way every time', () => {
+    const { sim, run, bytes } = day(changes(), weather);
+    expect(sim.people.filter((p) => p.state !== 'home')).toHaveLength(0);
+    expect(run.total('inside', h(23, 50))).toBe(0);
+    expect(sim.fullest).toBeLessThanOrEqual(TWIN.lifts.holds);
+    const again = new Sim(manifest, file, changes(), { ...TODAY, ...weather });
+    again.run(h(24));
+    expect(bytesOf(again.chunk(0, MINUTES))).toBe(bytes);
+  });
+});
+
+describe('what the weather does', () => {
+  const side = (run: Run, t: number, wing: number) => { let s = 0; for (let l = 1; l <= 12; l++) s += run.room(l, t, wing) / 12; return s; };
+  it('heat and a broken pump together are worse than either alone', () => {
+    const home = (d: Day) => d.run.total('home', h(20)), both = home(day(onePump(), HOT));
+    expect(both).toBeGreaterThan(home(day([], HOT)) + 200);
+    expect(both).toBeGreaterThan(home(day(onePump())) + 200);
+  });
+  it('with the blinds up the sun warms the east in the morning, the south in the afternoon and the west more than the east in the evening', () => {
+    const { run } = day([], { high: 30, season: 'summer', blinds: 'up' });
+    expect(side(run, h(10), 2)).toBeGreaterThan(side(run, h(10), 0) + 0.5);
+    for (const w of [0, 2]) expect(side(run, h(15), 1)).toBeGreaterThan(side(run, h(15), w) + 0.5);
+    expect(side(run, h(18), 0)).toBeGreaterThan(side(run, h(18), 2) + 0.5);
+    const auto = day([], { high: 30, season: 'summer' }).run;
+    for (const w of [0, 1, 2]) expect(side(auto, h(16), w)).toBeLessThan(side(run, h(16), w) - 2);
+  });
+  it('the boiler keeps the frost out, and without it everybody goes home', () => {
+    const warm = day([], COLD).run, cold = day(noBoiler(), COLD).run;
+    for (let t = h(9); t < h(18); t += 600) { expect(warm.total('cold', t)).toBe(0); expect(warm.total('home', t)).toBe(0); }
+    expect(cold.room(5, h(12))).toBeLessThan(10);
+    expect(cold.total('home', h(14))).toBeGreaterThan(1000);
+  });
+  it('in summer nobody misses the boiler', () => {
+    const run = day(noBoiler(), HOT).run, usual = day([], HOT).run;
+    for (let l = 0; l < run.levels; l++) expect(run.room(l, h(15))).toBe(usual.room(l, h(15)));
+  });
+  it('in the rain more people eat in the canteen', () => {
+    expect(day([], { sky: 'rain' }).run.total('canteen', h(15))).toBeGreaterThan(day([]).run.total('canteen', h(15)) + 50);
+  });
+  it('is told in words', () => {
+    const normal = day([]).run, told = (changes: Change[], weather: Partial<Outdoors>, t: number) => story(day(changes, weather).run, normal, changes, t, { ...TODAY, ...weather }).map((s) => s.text).join(' | ');
+    expect(told([], HOT, h(16))).toMatch(/More heat than all five cooling units.* \| (Level \d+|The ground floor).* is at \d\d\.\d°/);
+    expect(told([], { ...HOT, blinds: 'up' }, h(11))).toMatch(/the east is \d\.\d° warmer than the west/);
+    expect(told(noBoiler(), COLD, h(10))).toMatch(/No heating.* \| (Level \d+|The ground floor).* is at -?\d+\.\d°.* \| .*people went home/);
+    expect(told([], COLD, h(9))).toBe('The boiler keeps it warm inside');
+    expect(told(noBoiler(), HOT, h(8))).toMatch(/Nobody needs the boiler/);
+    expect(told([], { sky: 'rain' }, h(14))).toMatch(/more people eat in the canteen/);
+  });
+  it('blames a lift only for what comes after it', () => {
+    const normal = day([]).run, stop = (t: number) => at(t, 'lift', 'off', 0);
+    for (const [changes, weather, t] of [[stop(h(18)), { high: 40, season: 'summer' }, h(18, 18)], [[...noBoiler(), ...stop(h(15))], COLD, h(15, 18)], [[...onePump(), ...stop(h(16))], {}, h(17)]] as [Change[], Partial<Outdoors>, number][])
+      for (const s of story(day(changes, weather).run, normal, changes, t, { ...TODAY, ...weather })) expect(Number(/wait ([\d,]+)% longer/.exec(s.text)?.[1]?.replace(',', '') ?? 0)).toBeLessThan(300);
+  });
+  it('speaks of the sun only where it shines, and of cold air only while the ventilation runs', () => {
+    const normal = day([]).run, told = (changes: Change[], weather: Partial<Outdoors>, t: number) => story(day(changes, weather).run, normal, changes, t, { ...TODAY, ...weather }).map((s) => s.text).join(' | ');
+    expect(told([], { ...HOT, blinds: 'up' }, h(22, 30))).not.toMatch(/shines in/);
+    expect(told([], { ...COLD, sky: 'rain', blinds: 'up' }, h(16))).not.toMatch(/The sun/);
+    expect(told(noBoiler(), COLD, h(22, 30))).toMatch(/^No heating \|/);
+    for (let t = h(8); t < h(23); t += 1200) expect(told(noBoiler(), COLD, t)).not.toMatch(/-0\.0/);
+  });
+  it('counts only those as turned away who had planned to eat in the canteen', () => {
+    const shut = () => at(h(11), 'canteen', 'off', 0);
+    expect(day(shut(), { sky: 'rain' }).run.total('outside', h(15))).toBe(day(shut()).run.total('outside', h(15)));
+  });
+  it('is warmest at four, and as warm as one set it', () => {
+    for (const high of [-10, 25, 40]) for (const sky of ['clear', 'clouds', 'rain'] as const) {
+      const o = { ...TODAY, high, sky };
+      expect(airOutside(o, h(16))).toBeCloseTo(high);
+      expect(airOutside(o, h(5))).toBeLessThan(high - 3);
+    }
+  });
+  it('lowers the blinds where the sun is, and nowhere under clouds', () => {
+    const down = (o: Outdoors, hour: number, azimuth: number) => blindDown(o, sunAt(o, h(hour))(azimuth));
+    expect([down(TODAY, 9, 90), down(TODAY, 9, 247)]).toEqual([true, false]);
+    expect([down(TODAY, 18, 90), down(TODAY, 18, 247)]).toEqual([false, true]);
+    expect(down(TODAY, 13, 180)).toBe(true);
+    for (const a of [90, 180, 247]) { expect(down({ ...TODAY, sky: 'clouds' }, 13, a)).toBe(false); expect(down({ ...TODAY, blinds: 'down' }, 5, a)).toBe(true); expect(down({ ...TODAY, blinds: 'up' }, 13, a)).toBe(false); }
+  });
+  it('a leaking boiler gives less and less', () => {
+    const leak = at(1000, 'boiler', 'broken', 0), lasts = TWIN.boiler.broken;
+    expect(boilerAt(leak, 999)).toEqual({ runs: true, broken: false, gives: 1 });
+    expect(boilerAt(leak, 1000 + lasts / 2)).toEqual({ runs: true, broken: true, gives: 0.5 });
+    expect(boilerAt(leak, 1000 + lasts)).toEqual({ runs: false, broken: true, gives: 0 });
   });
 });
 
@@ -177,7 +270,7 @@ describe('the parts', () => {
     const normal = day([]).run, pump = SCENARIOS['one pump stopped']!(), run = day(pump).run;
     expect(story(run, normal, pump, h(8))).toEqual([]);
     const told = story(run, normal, pump, h(14)).map((s) => s.text).join(' | ');
-    expect(told).toMatch(/no cold water from level \d+ up \| Level 14 is at 2\d\.\d°.* \| \d+ people moved/);
+    expect(told).toMatch(/no cold water from level \d+ up \| Level 1\d is at 2\d\.\d°.* \| \d+ people moved/);
     const night = at(h(21), 'unit', 'off', 0);
     expect(story(day(night).run, normal, night, h(22)).every((s) => s.kind === 'fine')).toBe(true);
   });

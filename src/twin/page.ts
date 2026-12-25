@@ -7,10 +7,11 @@ import { inject } from '@vercel/analytics';
 import { TWIN } from '../../tools/assumptions';
 import { parseManifest } from '../data/manifest';
 import { clockText, DAY, MOMENTS, PACE_OF, paceOfDay, START } from './course';
-import { type Change, parseTwin, stateOf, type Thing, type TwinFile } from './format';
-import { nameOf, story, wordFor } from './story';
+import { type Change, isToday, type Outdoors, parseTwin, sameWeather, stateOf, type Thing, TODAY, type TwinFile } from './format';
+import { blindsText, nameOf, story, weatherText, wordFor } from './story';
 import { FROM, Run, type Total } from './track';
 import { type Insets, type Subject, TwinView } from './TwinView';
+import { weatherCard } from './weatherCard';
 import type { FromWorker, ToWorker } from './engine';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -23,8 +24,10 @@ const narrow = matchMedia('(max-width: 760px)');
 let file: TwinFile | null = null, view: TwinView | null = null, send: ((m: ToWorker) => void) | null = null;
 let normal: Run | null = null;
 /** The day with the changes, and the one being worked out. */
-let changed: Run | null = null, coming: { id: number; run: Run } | null = null, runs = 0;
+let changed: Run | null = null, coming: { id: number; run: Run; changes: readonly Change[]; outdoors: Outdoors } | null = null, runs = 0;
 let changes: Change[] = [], shownChanges: readonly Change[] = [];
+/** Weather and blinds as set, and those of the day shown. */
+let outdoors: Outdoors = TODAY, shownOutdoors: Outdoors = TODAY;
 let t = START, playing = !still, ready = false;
 let subject: Subject = { kind: 'building' };
 /** Seconds until the camera goes back by itself after a change. */
@@ -38,8 +41,11 @@ const run = (): Run | null => changed ?? normal;
 let top = 182, topTo = 182;
 /** What the words at the edges take from the picture. */
 function insets(s: Subject): Insets {
-  if (narrow.matches) return { left: s.kind === 'building' ? 58 : 14, right: 14, top: s.kind === 'building' ? top : 150, bottom: s.kind === 'building' ? 178 : 340 };
-  return { left: s.kind === 'building' ? 424 : 330, right: s.kind === 'building' ? 40 : 330, top: s.kind === 'building' ? 40 + 26 * (1 - (view?.openness ?? 0)) : 100, bottom: 150 };
+  const whole = s.kind === 'building', card = whole && !$('weather-card').hidden;
+  if (narrow.matches) return { left: whole ? 58 : 14, right: 14, top: whole ? top : 150, bottom: card ? 372 : whole ? 178 : 340 };
+  // A tablet held upright: no room between the words and the card, but below them.
+  if (card && innerWidth < 1100 && innerHeight > innerWidth) return { left: 130, right: 60, top: Math.max(...['weather-card', 'story'].map((id) => $(id).getBoundingClientRect().bottom)) + 50, bottom: 170 };
+  return { left: whole ? 424 : 330, right: card ? 340 : whole ? 40 : 330, top: whole ? 58 + 20 * (1 - (view?.openness ?? 0)) : 100, bottom: 150 };
 }
 
 // ---- time
@@ -87,9 +93,18 @@ function again(): void {
   if (!file || !send || !normal) return;
   marks();
   card();
-  if (!changes.length) { changed = null; coming = null; shownChanges = []; curves(); return; }
-  coming = { id: ++runs, run: new Run(normal.levels, 3, file.edges.length, 6) };
-  send({ run: runs, changes });
+  if (!changes.length && isToday(outdoors)) { changed = null; coming = null; shownChanges = []; shownOutdoors = TODAY; curves(); return; }
+  coming = { id: ++runs, run: new Run(normal.levels, 3, file.edges.length, 6), changes, outdoors };
+  send({ run: runs, changes, outdoors });
+}
+let soon = 0;
+/** Other weather: one sees it at once, and the day is worked out when the slider rests. */
+function weather(o: Outdoors): void {
+  outdoors = o;
+  if (view) view.outdoors = o;
+  marks();
+  clearTimeout(soon);
+  soon = window.setTimeout(again, 140);
 }
 function change(list: { thing: Thing; which: number; to: Change['to'] }[], goBack = true): void {
   const at = Math.floor(t) + 1;
@@ -99,13 +114,13 @@ function change(list: { thing: Thing; which: number; to: Change['to'] }[], goBac
   again();
 }
 function undo(group: readonly Change[]): void { changes = changes.filter((x) => !group.includes(x)); again(); }
-$('reset').addEventListener('click', () => { changes = []; again(); });
+$('reset').addEventListener('click', () => { changes = []; weather(TODAY); });
 
 function got(data: FromWorker): void {
   const into = data.run === 0 ? normal : coming?.id === data.run ? coming.run : null;
   if (!into) return;
   into.take(data.chunk);
-  if (coming && into === coming.run && into.ready > t + 300) { changed = into; shownChanges = changes; }
+  if (coming && into === coming.run && into.ready > t + 300) { changed = into; shownChanges = coming.changes; shownOutdoors = coming.outdoors; }
   if (into.ready >= DAY.to + 600) curves();
 }
 
@@ -114,7 +129,20 @@ function marks(): void {
   // What was done with one press is one line.
   const groups: Change[][] = [];
   for (const c of changes) { const g = groups.find(([x]) => x && x.at === c.at && x.thing === c.thing && x.to === c.to); if (g) g.push(c); else groups.push([c]); }
-  refill($('changes'), groups.map((g) => {
+  const allDay = (text: string, back: () => void) => {
+    const li = document.createElement('li'), when = document.createElement('span'), what = document.createElement('span'), x = button('Undo', back, 'undo');
+    when.className = 'all-day';
+    when.textContent = 'All day';
+    what.textContent = text;
+    x.setAttribute('aria-label', `Undo: ${text}`);
+    li.append(when, what, x);
+    return li;
+  };
+  const days = [
+    ...(sameWeather(outdoors, TODAY) ? [] : [allDay(weatherText(outdoors), () => weather({ ...TODAY, blinds: outdoors.blinds }))]),
+    ...(outdoors.blinds === TODAY.blinds ? [] : [allDay(blindsText(outdoors), () => weather({ ...outdoors, blinds: TODAY.blinds }))]),
+  ];
+  refill($('changes'), [...days, ...groups.map((g) => {
     const c = g[0] as Change, name = g.length > 1 ? `${g.length} ${c.thing === 'unit' ? 'cooling units' : `${c.thing}s`}` : nameOf(c.thing, c.which);
     const li = document.createElement('li'), when = button(clockText(c.at), () => seek(c.at - 60)), what = document.createElement('span'), x = button('Undo', () => undo(g), 'undo');
     when.setAttribute('aria-label', `Go to ${clockText(c.at)}`);
@@ -122,11 +150,12 @@ function marks(): void {
     what.textContent = `${name} ${wordFor(c, g.length > 1)}`;
     li.append(when, what, x);
     return li;
-  }));
+  })]);
   $('flags').replaceChildren(...changes.map((c) => { const i = document.createElement('i'); i.style.left = percent(share(c.at)); return i; }));
-  write($('day'), changes.length ? 'Your Tuesday' : 'A normal Tuesday');
-  $('reset').hidden = groups.length < 2;
-  $('hint').hidden = subject.kind !== 'building' || changes.length > 0;
+  const any = groups.length + days.length;
+  write($('day'), any ? 'Your Tuesday' : 'A normal Tuesday');
+  $('reset').hidden = any < 2;
+  $('hint').hidden = subject.kind !== 'building' || any > 0;
   room();
 }
 
@@ -153,12 +182,17 @@ function card(): void {
     if (s.level) flip('floor', s.level, 'Close this floor', 'Open it again'); else flip('canteen', 0, 'Close the canteen', 'Open the canteen');
   } else {
     title = nameOf(s.thing, s.which);
-    const all = s.thing === 'pump' ? [0, 1] : s.thing === 'unit' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5];
+    const all = s.thing === 'pump' ? [0, 1] : s.thing === 'unit' ? [0, 1, 2, 3, 4] : s.thing === 'boiler' ? [] : [0, 1, 2, 3, 4, 5];
     for (const i of all) { const b = button(s.thing === 'lift' ? `${'WSE'[i >> 1]}${(i & 1) + 1}` : String(i + 1), () => view?.look({ kind: 'machine', thing: s.thing, which: i }), i === s.which ? 'is' : ''); b.setAttribute('aria-label', nameOf(s.thing, i)); others.push(b); }
     if (s.thing === 'pump') {
       text = 'Pushes the cold water up through all floors. There are two.';
       flip('pump', s.which, 'Stop it', isOf('pump', s.which) === 'broken' ? 'Repair it' : 'Start it');
       if (isOf('pump', s.which) === 'on') acts.push(button('Break a bearing', () => { if (view) view.opened_ = true; change([{ thing: 'pump', which: s.which, to: 'broken' }], false); returns = 13; }));
+    } else if (s.thing === 'boiler') {
+      const is = isOf('boiler', 0);
+      text = 'Warms the air that comes in, and the radiators. There is only one.';
+      flip('boiler', 0, 'Stop it', is === 'broken' ? 'Repair it' : 'Start it');
+      if (is === 'on') acts.push(button('Let it leak', () => { if (view) view.opened_ = true; change([{ thing: 'boiler', which: 0, to: 'broken' }], false); returns = 12; }));
     } else if (s.thing === 'unit') {
       text = 'Makes the water cold. There are five on the roof.';
       flip('unit', s.which, 'Stop it', 'Start it');
@@ -188,11 +222,13 @@ function live(r: Run): void {
   let text: string, bad = false;
   if (s.kind === 'floor') {
     const people = r.at('level', t, s.level), c = r.room(s.level, t);
-    bad = c > TWIN.heat.warm || stateOf(shownChanges, 'floor', s.level, t).is === 'off';
-    text = `${num(people)} people · ${c.toFixed(1)}°${stateOf(shownChanges, 'floor', s.level, t).is === 'off' ? ' · closed' : ''}`;
+    bad = c > TWIN.heat.warm || c < TWIN.cold.cold || stateOf(shownChanges, 'floor', s.level, t).is === 'off';
+    const sides = [0, 1, 2].map((w) => r.room(s.level, t, w)), apart = Math.max(...sides) - Math.min(...sides) >= 1;
+    text = `${num(people)} people · ${apart ? sides.map((x, w) => `${['west', 'south', 'east'][w]} ${Math.round(x)}°`).join(' · ') : `${c.toFixed(1)}°`}${stateOf(shownChanges, 'floor', s.level, t).is === 'off' ? ' · closed' : ''}`;
   } else {
     const now = view.state({ run: r, normal, changes: shownChanges }, t);
     if (s.thing === 'pump') { const p = now.pumps[s.which]; bad = !p?.runs || p.broken; text = p?.broken ? (p.runs ? 'Running on a broken bearing' : 'Bearing gone, stands still') : p?.runs ? 'Running' : 'Stopped'; }
+    else if (s.thing === 'boiler') { const b = now.boiler; bad = !b.runs || b.broken; text = b.broken ? (b.runs ? `Leaking, still gives ${num(b.gives * 100)}%` : 'Empty, stands still') : !b.runs ? 'Stopped' : b.load < 0.004 ? 'Ready: nobody needs warmth now' : `Running at ${num(b.load * 100)}%`; }
     else if (s.thing === 'unit') { bad = !now.units[s.which]; text = bad ? 'Stopped' : 'Running'; }
     else { const l = now.lifts[s.which]; bad = !l?.runs; text = `${bad ? 'Stopped' : l?.moves ? (l.moves > 0 ? 'Going up' : 'Going down') : 'Waiting'} · level ${Math.round(l?.level ?? 0)} · ${l?.people ?? 0} inside`; }
   }
@@ -201,21 +237,37 @@ function live(r: Run): void {
 
 function onSubject(s: Subject): void {
   subject = s;
+  if (s.kind !== 'building') showWeather(false);
   document.body.dataset.subject = s.kind;
   $('back').hidden = s.kind === 'building';
   $('sides').hidden = s.kind !== 'building';
-  $('hint').hidden = s.kind !== 'building' || changes.length > 0;
+  $('hint').hidden = s.kind !== 'building' || changes.length > 0 || !isToday(outdoors);
   returns = 0;
   // After the view has taken note.
   queueMicrotask(card);
   room();
 }
 $('back').addEventListener('click', () => view?.back());
+const weatherNow = weatherCard(() => outdoors, weather, () => (view?.night ?? 0) > 0.5);
+/** Opens or closes the card for the weather. The building makes room for it. */
+function showWeather(open: boolean): void {
+  const card = $('weather-card');
+  if (card.hidden === !open) return;
+  if (!open && card.contains(document.activeElement)) $('weather').focus({ preventScroll: true });
+  if (open && subject.kind !== 'building') view?.back();
+  card.hidden = !open;
+  document.body.classList.toggle('weather-open', open);
+  $('weather').setAttribute('aria-expanded', String(open));
+  room();
+  view?.reframe();
+}
+$('weather').addEventListener('click', () => showWeather(Boolean($('weather-card').hidden)));
+$('weather-close').addEventListener('click', () => showWeather(false));
 /** Outside: the closed building. Inside: its floors apart. */
 function side(outside: boolean): void {
   $('outside').setAttribute('aria-pressed', String(outside));
   $('inside-view').setAttribute('aria-pressed', String(!outside));
-  write($('hint'), `${touch ? 'Tap' : 'Click'} ${outside ? 'a floor, a pump or a cooling unit' : 'a lift, a pump, a cooling unit or a floor'}, and change it.`);
+  write($('hint'), `${touch ? 'Tap' : 'Click'} ${outside ? 'a floor, a pump, a cooling unit or the weather' : 'a lift, a pump, a floor or the weather'}, and change it.`);
   view?.open(!outside);
 }
 $('outside').addEventListener('click', () => side(true));
@@ -223,7 +275,7 @@ $('inside-view').addEventListener('click', () => side(false));
 side(false);
 addEventListener('keydown', (e) => {
   if (!view || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') { view.back(); return; }
+  if (e.key === 'Escape') { if ($('weather-card').hidden) view.back(); else showWeather(false); return; }
   if (e.target !== document.body && !(e.target instanceof HTMLCanvasElement)) return;
   if (e.key === ' ') play.click();
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') view.turn(e.key === 'ArrowLeft' ? -12 : 12);
@@ -246,7 +298,7 @@ function words(r: Run): void {
   play.classList.toggle('playing', playing);
   play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   for (const li of rows) {
-    const k = li.dataset.total as Total, now = r.total(k, t), usual = changed && normal ? normal.total(k, t) : now;
+    const k = li.dataset.total as Total, of = (x: Run) => x.total(k, t) + (k === 'warm' ? x.total('cold', t) : 0), now = of(r), usual = changed && normal ? of(normal) : now;
     write(li.querySelector('b') as Element, num(now));
     write(li.querySelector('small') as Element, changed ? `normally ${num(usual)}` : '');
     li.classList.toggle('bad', k !== 'inside' && now > usual + 3);
@@ -254,7 +306,8 @@ function words(r: Run): void {
   const at = MOMENTS.findIndex((m) => t >= m.at && t < m.at + 75 * 60);
   [...$('moments').children].forEach((b, i) => b.classList.toggle('is', i === at));
   live(r);
-  const steps = changed && normal ? story(changed, normal, shownChanges, t) : [], key = steps.map((s) => s.kind + s.text).join('|');
+  weatherNow(t);
+  const steps = changed && normal ? story(changed, normal, shownChanges, t, shownOutdoors) : [], key = steps.map((s) => s.kind + s.text).join('|');
   if (key !== told) {
     told = key;
     $('story').replaceChildren(...steps.map((s) => { const li = document.createElement('li'); li.className = s.kind; li.textContent = s.text; return li; }));
@@ -266,7 +319,7 @@ function words(r: Run): void {
 }
 
 /** How far down the words reach on a phone. */
-function room(): void { if (subject.kind === 'building') topTo = narrow.matches ? Math.min(300, Math.max(182, $('story').getBoundingClientRect().bottom + 14)) : 182; }
+function room(): void { if (subject.kind === 'building') topTo = narrow.matches ? ($('weather-card').hidden ? Math.min(300, Math.max(182, $('story').getBoundingClientRect().bottom + 14)) : 170) : 182; }
 
 /** Beside every floor its number and how many people are on it; signs at the machines; numbers at long queues. */
 function floorTags(r: Run): void {
@@ -285,6 +338,7 @@ function floorTags(r: Run): void {
     write(b.lastElementChild as Element, shut ? 'closed' : num(r.at('level', t, i)));
     b.classList.toggle('shut', shut);
     b.classList.toggle('warm', c > TWIN.heat.warm);
+    b.classList.toggle('cold', c < TWIN.cold.cold);
     b.title = `${c.toFixed(1)}°`;
     b.style.transform = `translate(${Math.round(edge - b.offsetWidth - 6)}px, ${Math.round(x.y - 22)}px)`;
   });
@@ -295,11 +349,11 @@ function floorTags(r: Run): void {
   signs.forEach((s, i) => {
     let b = box.children[i] as HTMLButtonElement | undefined;
     if (!b) {
-      b = button(s.thing === 'lift' ? 'Lifts' : s.thing === 'pump' ? 'Pumps' : 'Cooling units', () => view?.look({ kind: 'machine', thing: s.thing, which: s.thing === 'lift' ? s.which * 2 : 0 }));
+      b = button(s.thing === 'lift' ? 'Lifts' : s.thing === 'pump' ? 'Pumps' : s.thing === 'boiler' ? 'Boiler' : 'Cooling units', () => view?.look({ kind: 'machine', thing: s.thing, which: s.thing === 'lift' ? s.which * 2 : 0 }));
       if (s.thing === 'lift') b.setAttribute('aria-label', `Look at the lifts in the ${['west', 'south', 'east'][s.which]}`);
       box.append(b);
     }
-    const bad = shownChanges.length > 0 && (s.thing === 'lift' ? [0, 1] : s.thing === 'pump' ? [0, 1] : [0, 1, 2, 3, 4]).some((k) => stateOf(shownChanges, s.thing, s.thing === 'lift' ? s.which * 2 + k : k, t).is !== 'on');
+    const bad = shownChanges.length > 0 && (s.thing === 'lift' ? [0, 1] : s.thing === 'pump' ? [0, 1] : s.thing === 'boiler' ? [0] : [0, 1, 2, 3, 4]).some((k) => stateOf(shownChanges, s.thing, s.thing === 'lift' ? s.which * 2 + k : k, t).is !== 'on');
     b.classList.toggle('bad', bad);
     b.style.transform = `translate(${Math.round(Math.min(s.x - b.offsetWidth / 2, innerWidth - b.offsetWidth - 6))}px, ${Math.round(s.y - 30)}px)`;
   });
@@ -316,8 +370,9 @@ function floorTags(r: Run): void {
 
 const mix = (a: readonly number[], b: readonly number[], k: number) => `rgb(${a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * k)).join(' ')})`;
 function sky(): void {
-  const n = view?.night ?? 0;
-  document.documentElement.style.setProperty('--ground', mix([229, 230, 233], [22, 29, 46], n));
+  const n = view?.night ?? 0, { cover, rain } = view?.gloom ?? { cover: 0, rain: 0 }, hot = Math.min(1, Math.max(0, (outdoors.high - 26) / 12)), cold = Math.min(1, Math.max(0, (8 - outdoors.high) / 14));
+  const day = [229 + 13 * hot - 9 * cold, 230 + 1 * hot - 1 * cold, 233 - 17 * hot + 6 * cold].map((v, i) => v - ([18, 14, 9][i] as number) * cover - ([15, 13, 10][i] as number) * rain);
+  document.documentElement.style.setProperty('--ground', mix(day, [22, 29, 46], n));
   document.documentElement.classList.toggle('dark', n > 0.5);
 }
 
@@ -329,7 +384,7 @@ function curves(): void {
   const area = (of: (m: number) => number) => `${points(of)}L1000 100L0 100Z`, r = changed;
   $('inside').setAttribute('d', area((m) => normal?.total('inside', m) ?? 0));
   $('now-inside').setAttribute('d', r ? points((m) => r.total('inside', m)) : '');
-  $('trouble').setAttribute('d', r ? area((m) => r.total('warm', m) + r.total('long', m)) : '');
+  $('trouble').setAttribute('d', r ? area((m) => r.total('warm', m) + r.total('cold', m) + r.total('long', m)) : '');
 }
 
 let last = 0, manual = false;
@@ -365,7 +420,7 @@ async function start(): Promise<void> {
     const [manifest, plan] = await Promise.all([get('manifest.json').then(parseManifest), get('data/twin.json').then(parseTwin)]);
     file = plan;
     normal = new Run(manifest.floors.length, 3, plan.edges.length, 6);
-    const begin = (to: (m: ToWorker) => void) => { send = to; to({ manifest, file: plan }); to({ run: 0, changes: [] }); if (changes.length) again(); };
+    const begin = (to: (m: ToWorker) => void) => { send = to; to({ manifest, file: plan }); to({ run: 0, changes: [], outdoors: TODAY }); if (changes.length || !isToday(outdoors)) again(); };
     // Where a page may not start a worker, it works the day out itself.
     const here = async () => { const { engine } = await import('./engine'), run = engine(got); begin((m) => void run(m)); };
     try {
@@ -377,7 +432,7 @@ async function start(): Promise<void> {
     const lost = (why: string) => { view = null; $('status').hidden = false; write($('status'), why); $('stage').querySelector('canvas')?.remove(); tags.hidden = true; $('signs').hidden = true; $('hint').hidden = true; $('sides').hidden = true; };
     let v: TwinView;
     try {
-      v = new TwinView($('stage'), still, insets, { onSubject, onContextLost: () => lost('The 3D view stopped. Reload the page to get it back.') });
+      v = new TwinView($('stage'), still, insets, { onSubject, onSky: () => showWeather(true), onContextLost: () => lost('The 3D view stopped. Reload the page to get it back.') });
     } catch (e) {
       console.error(e);
       ready = true;
@@ -386,9 +441,10 @@ async function start(): Promise<void> {
       return;
     }
     await v.load(`${base}edge.glb`, manifest, plan);
+    v.outdoors = outdoors;
     view = v;
     $('status').hidden = true;
-    if (import.meta.env.DEV) Object.assign(window, { __twin: { view: v, step, seek, manual: () => { manual = true; }, look: (s: Subject) => v.look(s), change, busy: () => Boolean(coming && coming.run.ready < DAY.to), normal: () => normal, FROM } });
+    if (import.meta.env.DEV) Object.assign(window, { __twin: { view: v, step, seek, manual: () => { manual = true; }, look: (s: Subject) => v.look(s), change, weather, showWeather, busy: () => Boolean(coming && coming.run.ready < DAY.to), normal: () => normal, FROM } });
     requestAnimationFrame(frame);
     // A moment to see the building as it is, then it opens.
     setTimeout(() => { v.open($('outside').getAttribute('aria-pressed') !== 'true'); ready = true; }, still ? 0 : 900);

@@ -6,17 +6,17 @@
 import { TWIN as N, ASSUMPTIONS } from '../../tools/assumptions.ts';
 import { stream, uniform } from '../../tools/random.ts';
 import type { Manifest } from '../data/types.ts';
-import { Climate } from './climate.ts';
-import { type Change, type PlanPerson, pumpAt, type TwinFile } from './format.ts';
+import { Climate, ROOMS, WINGS } from './climate.ts';
+import { boilerAt, type Change, type Outdoors, type PlanPerson, pumpAt, TODAY, type TwinFile } from './format.ts';
 import { canteen, type Core, coresOf } from './plan.ts';
-import { CANTEEN_SEAT, type Chunk, END, FROM, seatInRoom, Track } from './track.ts';
+import { CANTEEN_SEAT, type Chunk, END, FROM, roomSeat, seatInRoom, Track } from './track.ts';
 
 type Errand = { leave: number } & ({ to: 'desk' | 'home' } | { to: 'meet'; meeting: number; chair: number; opens: number } | { to: 'lunch'; back: number });
 
 interface Person {
   plan: PlanPerson; speed: number; patience: number; farUp: number;
-  /** °C at which this person looks for another desk, and for how long they bear it. */
-  leavesAt: number; bears: number; warmSince: number;
+  /** °C above and below which this person looks for another desk, and for how long they bear it. */
+  leavesAt: number; coldAt: number; bears: number; badSince: number;
   desk: number; node: number; level: number;
   state: 'out' | 'moves' | 'waits' | 'stays' | 'home';
   /** What they do where they stay. */
@@ -43,25 +43,28 @@ export class Sim {
   readonly cars: Car[];
   readonly closed: boolean[];
   private file: TwinFile;
+  private outdoors: Outdoors;
   private cores: Core[]; private zOf: number[];
   private due: ((t: number) => void)[][] = [];
   private queues = new Map<number, Waiting[]>();
   private owner: Int32Array; private desksOn: number[][];
-  private levelOf: number[];
+  private levelOf: number[]; private wingOf: number[];
   private climate: Climate;
   private changes: readonly Change[];
   private units = Array.from({ length: N.climate.units }, () => true);
   private canteenOpen = true;
   private tables: boolean[]; private served: number[];
 
-  constructor(manifest: Manifest, file: TwinFile, changes: readonly Change[] = []) {
+  constructor(manifest: Manifest, file: TwinFile, changes: readonly Change[] = [], outdoors: Outdoors = TODAY) {
     this.file = file;
+    this.outdoors = outdoors;
     this.changes = changes;
     this.cores = coresOf(manifest);
     this.zOf = manifest.floors.map((f) => f.zFloor);
     this.levelOf = manifest.places.map((p) => p.floor);
+    this.wingOf = manifest.places.map((p) => WINGS.indexOf(p.wing as (typeof WINGS)[number]));
     this.closed = manifest.floors.map(() => false);
-    this.climate = new Climate(manifest, file.date);
+    this.climate = new Climate(manifest, outdoors);
     this.track = new Track(manifest.floors.length, this.cores.length, file.edges.length, this.cores.length * N.lifts.perCore);
     this.tables = canteen().tables.flatMap((t) => t.chairs.map(() => false));
     this.served = Array.from({ length: N.lunch.counters }, () => 0);
@@ -72,7 +75,7 @@ export class Sim {
       const r = stream(ASSUMPTIONS.seed, 'twin', plan.id), speed = N.walk.speed * (1 + uniform(r, -1, 1) * N.walk.spread);
       this.owner[plan.desk] = i;
       return {
-        plan, speed, patience: Math.round(uniform(r, ...N.queue.patience)), farUp: Math.round(uniform(r, ...N.stairs.farUp)), leavesAt: uniform(r, ...N.heat.leaves), bears: N.heat.after * (1 + r()), warmSince: -1,
+        plan, speed, patience: Math.round(uniform(r, ...N.queue.patience)), farUp: Math.round(uniform(r, ...N.stairs.farUp)), leavesAt: uniform(r, ...N.heat.leaves), coldAt: uniform(stream(ASSUMPTIONS.seed, 'cold', plan.id), ...N.cold.leaves), bears: N.heat.after * (1 + r()), badSince: -1,
         desk: plan.desk, node: file.door, level: -1, state: 'out', doing: null, back: 0, errands: this.errandsOf(plan, r, speed), next: 0, token: 0, seat: -1, arrived: false, moved: false,
       };
     });
@@ -252,7 +255,7 @@ export class Sim {
     if (p.seat >= CANTEEN_SEAT) this.tables[p.seat - CANTEEN_SEAT] = false;
     p.seat = -1;
     p.doing = null;
-    p.warmSince = -1;
+    p.badSince = -1;
   }
   private stay(p: Person, doing: 'desk' | 'meet' | 'lunch', seat: number, t: number): void {
     p.state = 'stays';
@@ -285,7 +288,7 @@ export class Sim {
   /** To one's desk; if its floor is closed, to another one. */
   private toDesk(p: Person, t: number): void {
     if (p.doing) this.rise(p, t);
-    if (this.closed[this.levelOf[p.desk] as number] && !this.otherDesk(p, Infinity)) { this.track.add('home', 1); this.goHome(p, t); return; }
+    if (this.closed[this.levelOf[p.desk] as number] && !this.otherDesk(p, -Infinity, Infinity)) { this.track.add('home', 1); this.goHome(p, t); return; }
     this.go(p, this.file.nodeOf[p.desk] as number, t, (t1) => {
       if (this.closed[this.levelOf[p.desk] as number]) { this.toDesk(p, t1); return; }
       this.stay(p, 'desk', p.desk, t1);
@@ -293,11 +296,12 @@ export class Sim {
       this.begin(p, t1);
     });
   }
-  /** Takes a free desk on an open floor that is not warmer than this: near first. */
-  private otherDesk(p: Person, warmest: number): boolean {
+  /** Takes a free desk on an open floor where it is neither colder nor warmer than this: near first, also in another wing of one's own floor. */
+  private otherDesk(p: Person, coldest: number, warmest: number): boolean {
     const here = this.levelOf[p.desk] as number, me = this.owner[p.desk] as number;
-    const levels = this.desksOn.map((_, l) => l).filter((l) => !this.closed[l] && l !== here && (this.climate.rooms[l] as number) <= warmest).sort((a, b) => Math.abs(a - here) - Math.abs(b - here) || a - b);
-    for (const l of levels) for (const d of this.desksOn[l] as number[]) if ((this.owner[d] as number) < 0) {
+    const fits = (l: number, w: number) => { const c = this.climate.at(l, w); return c >= coldest && c <= warmest && !(l === here && w === this.wingOf[p.desk]); };
+    const levels = this.desksOn.map((_, l) => l).filter((l) => !this.closed[l]).sort((a, b) => Math.abs(a - here) - Math.abs(b - here) || a - b);
+    for (const l of levels) for (const d of this.desksOn[l] as number[]) if ((this.owner[d] as number) < 0 && fits(l, this.wingOf[d] as number)) {
       this.owner[p.desk] = -1;
       this.owner[d] = me;
       p.desk = d;
@@ -320,11 +324,11 @@ export class Sim {
     this.rise(p, t);
     p.back = back;
     const outside = (t1: number) => this.eatOutside(p, t1);
-    if (!p.plan.house) { outside(t); return; }
-    if (!this.canteenOpen) { this.track.add('outside', 1); outside(t); return; }
+    if (!p.plan.house && !(this.outdoors.sky === 'rain' && stream(ASSUMPTIONS.seed, 'rain', p.plan.id)() < N.rain.stayIn)) { outside(t); return; }
+    if (!this.canteenOpen) { this.turnedAway(p); outside(t); return; }
     this.go(p, this.file.counter, t, (t1) => {
       const free = this.tables.indexOf(false);
-      if (!this.canteenOpen || free < 0) { this.track.add('outside', 1); outside(t1); return; }
+      if (!this.canteenOpen || free < 0) { this.turnedAway(p); outside(t1); return; }
       // Not all at one end: every third seat first.
       const seats = this.tables.length;
       let s = Math.floor(stream(ASSUMPTIONS.seed, 'seat', p.plan.id)() * seats);
@@ -333,12 +337,15 @@ export class Sim {
       const line = this.served.indexOf(Math.min(...this.served)), done = Math.max(t1, this.served[line] as number) + N.lunch.serve;
       this.served[line] = done;
       this.at(done + 15, (t2) => {
-        if (!this.canteenOpen) { this.tables[s] = false; this.track.add('outside', 1); outside(t2); return; }
+        if (!this.canteenOpen) { this.tables[s] = false; this.turnedAway(p); outside(t2); return; }
+        this.track.add('canteen', 1);
         this.stay(p, 'lunch', CANTEEN_SEAT + s, t2);
         this.later(p, Math.max(t2 + 300, back - this.expect(this.file.counter, this.file.nodeOf[p.desk] as number)), (t3) => this.toDesk(p, t3));
       });
     });
   }
+  /** Counts who had planned to eat in the canteen; whom only the rain sent there goes out as on any other day. */
+  private turnedAway(p: Person): void { if (p.plan.house) this.track.add('outside', 1); }
   private eatOutside(p: Person, t: number): void {
     this.leave(p, t, (t1) => this.at(Math.max(t1 + 60, p.back - OUTDOORS - this.expect(this.file.door, this.file.nodeOf[p.desk] as number)), (t2) => this.enter(p, t2, (t3) => this.toDesk(p, t3))));
   }
@@ -361,11 +368,11 @@ export class Sim {
         const q = this.queue(car.core, level);
         for (const w of [...q]) { this.leaveQueue(q, w, t); this.go(w.p, w.to, t, w.then); }
       }
-    } else if (c.thing === 'pump') return; // looked up when the warmth is worked out
+    } else if (c.thing === 'pump' || c.thing === 'boiler') return; // looked up when the warmth is worked out
     else if (c.thing === 'unit') this.units[c.which] = on;
     else if (c.thing === 'canteen') {
       this.canteenOpen = on;
-      if (!on) for (const p of this.people) if (p.state === 'stays' && p.doing === 'lunch') { p.token++; this.rise(p, t); this.track.add('outside', 1); this.eatOutside(p, t); }
+      if (!on) for (const p of this.people) if (p.state === 'stays' && p.doing === 'lunch') { p.token++; this.rise(p, t); this.turnedAway(p); this.eatOutside(p, t); }
     } else if (c.which > 0) {
       this.closed[c.which] = !on;
       if (!on) for (const p of this.people) if (p.state === 'stays' && p.level === c.which) this.interrupt(p, t);
@@ -382,17 +389,23 @@ export class Sim {
     this.on(r.p, c.level);
   }
 
+  /** People who sit, per wing: `level * 3 + wing`. */
+  private sitting(): Uint16Array {
+    const n = new Uint16Array(this.zOf.length * 3);
+    for (const p of this.people) if (p.state === 'stays' && p.doing !== 'lunch') { const i = p.level * 3 + (this.wingOf[p.doing === 'desk' ? p.desk : roomSeat(p.seat)[0]] as number); n[i] = (n[i] as number) + 1; }
+    return n;
+  }
   private warmth(t: number): void {
-    const rooms = this.climate.rooms, H = N.heat;
-    this.climate.step(t, this.track.level, [0, 1].filter((i) => pumpAt(this.changes, i, t, N.pump.broken).runs).length, this.units.filter(Boolean).length);
+    const H = N.heat, C = N.cold;
+    this.climate.step(t, this.sitting(), this.track.level, [0, 1].filter((i) => pumpAt(this.changes, i, t, N.pump.broken).runs).length, this.units.filter(Boolean).length, boilerAt(this.changes, t).gives);
     for (const p of this.people) {
       if (p.state !== 'stays' || p.doing !== 'desk') continue;
-      const warm = rooms[p.level] as number;
-      if (warm <= p.leavesAt) { p.warmSince = -1; continue; }
-      if (p.warmSince < 0) p.warmSince = t;
-      if (t - p.warmSince < p.bears) continue;
-      if (this.otherDesk(p, Math.min(H.warm, warm - H.cooler))) this.interrupt(p, t);
-      else if (warm > p.leavesAt + H.gives) { this.track.add('home', 1); this.goHome(p, t); }
+      const c = this.climate.at(p.level, this.wingOf[p.desk] as number), warm = c > p.leavesAt;
+      if (!warm && c >= p.coldAt) { p.badSince = -1; continue; }
+      if (p.badSince < 0) p.badSince = t;
+      if (t - p.badSince < p.bears) continue;
+      if (warm ? this.otherDesk(p, C.cold, Math.min(H.warm, c - H.cooler)) : this.otherDesk(p, Math.max(C.cold, c + H.cooler), H.warm)) this.interrupt(p, t);
+      else if (c > p.leavesAt + H.gives || c < p.coldAt - H.gives) { this.track.add('home', 1); this.goHome(p, t); }
     }
   }
   /** Up and to one's desk, wherever that is now; what was planned next stays planned. */
@@ -478,8 +491,14 @@ export class Sim {
       waiting += q.length;
       for (const w of q) { const s = t - w.since; if (s > 120) long++; if (s > longest) longest = s; }
     }
-    let warm = 0;
-    this.climate.rooms.forEach((c, l) => { if (c > N.heat.warm) warm += this.track.level[l] as number; });
-    this.track.minute(t, { waiting, long, longest, warm }, this.climate.rooms, this.climate.water);
+    let warm = 0, cold = 0;
+    const sitting = this.sitting();
+    this.track.level.forEach((all, l) => {
+      const count = (c: number, n: number) => { if (c > N.heat.warm) warm += n; else if (c < N.cold.cold) cold += n; };
+      let moving = all;
+      WINGS.forEach((_, w) => { const n = sitting[l * 3 + w] as number; moving -= n; count(this.climate.at(l, w), n); });
+      count(this.climate.rooms[l * ROOMS] as number, Math.max(0, moving));
+    });
+    this.track.minute(t, { waiting, long, longest, warm, cold }, this.climate);
   }
 }

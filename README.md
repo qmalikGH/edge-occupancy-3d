@@ -1,6 +1,6 @@
 # Edge Occupancy 3D
 
-A **simulated digital twin** of an office building in 3D: stop a lift, break a pump, close a floor, and see what it does to 1,267 people. Behind it: eight
+A **simulated digital twin** of an office building in 3D: stop a lift, break a pump, change the weather, and see what it does to 1,267 people. Behind it: eight
 weeks of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
 
 ![The start page: the building with its floors apart after a pump has stopped; the upper floors are too warm](public/og-twin.jpg)
@@ -21,13 +21,16 @@ People on the way are drawn as streams: the thicker a line, the more people. Cli
 - **Lifts:** stop one or all six. Queues grow, people take the stairs or walk to other lifts.
 - **Pumps:** stop one, or break its bearing. The water no longer reaches the top, the upper floors get warm, people look for a desk further down.
 - **Cooling units:** stop one or all five. The whole building gets warmer.
+- **The weather:** a heat wave, a dull day, rain, frost; also the season and the blinds. The sun goes round the building, blinds come down where it shines, and a
+  broken pump that nobody goes home for at 20° sends almost half of the people home at 35°.
+- **The boiler:** stop it, or let it leak. In summer nobody notices.
 - **Floors and the canteen:** close one, and people find another desk, or lunch elsewhere.
 
-"Outside" shows the building closed: its windows turn orange where it is too warm, grey where a floor is closed, and are lit in the evening. "Inside" takes the
+"Outside" shows the building closed: its windows turn orange where it is too warm, blue where it is too cold, grey where a floor is closed, and are lit in the evening. "Inside" takes the
 floors apart again.
 
 Beside the building stands what followed from what, and how it would have been normally. Everything can be undone, and the time line goes to any moment.
-Pumps and cooling units can be opened to see how they work.
+Pumps, cooling units and the boiler can be opened to see how they work.
 
 Nothing is connected to the real building, and all rules and numbers are invented (`docs/DATA_CONTRACT.md › The twin`). There is no AI on this page.
 
@@ -348,7 +351,7 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
 | Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| Start page: the twin | `index.html`, `src/twin/`, `tools/twinPlan.ts` | The day runs second by second in a web worker with the visitor's changes (`sim.ts`, `climate.ts`); streams, machines and floors in three.js |
+| Start page: the twin | `index.html`, `src/twin/`, `tools/twinPlan.ts` | The day runs second by second in a web worker with the visitor's changes and weather (`sim.ts`, `climate.ts`); streams, machines, floors, sun and rain in three.js |
 | Cooling failure | `cooling.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
 | UI of the full simulation | `explore.html`, `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |

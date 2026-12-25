@@ -10,7 +10,9 @@ happens in it. The AI comes back later, on top of a building one understands.
 - **A building one can change** ✅ – the start page. Lifts, pumps, cooling units, floors and the canteen can be stopped, broken or closed, and everybody reacts.
   Spec: `docs/specs/2026-12-25-twin-you-can-change.md`. It replaces the normal day one could only watch (`docs/specs/2026-12-25-normal-day.md`). The
   scripted cooling failure lives on at `cooling.html`.
-- **Next, one at a time, in the same pattern** (a thing one can go to, change, and see the effect of): weather and sun, ventilation, power, doors and fire
+- **Weather and sun** ✅ (2026-12-25) – temperature, sky, season and blinds for the whole day, a boiler, one temperature per wing. Spec:
+  `docs/specs/2026-12-25-weather-and-sun.md`.
+- **Next, one at a time, in the same pattern** (a thing one can go to, change, and see the effect of): ventilation, power, doors and fire
   alarm, start times and meetings, moving the canteen. Then the AI: one writes what should change, and later it looks after the building.
 - Wording: "simulated digital twin", always with "simulated". This replaces the decision of 2026-12-17 below.
 

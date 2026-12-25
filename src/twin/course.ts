@@ -21,6 +21,6 @@ export function paceOfDay(run: Run, t: number): number {
   return QUICK * (SLOW / QUICK) ** Math.min(1, n / 5 / 3 / MANY);
 }
 /** Beside a machine: slow enough to see a lift stop, and a pump run on its broken bearing. */
-export const PACE_OF = { lift: 4, pump: 60, unit: 60 } as const;
+export const PACE_OF = { lift: 4, pump: 60, unit: 60, boiler: 110 } as const;
 
 export const clockText = (t: number): string => `${String(Math.floor(t / 3600)).padStart(2, '0')}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}`;
