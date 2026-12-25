@@ -231,3 +231,5 @@ footer span { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+.brand a { color: inherit; text-decoration: none; }
+.brand a:hover { text-decoration: underline; }

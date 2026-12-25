@@ -7,10 +7,11 @@ Each step ends with something that works in the browser. Do them in order.
 The AI operator, the comparison with a rule, closed floors and failures are put aside for now. First the building itself has to work: one sees what
 happens in it. The AI comes back later, on top of a building one understands.
 
-- **A normal day** – built, on its own page `day.html`. Spec: `docs/specs/2026-12-25-normal-day.md`. Open: which page comes first, and what happens to
-  the start page and `explore.html` (Q decides).
-- **Next, one at a time:** the technical systems (cooling, ventilation, lifts that need maintenance), then things that go wrong, then the AI that
-  looks after them.
+- **A building one can change** ✅ – the start page. Lifts, pumps, cooling units, floors and the canteen can be stopped, broken or closed, and everybody reacts.
+  Spec: `docs/specs/2026-12-25-twin-you-can-change.md`. It replaces the normal day one could only watch (`docs/specs/2026-12-25-normal-day.md`). The
+  scripted cooling failure lives on at `cooling.html`.
+- **Next, one at a time, in the same pattern** (a thing one can go to, change, and see the effect of): weather and sun, ventilation, power, doors and fire
+  alarm, start times and meetings, moving the canteen. Then the AI: one writes what should change, and later it looks after the building.
 - Wording: "simulated digital twin", always with "simulated". This replaces the decision of 2026-12-17 below.
 
 ## Step 1 – Viewer with placeholder data ✅ (done)

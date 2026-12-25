@@ -1,6 +1,6 @@
 # A normal day in the building
 
-Status: implemented (approved by Q, 2026-12-25, in chat) · Date: 2026-12-25 · Branch: `claude/sleepy-archimedes-2e4a1l`
+Status: superseded by `2026-12-25-twin-you-can-change.md` (was implemented; approved by Q, 2026-12-25, in chat) · Date: 2026-12-25 · Branch: `claude/sleepy-archimedes-2e4a1l`
 
 ## Goal
 

@@ -1,7 +1,7 @@
 /**
- * The normal day in 3D (docs/specs/2026-12-25-normal-day.md): the building opened floor by floor, seen from the south, where the entrance is.
- * Everybody of the day file (format.ts) is where they are at the time on the clock; lifts really carry them. One can look at the whole building,
- * at one floor, or go with one person. See docs/VIEWER.md › The day.
+ * The twin in 3D (docs/specs/2026-12-25-twin-you-can-change.md): the building opened floor by floor, seen from the south, where the entrance is. People are
+ * streams (Streams.ts) and queues, and figures where they sit; machines move one by one (Machines.ts). One looks at the whole building, at one floor or at one
+ * machine. See docs/VIEWER.md › The twin.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -9,23 +9,22 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Manifest } from '../data/types';
 import { Kit } from '../scene/kit';
-import { hash, lookOfPerson } from '../scene/people';
-import { inside } from '../scene/placements';
+import { lookOfPerson } from '../scene/people';
 import { toThree } from '../scene/shapes';
 import { createPost, type Post } from '../viewer/look';
 import { FrameProbe, PROBE } from '../viewer/quality';
 import { daylight, sunPosition } from '../viewer/sun';
 import { Crowd } from './crowd';
 import { FloorView } from './FloorView';
-import { type Building, type DayFile, type DayPerson, type Doing, fromOf, lastBegun, liftAt, type Whereabouts, whereIs } from './format';
-import { Trails } from './Trails';
-import { buildingOf, type Core, coresOf, dayFloor, ENTRANCE } from './plan';
-
-/** What people are doing, as the colour of their clothes; the page's legend has the same. */
-export const COLOURS: Record<Doing, string> = { desk: '#43546d', moving: '#1457d9', meeting: '#c0318c', lunch: '#e07b00', cleaning: '#0c9c8a' };
+import { type Change, stateOf, type TwinFile } from './format';
+import { Machines, type MachineState, UNITS } from './Machines';
+import { canteen, type Core, coresOf, dayFloor, ENTRANCE } from './plan';
+import { Streams } from './Streams';
+import { CANTEEN_SEAT, carAt, type Run, seatInRoom } from './track';
+import { TWIN } from '../../tools/assumptions';
 
 const AZIMUTH = 157;
-const LOOK = { building: 27, floor: 40, upright: 58, person: 34 };
+const LOOK = { building: 27, floor: 40, upright: 58, machine: 16 };
 /** Seconds of a flight from one view to the next. */
 const FLIGHT = 1.3;
 const SETTINGS = { ...PROBE, slowMs: 40, verySlowMs: 130 };
@@ -37,15 +36,17 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 
 export interface Insets { left: number; right: number; top: number; bottom: number }
 interface Pose { target: THREE.Vector3; azimuth: number; down: number; zoom: number }
-export type Subject = { kind: 'building' } | { kind: 'floor'; level: number } | { kind: 'person'; person: DayPerson };
-export interface FloorTag { level: number; x: number; y: number; people: number }
+export type Subject = { kind: 'building' } | { kind: 'floor'; level: number } | { kind: 'machine'; thing: 'lift' | 'pump' | 'unit'; which: number };
+export interface FloorTag { level: number; x: number; y: number }
+/** What is shown: the day, the normal one if they differ, and what was changed. */
+export interface Shown { run: Run; normal: Run | null; changes: readonly Change[] }
 
-export interface DayViewCallbacks {
+export interface TwinViewCallbacks {
   onSubject: (s: Subject) => void;
   onContextLost: () => void;
 }
 
-export class DayView {
+export class TwinView {
   subject: Subject = { kind: 'building' };
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -56,23 +57,24 @@ export class DayView {
   private fine = true;
   private sun = new THREE.DirectionalLight('#fff4e6', 1.4);
   private sky = new THREE.HemisphereLight('#ffffff', '#aeb7c5', 1.9);
-  private day!: DayFile;
-  private building!: Building;
+  private file!: TwinFile;
   private cores: Core[] = [];
   private floors: FloorView[] = [];
   private zOf: number[] = [];
   private crowd!: Crowd;
-  private people: { person: DayPerson; skin: THREE.Color; hair: THREE.Color; size: number; aside: number }[] = [];
-  private trails = new Trails(400);
-  private trail = Array.from({ length: Trails.pieces + 1 }, () => new THREE.Vector3());
-  private shafts: THREE.Mesh[] = [];
-  private cabins: THREE.InstancedMesh[] = [];
-  /** The cars once more, seen through the floors, for the whole building. */
-  private ghosts!: THREE.InstancedMesh;
+  private streams!: Streams;
+  private machines!: Machines;
+  /** Where every seat is. */
+  private spots = new Map<number, { level: number; wing: 0 | 1 | 2; x: number; y: number; angle: number; skin: THREE.Color; hair: THREE.Color; size: number }>();
+  /** Taken seats of the day shown, up to an event of its list. */
+  private taken = new Map<number, number>(); private read = 0; private readOf: Run | null = null; private readAt = -1;
+  private seen: Float64Array[] = [];
+  private blocks!: THREE.InstancedMesh;
+  /** The machine one looks at is open. */
+  opened_ = false;
   private shell = new THREE.Group();
   private shellMaterials: THREE.Material[] = [];
   private paving!: THREE.Mesh;
-  private ring!: THREE.Group;
   /** 0 closed … 1 floors apart. */
   private opened = 0;
   private wide = 0;
@@ -85,25 +87,19 @@ export class DayView {
   private middle = 0;
   private flight: { done: number; from: Pose } | null = null;
   private free = false;
-  private here: Whereabouts = { x: 0, y: 0, level: 0, angle: 0, doing: 'desk', sits: false, walks: false, gone: 0, core: -1, lift: -1 };
-  private there: Whereabouts = { ...this.here };
   private at = new THREE.Vector3();
-  private followed = new THREE.Vector3();
-  private followedLevel = 0;
-  private counts: number[] = [];
-  /** Level, wing, step: 1 while the light is on. */
-  private lit: Uint8Array[][] = [];
+  private car = new THREE.Vector3();
   private t = 0;
   private probe: FrameProbe | null = null;
   private slow = false;
   private last = 0;
   private stopped = false;
   private down: { x: number; y: number } | null = null;
-  private shirts = Object.fromEntries(Object.entries(COLOURS).map(([k, v]) => [k, new THREE.Color(v)])) as Record<Doing, THREE.Color>;
+  private shirt = new THREE.Color('#3f4f68'); private flushed = new THREE.Color('#a8442a');
   /** 0 by day … 1 at night: the page darkens with it. */
   night = 0;
 
-  constructor(private stage: HTMLElement, private still: boolean, private insets: (s: Subject) => Insets, private cb: DayViewCallbacks) {
+  constructor(private stage: HTMLElement, private still: boolean, private insets: (s: Subject) => Insets, private cb: TwinViewCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearAlpha(0);
@@ -123,6 +119,7 @@ export class DayView {
     this.controls.maxPolarAngle = rad(84);
     this.controls.minZoom = 1;
     this.controls.maxZoom = 90;
+    this.renderer.localClippingEnabled = true; // pumps are cut open
     this.post = createPost(this.renderer, this.scene, this.camera);
     this.post.bloom.enabled = false;
     this.post.gtao.blendIntensity = 0.8;
@@ -144,31 +141,48 @@ export class DayView {
     el.addEventListener('webglcontextlost', () => { this.stopped = true; sizes.disconnect(); cb.onContextLost(); });
   }
 
-  async load(modelUrl: string, manifest: Manifest, day: DayFile): Promise<void> {
+  async load(modelUrl: string, manifest: Manifest, file: TwinFile): Promise<void> {
     const [{ scene: root }, kit] = await Promise.all([new GLTFLoader().loadAsync(modelUrl), Kit.load()]);
-    this.day = day;
+    this.file = file;
     this.cores = coresOf(manifest);
-    this.building = buildingOf(this.cores);
     this.zOf = manifest.floors.map((f) => f.zFloor);
     for (const { level } of manifest.floors) {
       const f = new FloorView(kit, dayFloor(manifest, level));
       this.floors.push(f);
       this.scene.add(f.group);
     }
-    this.crowd = new Crowd(kit, day.people.length + 1);
-    this.scene.add(this.crowd.group, this.trails.mesh);
-    this.people = day.people.map((person) => {
-      const look = lookOfPerson(person.id);
-      return { person, skin: new THREE.Color(look.skin), hair: new THREE.Color(look.hair), size: look.size, aside: (hash(person.id, 9) - 0.5) * 0.7 };
-    });
-    this.watchLights();
+    this.seats(manifest);
+    this.seen = this.floors.map(() => new Float64Array(3).fill(-1e9));
+    this.crowd = new Crowd(kit, file.people.length + 40);
+    this.streams = new Streams(file, this.cores, this.floors.length);
+    const east = manifest.floors[12]?.wings.find((w) => w.wing === 'E');
+    this.machines = new Machines(kit, this.cores, this.floors.length, (east?.outline ?? []) as [number, number][]);
+    this.blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthTest: false, depthWrite: false }), this.cores.length * this.floors.length);
+    this.blocks.setColorAt(0, new THREE.Color());
+    this.blocks.frustumCulled = false;
+    this.blocks.renderOrder = 13;
+    this.blocks.userData.noAO = true;
+    this.scene.add(this.crowd.group, this.streams.group, this.machines.group, this.blocks);
     this.closed(root);
     this.pave();
-    this.lifts();
-    this.mark();
     this.resize();
     this.pose(this.goal());
     this.probe = new FrameProbe(SETTINGS);
+  }
+  private seats(manifest: Manifest): void {
+    const add = (seat: number, level: number, wing: 0 | 1 | 2, s: { x: number; y: number; angle: number }) => {
+      const look = lookOfPerson(`seat ${seat}`);
+      this.spots.set(seat, { level, wing, x: s.x, y: s.y, angle: s.angle, skin: new THREE.Color(look.skin), hair: new THREE.Color(look.hair), size: look.size });
+    };
+    const rooms = this.floors.map(() => 0), at = new Map(this.floors.flatMap((f) => f.plan.desks.map((d, i) => [d.id, f.plan.chairs[i]] as const)));
+    manifest.places.forEach((p, i) => {
+      const f = this.floors[p.floor] as FloorView, wing = p.wing === 'W' ? 0 : p.wing === 'E' ? 2 : 1;
+      if (p.kind === 'desk') { const s = at.get(p.id); if (s) add(i, p.floor, wing, s); return; }
+      const n = rooms[p.floor] as number;
+      rooms[p.floor] = n + 1;
+      f.plan.tables[n]?.chairs.forEach((c, k) => add(seatInRoom(i, k), p.floor, wing, c));
+    });
+    canteen().tables.flatMap((t) => t.chairs).forEach((c, k) => add(CANTEEN_SEAT + k, 0, 1, c));
   }
 
   /** The floors glide apart. */
@@ -229,67 +243,6 @@ export class DayView {
     this.scene.add(this.paving);
   }
 
-  private lifts(): void {
-    const glass = new THREE.MeshBasicMaterial({ color: '#7f93ad', transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide });
-    const unit = new THREE.BoxGeometry(2.1, 1, 2.1).translate(0, 0.5, 0);
-    this.cores.forEach((c) => c.cars.forEach(() => {
-      const shaft = new THREE.Mesh(unit, glass);
-      shaft.rotation.y = -Math.atan2(c.out[0], c.out[1]);
-      shaft.userData.noAO = true;
-      shaft.renderOrder = 1;
-      this.shafts.push(shaft);
-      this.scene.add(shaft);
-    }));
-    const frame = new THREE.MeshStandardMaterial({ color: '#1d2736', roughness: 0.5 }), lit = new THREE.MeshBasicMaterial({ color: '#fff3d2' }), pane = new THREE.MeshBasicMaterial({ color: '#fff0c4', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
-    const n = this.building.cars.length, bars = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
-    const add = (g: THREE.BufferGeometry, m: THREE.Material) => {
-      const mesh = new THREE.InstancedMesh(g, m, n);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 12;
-      this.cabins.push(mesh);
-      this.scene.add(mesh);
-    };
-    add(new THREE.BoxGeometry(2, 0.14, 2).translate(0, 0.02, 0), frame);
-    add(new THREE.BoxGeometry(2, 0.2, 2).translate(0, 2.6, 0), frame);
-    add(new THREE.BoxGeometry(1.7, 0.05, 1.7).translate(0, 2.47, 0), lit);
-    for (const [x, z] of bars) add(new THREE.BoxGeometry(0.12, 2.5, 0.12).translate(x * 0.94, 1.27, z * 0.94), frame);
-    add(new THREE.BoxGeometry(1.9, 2.4, 1.9).translate(0, 1.27, 0), pane);
-    this.ghosts = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 2.9, 2.2).translate(0, 1.45, 0), new THREE.MeshBasicMaterial({ color: '#0b2f7a', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false }), n);
-    this.ghosts.frustumCulled = false;
-    this.ghosts.renderOrder = 11;
-    this.ghosts.userData.noAO = true;
-    this.scene.add(this.ghosts);
-  }
-
-  /** When the light is on in every wing: somebody is there or was a few minutes ago. On the ground floor all of it together. */
-  private watchLights(): void {
-    const steps = Math.ceil((26 * 3600) / LIGHT.step), seen = this.floors.map(() => [0, 1, 2].map(() => new Uint8Array(steps)));
-    for (const { person } of this.people) {
-      const first = person.parts[0]?.[1] ?? 0, last = person.parts.at(-1)?.[1] ?? 0;
-      for (let i = Math.floor(first / LIGHT.step); i <= last / LIGHT.step; i++) {
-        const h = this.here;
-        if (!whereIs(this.day, this.building, person, i * LIGHT.step, h) || h.lift >= 0 || h.y < -36.3) continue;
-        const level = Math.round(h.level), wing = this.wingOf(h.x, h.y);
-        for (const w of level === 0 ? [0, 1, 2] : [wing]) for (let k = 0; k <= LIGHT.stays; k++) { const s = seen[level]?.[w]; if (s) s[i + k] = 1; }
-      }
-    }
-    this.lit = seen;
-  }
-
-  /** Marks the person one goes with. */
-  private mark(): void {
-    this.ring = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: COLOURS.moving, depthTest: false, transparent: true });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 40).rotateX(-Math.PI / 2), mat), tip = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 4).rotateX(Math.PI), mat);
-    ring.position.y = 0.05;
-    tip.position.y = 2.55;
-    ring.renderOrder = tip.renderOrder = 20;
-    this.ring.add(ring, tip);
-    this.ring.visible = false;
-    this.ring.traverse((o) => { o.userData.noAO = true; });
-    this.scene.add(this.ring);
-  }
-
   // ---- heights
 
   /** Height at which a level is drawn; between two floors for lifts and stairs. */
@@ -332,17 +285,24 @@ export class DayView {
       // A phone is higher than wide: more from above, so that the floor fills it.
       return this.fit(points, AZIMUTH, this.stage.clientHeight > this.stage.clientWidth ? LOOK.upright : LOOK.floor, i);
     }
-    if (s.kind === 'person') {
-      const { right, up } = this.axes(AZIMUTH, LOOK.person), zoom = clamp(Math.min(this.stage.clientWidth, this.stage.clientHeight * 1.4) / 36, 14, 34);
-      const target = this.followed.clone().add(new THREE.Vector3(0, 1, 0)).addScaledVector(right, -(i.left - i.right) / 2 / zoom).addScaledVector(up, -(i.bottom - i.top) / 2 / zoom);
-      return { target, azimuth: AZIMUTH, down: LOOK.person, zoom };
+    if (s.kind === 'machine') {
+      if (s.thing !== 'lift') return this.fit(this.machines.frame(s.thing, s.which, this.roofY()), AZIMUTH, s.thing === 'pump' ? LOOK.machine : LOOK.building, i);
+      const { right, up } = this.axes(AZIMUTH, LOOK.machine), w = this.stage.clientWidth - i.left - i.right, h = this.stage.clientHeight - i.top - i.bottom, zoom = clamp(Math.min(w / 9, h / 11), 14, 70);
+      return { target: this.car.clone().add(new THREE.Vector3(0, 1.7, 0)).addScaledVector(right, -(i.left - i.right) / 2 / zoom).addScaledVector(up, -(i.bottom - i.top) / 2 / zoom), azimuth: this.facing(s.which), down: LOOK.machine, zoom };
     }
     return this.fit(this.corners(), AZIMUTH, LOOK.building, i);
   }
+  /** From where one looks at a lift: at its doors, a little from the side. */
+  private facing(lift: number): number {
+    const o = (this.cores[lift >> 1] as Core).out;
+    return (THREE.MathUtils.radToDeg(Math.atan2(o[0], o[1])) + 360 + 32) % 360;
+  }
+  /** Height of the roof with the cooling units: above the east wing's last floor. */
+  private roofY(): number { return this.yOfFloor(12) + 3.6 + this.opened * this.gap * 0.45; }
   private corners(open = this.opened): THREE.Vector3[] {
     const top = this.floors.length - 1;
     const y = (i: number) => (this.zOf[i] as number) + open * (i === 0 ? 0 : this.gap * (i - 1 + GROUND));
-    return this.floors.flatMap((_, l) => (l === 0 || l === top || l === 12 ? this.outlineOf(l).map((p) => p.setY(y(l) + (l === top ? 2.6 : l === 0 ? 0 : 3))) : []));
+    return [...this.floors.flatMap((_, l) => (l === 0 || l === top || l === 12 ? this.outlineOf(l).map((p) => p.setY(y(l) + (l === top ? 2.6 : l === 0 ? 0 : 3))) : [])), ...this.machines.frame('yard', 0, 0)];
   }
   /** Floors as far apart as the free part of the page allows: a phone is narrow and high, a laptop is not. */
   private chooseGap(): void {
@@ -370,9 +330,8 @@ export class DayView {
     this.subject = s;
     this.free = false;
     this.flight = this.still ? null : { done: 0, from: this.current() };
-    if (s.kind === 'floor') { if (this.spread < 0.02) this.middle = s.level; this.spreadTo = 1; }
-    else if (s.kind === 'person') { this.placeFollowed(s.person); if (before.kind === 'building') this.middle = this.followedLevel; this.spreadTo = 1; }
-    else this.spreadTo = 0;
+    if (s.kind === 'floor') { if (this.spread < 0.02) this.middle = s.level; this.spreadTo = 1; } else this.spreadTo = 0;
+    if (s.kind !== 'machine' || before.kind !== 'machine' || before.thing !== s.thing) this.opened_ = false;
     this.cb.onSubject(s);
   }
   turn(degrees: number): void {
@@ -381,48 +340,34 @@ export class DayView {
     const p = this.current();
     this.pose({ ...p, azimuth: p.azimuth + degrees });
   }
-  back(): void {
-    const s = this.subject;
-    if (s.kind === 'person') this.look({ kind: 'floor', level: Math.round(this.followedLevel) });
-    else if (s.kind === 'floor') this.look({ kind: 'building' });
-  }
+  back(): void { if (this.subject.kind !== 'building') this.look({ kind: 'building' }); }
 
   // ---- pointer
 
-  private ray(e: { clientX: number; clientY: number }): FloorView | null {
+  /** A machine or a floor under the pointer. Machines are drawn through the floors, so they come first. */
+  private ray(e: { clientX: number; clientY: number }): Subject | null {
     const r = this.stage.getBoundingClientRect(), ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
-    const hit = ray.intersectObjects(this.floors.filter((f) => f.group.visible).flatMap((f) => f.tops), false)[0];
-    return hit ? (this.floors[hit.object.userData.level as number] ?? null) : null;
-  }
-  /** The person nearest to the pointer, on the floor one looks at. */
-  private personAt(e: { clientX: number; clientY: number }, within: number): DayPerson | null {
-    const r = this.stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    let best: DayPerson | null = null, least = within;
-    for (const { person } of this.people) {
-      if (!whereIs(this.day, this.building, person, this.t, this.here) || Math.abs(this.here.level - this.middle) > 0.6) continue;
-      const p = this.screen(toThree(this.here.x, this.here.y, 0).setY(this.yOf(this.here.level) + 1)), d = Math.hypot(p.x - x, p.y - y);
-      if (d < least) { least = d; best = person; }
+    if (this.subject.kind !== 'floor') {
+      const m = ray.intersectObjects(this.machines.picks.filter((p) => p.visible && p.parent?.visible), false)[0];
+      if (m) return { kind: 'machine', ...(m.object.userData.pick as { thing: 'lift' | 'pump' | 'unit'; which: number }) };
     }
-    return best;
+    const hit = ray.intersectObjects(this.floors.filter((f) => f.group.visible).flatMap((f) => f.tops), false)[0];
+    return hit ? { kind: 'floor', level: hit.object.userData.level as number } : null;
   }
   private screen(p: THREE.Vector3): { x: number; y: number } {
     p.project(this.camera);
     return { x: ((p.x + 1) / 2) * this.stage.clientWidth, y: ((1 - p.y) / 2) * this.stage.clientHeight };
   }
   private pointAt(e: PointerEvent): void {
-    const whole = this.subject.kind === 'building', f = whole ? this.ray(e) : null;
-    for (const x of this.floors) x.hover = x === f;
-    this.renderer.domElement.style.cursor = f || (!whole && this.personAt(e, 16)) ? 'pointer' : 'grab';
+    const s = this.subject.kind === 'building' ? this.ray(e) : null;
+    for (const x of this.floors) x.hover = s?.kind === 'floor' && s.level === x.level;
+    this.renderer.domElement.style.cursor = s ? 'pointer' : 'grab';
   }
   private click(e: PointerEvent): void {
-    if (this.subject.kind === 'building') {
-      const f = this.ray(e);
-      if (f) this.look({ kind: 'floor', level: f.level });
-      return;
-    }
-    const person = this.personAt(e, e.pointerType === 'touch' ? 34 : 20);
-    if (person) this.look({ kind: 'person', person });
+    if (this.subject.kind !== 'building') return;
+    const s = this.ray(e);
+    if (s) this.look(s);
   }
 
   // ---- every picture
@@ -435,22 +380,23 @@ export class DayView {
     if (this.subject.kind !== 'building' || this.opened < 0.97 || this.spread > 0.03) return [];
     return this.floors.map((f) => {
       const p = f.plan.outlines.flatMap((o) => o.outline).map(([x, y]) => this.screen(toThree(x, y, 0).setY(this.yOfFloor(f.level))));
-      const left = p.reduce((a, b) => (b.x < a.x ? b : a));
-      return { level: f.level, x: left.x, y: left.y, people: this.counts[f.level] ?? 0 };
+      // At the front of the left edge: that is the part of a floor one sees, the back lies below the floor above.
+      const edge = Math.min(...p.map((q) => q.x)), front = p.filter((q) => q.x < edge + 24).reduce((a, b) => (b.y > a.y ? b : a));
+      return { level: f.level, x: edge, y: front.y };
     });
   }
 
-  private placeFollowed(person: DayPerson): void {
-    if (!whereIs(this.day, this.building, person, this.t, this.here)) {
-      // Outside: wait for them where they come in.
-      this.here.x = ENTRANCE.outside.x; this.here.y = ENTRANCE.outside.y + 6; this.here.level = 0;
-    }
-    this.followedLevel = this.here.level;
-    this.followed.copy(toThree(this.here.x, this.here.y, 0));
+  /** Signs beside the machines: the pumps, the cooling units, the lifts of every core. None while they are not in the picture. */
+  signs(): { thing: 'lift' | 'pump' | 'unit'; which: number; x: number; y: number }[] {
+    if (this.subject.kind !== 'building' || this.opened < 0.97 || this.spread > 0.03) return [];
+    const at = (thing: 'lift' | 'pump' | 'unit', which: number) => ({ thing, which, ...this.screen(this.machines.sign(thing, which, (l) => this.yOf(l), this.roofY())) });
+    return [...this.cores.map((_, i) => at('lift', i)), at('unit', 2), at('pump', 0)];
   }
+  /** Words in the picture: long queues, and the floors a lift passes. */
+  queues: { x: number; y: number; text: string; long: boolean }[] = [];
 
   private light(): void {
-    const sun = sunPosition(this.day.date, this.t / 60), d = daylight(sun);
+    const sun = sunPosition(this.file.date, this.t / 60), d = daylight(sun);
     // It gets dark within half an hour, not over the whole evening: grey on grey one could read nothing.
     const night = (this.night = THREE.MathUtils.smoothstep(d.night, 0.3, 0.62));
     this.sun.position.copy(toThree(...d.dir)).multiplyScalar(300);
@@ -463,49 +409,47 @@ export class DayView {
     (this.paving.material as THREE.MeshBasicMaterial).opacity = 1 - 0.75 * night;
   }
 
-  /** Where the person of `here` is drawn. */
-  private place(h: Whereabouts, aside: number, into: THREE.Vector3): THREE.Vector3 {
-    let { x, y } = h;
-    if (h.walks && h.core < 0) { x += Math.cos(h.angle) * aside; y -= Math.sin(h.angle) * aside; }
-    return into.set(x, this.yOf(h.level) + (h.y < -36.4 ? -0.3 : 0), -y);
-  }
-  /** The last `span` seconds of somebody's way. */
-  private follow(person: DayPerson, aside: number, t: number, span: number, width: number, out: THREE.Vector3): void {
-    const h = this.there, now = person.parts[lastBegun(person.parts, fromOf, t)];
-    if (now && now[0] === 0 && now[8] === 1 && t - now[1] > span) return; // has been sitting for a while: most people, most of the time
-    let used = 0, moved = false;
-    for (let k = 0; k <= Trails.pieces; k++) {
-      if (!whereIs(this.day, this.building, person, t - (k * span) / Trails.pieces, h) || h.sits) { if (used) break; else continue; }
-      if (this.spread > 0.5 && Math.abs(h.level - this.middle) > (this.subject.kind === 'person' ? 0.3 : 0.02)) break;
-      const p = this.place(h, aside, this.trail[used] as THREE.Vector3);
-      p.y += 0.7;
-      moved ||= h.walks || h.lift >= 0;
-      used++;
+  /** Which seats are taken at a time: follows the list of events, from the beginning if time went back or another day is shown. */
+  private sit(run: Run, t: number): void {
+    if (run !== this.readOf || t < this.readAt) { this.taken.clear(); this.read = 0; this.readOf = run; for (const s of this.seen) s.fill(-1e9); }
+    for (; this.read < run.seats.length && (run.seats[this.read] as number) <= t; this.read += 3) {
+      const seat = run.seats[this.read + 1] as number, n = (this.taken.get(seat) ?? 0) + (run.seats[this.read + 2] ? 1 : -1), s = this.spots.get(seat);
+      if (n > 0) this.taken.set(seat, n); else this.taken.delete(seat);
+      if (s) (this.seen[s.level] as Float64Array)[s.wing] = run.seats[this.read] as number;
     }
-    if (moved && used > 1) this.trails.add(this.trail, used, width, this.shirts[person.desk ? 'moving' : 'cleaning'], 0.75, out);
+    this.readAt = t;
+  }
+  /** How all machines are at a time. */
+  state(d: Shown, t: number): MachineState {
+    const is = (thing: Change['thing'], i: number) => stateOf(d.changes, thing, i, t);
+    return {
+      units: Array.from({ length: UNITS }, (_, i) => is('unit', i).is === 'on'),
+      pumps: [0, 1].map((i) => { const s = is('pump', i); return { runs: s.is === 'on' || (s.is === 'broken' && t < s.since + TWIN.pump.broken), broken: s.is === 'broken' }; }),
+      lifts: d.run.rides.map((r, i) => {
+        const c = carAt(r, t);
+        return { ...c, runs: is('lift', i).is === 'on', doors: c.moves ? 0 : clamp(Math.min(t - c.since, (c.until - t) * 1.2) / 1.6, 0, 1) };
+      }),
+      water: this.floors.map((_, l) => d.run.at('water', t, l) / 100),
+    };
   }
 
-  /** Draws time t. `seconds`: how long ago the last picture was; `pace`: seconds of the day per second. */
-  draw(t: number, seconds: number, pace: number): void {
+  /** Draws time t. `seconds`: how long ago the last picture was. */
+  draw(d: Shown, t: number, seconds: number): void {
     if (this.stopped || !this.crowd) return;
     this.t = t;
     const glide = (from: number, to: number, speed: number) => (Math.abs(to - from) < 0.0008 || this.still ? to : from + (to - from) * Math.min(1, seconds * speed));
     if (this.wide < this.opening) this.wide = this.still ? 1 : Math.min(1, this.wide + seconds / 1.8);
     this.opened = ease(this.wide);
     this.spread = glide(this.spread, this.spreadTo, 5);
-    const s = this.subject;
-    if (s.kind === 'person') this.placeFollowed(s.person);
-    if (s.kind !== 'building') this.middle = s.kind === 'person' ? glide(this.middle, this.followedLevel, 14) : glide(this.middle, s.level, 7);
-    this.followed.y = this.yOf(this.followedLevel);
+    const s = this.subject, state = this.state(d, t), lift = s.kind === 'machine' && s.thing === 'lift' ? s.which : -1;
+    if (s.kind === 'floor') this.middle = glide(this.middle, s.level, 7);
+    if (lift >= 0) this.car.copy(this.machines.carAt(lift, this.yOf(state.lifts[lift]?.level ?? 0)));
     this.light();
 
-    // The camera: guided, unless the visitor has taken it; then only the person stays in the middle.
+    // The camera: guided, unless the visitor has taken it; a lift stays in the middle all the same.
     const goal = this.goal();
     if (this.free) {
-      if (s.kind === 'person') {
-        const now = this.current();
-        this.pose({ ...now, target: goal.target });
-      }
+      if (lift >= 0) this.pose({ ...this.current(), target: goal.target });
       this.controls.update();
     } else if (this.flight) {
       const f = this.flight;
@@ -516,81 +460,95 @@ export class DayView {
     } else this.pose(goal);
     this.camera.updateMatrixWorld();
 
-    // Everybody. From far away they are drawn larger than they are.
-    const ppm = this.camera.zoom, size = clamp(19 / (1.75 * ppm), 1, 2), seat = 1 + (size - 1) * 0.55, shut = this.opened < 0.12;
-    this.counts = this.floors.map(() => 0);
-    const lights = this.lit.map((f) => f.map((w) => w[Math.floor(t / LIGHT.step)] ?? 0));
-    const towards = this.camera.position.clone().sub(this.controls.target).normalize(), span = clamp(pace * 1.3, 14, 110);
-    this.ring.visible = false;
+    // From far away people are drawn larger than they are.
+    const ppm = this.camera.zoom, seat = 1 + (clamp(19 / (1.75 * ppm), 1, 2) - 1) * 0.55, shut = this.opened < 0.12, bare = lift >= 0 && (!this.flight || this.flight.done > 0.5);
+    const alone = this.spread > 0.97 ? Math.round(this.middle) : -1, towards = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.sit(d.run, t);
     this.crowd.begin();
-    this.trails.begin();
-    for (const p of this.people) {
-      const h = this.here;
-      if (!whereIs(this.day, this.building, p.person, t, h)) continue;
-      if (!shut && !this.still) this.follow(p.person, p.aside, t, span, clamp(2.4 / ppm, 0.09, 0.5), towards);
-      const level = Math.round(h.level);
-      if (h.lift < 0 && h.y > -36.3) {
-        this.counts[level] = (this.counts[level] ?? 0) + 1;
-        const l = lights[level];
-        if (l) l[this.wingOf(h.x, h.y)] = 1; // at once, for whoever comes in now
-      }
-      const chosen = s.kind === 'person' && s.person === p.person;
-      if (shut && h.y > -36.3) continue;
-      if (this.spread > 0.97 && Math.abs(h.level - this.middle) > 0.99) continue;
-      this.place(h, p.aside, this.at);
-      const step = h.walks ? (h.gone * Math.PI) / 0.75 + 0.01 : 0;
-      const big = h.lift >= 0 ? 1 : h.sits ? seat : size;
-      this.crowd.add(this.at, h.angle, big * p.size, h.sits, step, this.shirts[h.doing], p.skin, p.hair, h.core < 0);
-      if (chosen) {
-        this.ring.visible = true;
-        this.ring.position.copy(this.at);
-        this.ring.scale.setScalar(big);
-        this.ring.rotation.y += seconds * 1.4;
-      }
+    this.queues = [];
+    if (!shut && !bare) for (const id of this.taken.keys()) {
+      const p = this.spots.get(id);
+      if (!p || (alone >= 0 && Math.abs(p.level - this.middle) > 0.99)) continue;
+      const warm = clamp((d.run.room(p.level, t) - 25.8) / 2.5, 0, 1);
+      this.crowd.add(this.at.set(p.x, this.yOfFloor(p.level), -p.y), p.angle, seat * p.size, true, 0, this.tint.copy(this.shirt).lerp(this.flushed, warm), p.skin, p.hair, false);
     }
+    if (lift >= 0) this.riders(d.run, t, state.lifts[lift]?.people ?? 0, lift);
     this.crowd.end();
-    this.trails.end();
 
     this.floors.forEach((f, i) => {
       f.group.position.y = this.yOfFloor(i);
-      f.group.visible = !shut && !(this.spread > 0.97 && Math.abs(i - this.middle) > 0.98);
-      for (const w of [0, 1, 2] as const) f.light[w] = glide(f.light[w], lights[i]?.[w] ?? 0, 4);
+      f.group.visible = !shut && !bare && !(alone >= 0 && Math.abs(i - this.middle) > 0.98);
+      const cleaned = this.file.cleaning.some(([l, from, to]) => l === i && t >= from && t < to), seen = this.seen[i] as Float64Array;
+      const here = [0, 0, 0];
+      if (d.run.at('level', t, i) > 0) for (const w of [0, 1, 2] as const) here[w] = t - (seen[w] as number) < 1500 || i === 0 ? 1 : 0;
+      for (const w of [0, 1, 2] as const) f.light[w] = glide(f.light[w], here[w] || cleaned || this.anyone(i, w) ? 1 : 0, 3);
+      f.warm = d.run.room(i, t);
+      f.closed = stateOf(d.changes, 'floor', i, t).is === 'off';
       if (f.group.visible) f.prepare(this.night, towards);
     });
     this.shell.visible = this.opened < 0.3;
     for (const m of this.shellMaterials) m.opacity = (m.userData.opacity as number) * clamp(1 - this.opened / 0.28, 0, 1);
-    this.paving.visible = this.spread < 0.5 || this.middle < 1;
+    this.paving.visible = (this.spread < 0.5 || this.middle < 1) && !bare;
     this.paving.position.y = this.yOfFloor(0) - 0.38;
-    this.moveLifts(t, shut);
+
+    const shown = !shut && this.spread < 0.5;
+    this.machines.group.visible = !shut;
+    this.machines.draw(state, seconds, (l) => this.yOf(l), this.roofY(), s.kind === 'machine' ? s : null, this.opened_, { yard: shown && !bare, roof: shown && !bare, shafts: shown, only: alone }, this.still);
+    this.streams.group.visible = !shut && s.kind !== 'machine';
+    if (this.streams.group.visible) this.streams.draw(d.run, d.normal, t, seconds, this.floors.map((_, i) => this.yOfFloor(i)), this.spread > 0.03 ? Math.round(this.middle) : -1, { w: this.stage.clientWidth, h: this.stage.clientHeight, ppm }, this.night, this.still);
+    this.showQueues(d.run, t, shut, alone, lift);
 
     this.measure();
     if (this.fine) this.post.render(); else this.renderer.render(this.scene, this.camera);
   }
-
-  private wingOf(x: number, y: number): 0 | 1 | 2 {
-    const o = this.floors[0]?.plan.outlines ?? [], w = o.find((p) => inside([x, y], p.outline))?.wing;
-    return w === 'W' ? 0 : w === 'E' ? 2 : 1;
+  private tint = new THREE.Color();
+  private counted = { read: -1, wings: [] as number[][] };
+  /** Somebody sits in this wing now. */
+  private anyone(level: number, wing: 0 | 1 | 2): boolean {
+    if (this.counted.read !== this.read) {
+      this.counted = { read: this.read, wings: this.floors.map(() => [0, 0, 0]) };
+      for (const id of this.taken.keys()) { const p = this.spots.get(id), w = p && this.counted.wings[p.level]; if (p && w) w[p.wing] = (w[p.wing] as number) + 1; }
+    }
+    return (this.counted.wings[level]?.[wing] ?? 0) > 0;
   }
-
-  private moveLifts(t: number, shut: boolean): void {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-    let i = 0;
-    this.cores.forEach((c) => c.cars.forEach(([x, y]) => {
-      const shaft = this.shafts[i] as THREE.Mesh, foot = this.yOfFloor(0), top = this.yOfFloor(Math.max(...c.levels)) + 2.8;
-
-      shaft.visible = !shut && this.spread < 0.5;
-      shaft.position.copy(toThree(x, y, 0)).setY(foot);
-      shaft.scale.y = top - foot;
-      const lift = this.day.lifts[i], level = lift ? liftAt(lift, t) : 0;
-      v.copy(toThree(x, y, 0)).setY(this.yOf(level));
-      m.compose(v, q.setFromAxisAngle(up, -Math.atan2(c.out[0], c.out[1])), one);
-      if (this.spread > 0.9 && Math.abs(level - this.middle) > (this.subject.kind === 'person' ? 0.6 : 0.25)) m.makeScale(0, 0, 0); // passes other floors
-      for (const mesh of this.cabins) { mesh.setMatrixAt(i, m); mesh.visible = !shut; }
-      this.ghosts.setMatrixAt(i, m);
-      i++;
-    }));
-    for (const mesh of [...this.cabins, this.ghosts]) mesh.instanceMatrix.needsUpdate = true;
-    this.ghosts.visible = !shut && this.spread < 0.5;
+  /** People in the lift one looks at, and those who wait for it. */
+  private riders(run: Run, t: number, n: number, lift: number): void {
+    const c = this.cores[lift >> 1] as Core, face = Math.atan2(c.out[0], c.out[1]);
+    for (let i = 0; i < Math.min(n, 13); i++) {
+      const a = [0.05, -0.4, 0.5, -0.78][i % 4] as number, b = 0.45 - (i >> 2) * 0.42, look = lookOfPerson(`rider ${lift} ${i}`);
+      this.at.copy(this.car).add(toThree(c.along[0] * a - c.out[0] * b, c.along[1] * a - c.out[1] * b, 0.09));
+      this.crowd.add(this.at, face, look.size, false, 0, this.tint.set(look.shirt), new THREE.Color(look.skin), new THREE.Color(look.hair), false);
+    }
+    const k = lift >> 1, y0 = this.car.y;
+    for (const l of c.levels) {
+      const y = this.yOf(l), wait = Math.min(12, run.at('queue', t, k * this.floors.length + l));
+      if (Math.abs(y - y0) < 14) this.queues.push({ ...this.screen(this.at.copy(this.car).setY(y).add(toThree(c.out[0] * 4.4 + c.along[0] * 2.4, c.out[1] * 4.4 + c.along[1] * 2.4, 0))), text: l ? `Level ${l}` : 'Ground', long: false });
+      for (let i = 0; i < wait; i++) {
+        const a = [-0.5, 0.6, -1.5, 1.6][i % 4] as number, b = 2 + (i >> 2) * 0.8, look = lookOfPerson(`waits ${k} ${l} ${i}`);
+        this.at.copy(this.car).setY(y).add(toThree(c.along[0] * a + c.out[0] * b, c.along[1] * a + c.out[1] * b, 0.02));
+        this.crowd.add(this.at, face + Math.PI, look.size, false, 0, this.tint.set(look.shirt), new THREE.Color(look.skin), new THREE.Color(look.hair), false);
+      }
+    }
+  }
+  /** A block in front of the lifts that grows with the queue, blue while it is short, red when it is long. */
+  private showQueues(run: Run, t: number, shut: boolean, alone: number, lift: number): void {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3(), colour = new THREE.Color();
+    let n = 0;
+    if (!shut && lift < 0) this.cores.forEach((c, k) => {
+      for (const l of c.levels) {
+        const people = run.at('queue', t, k * this.floors.length + l);
+        if (people < 3 || (alone >= 0 && alone !== l)) continue;
+        const deep = 0.9 + people * 0.17, wide = 2.6 + Math.min(people, 20) * 0.16;
+        this.at.copy(toThree(c.lobby[0] + c.out[0] * (deep / 2 - 0.4), c.lobby[1] + c.out[1] * (deep / 2 - 0.4), 0)).setY(this.yOfFloor(l) + 0.05);
+        m.compose(this.at, q.setFromAxisAngle(up, -Math.atan2(c.out[0], c.out[1])), size.set(wide, 1.7, deep));
+        this.blocks.setMatrixAt(n, m);
+        this.blocks.setColorAt(n++, colour.set('#1457d9').lerp(new THREE.Color('#d7261e'), clamp((people - 6) / 9, 0, 1)));
+        if (people >= 8) { const p = this.screen(this.at.setY(this.yOfFloor(l) + 2.4)); this.queues.push({ ...p, text: `${people} waiting`, long: true }); }
+      }
+    });
+    this.blocks.count = n;
+    this.blocks.instanceMatrix.needsUpdate = true;
+    if (this.blocks.instanceColor) this.blocks.instanceColor.needsUpdate = true;
   }
 
   // ---- size and speed
@@ -619,7 +577,5 @@ export class DayView {
   }
   frameTime(): number { return performance.now() - this.last; }
 }
-/** Seconds between two looks at the floors, and for how many of them the light stays on. */
-const LIGHT = { step: 240, stays: 2 };
 /** The ground floor has more room above it than the others: it is where everybody passes. In gaps. */
 const GROUND = 2.6;

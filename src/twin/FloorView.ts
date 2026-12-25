@@ -16,8 +16,13 @@ export class FloorView {
   readonly level: number;
   /** How far the light is on, 0 … 1, per wing (W, S, E): glides. */
   readonly light: [number, number, number] = [0, 0, 0];
+  /** °C: from 25.5 on the floor turns orange, then red. */
+  warm = 20;
+  /** Nobody may be here. */
+  closed = false;
   /** The pointer is over it. */
   hover = false;
+  private heat = new THREE.Color();
   private kit: Kit;
   private grounds: { tint: { value: THREE.Color }; wing: number; top: THREE.Mesh }[] = [];
   private walls: ReturnType<typeof buildWalls>;
@@ -85,6 +90,9 @@ export class FloorView {
       const l = this.light[g.wing] ?? 0;
       most = Math.max(most, l);
       g.tint.value.copy(dark).lerp(lit, l);
+      const w = this.warm;
+      if (w > 25.3) g.tint.value.lerp(this.heat.copy(WARM).lerp(HOT, THREE.MathUtils.clamp((w - 27) / 3, 0, 1)), THREE.MathUtils.clamp((w - 25.3) / 1.9, 0, 0.92) * (1 - 0.35 * night));
+      if (this.closed) g.tint.value.lerp(CLOSED, 0.8);
       if (this.hover) g.tint.value.lerp(HOVER, 0.28);
     }
     this.kit.setLamps(most);
@@ -92,4 +100,5 @@ export class FloorView {
     this.walls.turn(towards);
   }
 }
+const WARM = new THREE.Color('#ffb45e'), HOT = new THREE.Color('#e5432a'), CLOSED = new THREE.Color('#8d95a1');
 const HOVER = new THREE.Color('#8fb6ff');

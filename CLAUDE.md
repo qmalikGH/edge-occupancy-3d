@@ -53,11 +53,11 @@ change; use agents in this session for independent reading and reviewing.
 npm install
 npm run dev         # runs `generate` first, then http://localhost:5173
 npm run typecheck   # app (tsconfig.json) and tools (tools/tsconfig.json); must pass
-npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, disturbances, the fixed rule, AI operator and recordings, temperature and energy, legal page, normal day
+npm test            # Vitest: KPI maths, derivation rules, Parquet round trip, sun position, generator patterns, actions, disturbances, the fixed rule, AI operator and recordings, temperature and energy, legal page, the twin
 npm run build       # runs `generate` and `typecheck` first; static output in dist/
-npm run generate    # writes the Parquet tables, meta.json, run-figures.json and day.json to public/data/ (git-ignored, deterministic)
+npm run generate    # writes the Parquet tables, meta.json, run-figures.json and twin.json to public/data/ (git-ignored, deterministic)
 npm run energy      # rewrites public/energy.json from the recordings (free, half a minute); after every change of the climate assumptions
-npm run scene       # rewrites src/scene/day.json and model/Daten/scene_floors.json from the simulation and the catalogue (start page; tests compare them)
+npm run scene       # rewrites src/scene/day.json and model/Daten/scene_floors.json from the simulation and the catalogue (cooling.html; tests compare them)
 npm run calibrate -- <occ.csv>   # only to redo tools/calibration.json from the Building 59 download
 npm run operate -- --trial | --record [--disturbances]   # AI operator: says what it would do and cost; --go sends it (COSTS MONEY: only with Q's OK)
 ```
@@ -70,10 +70,10 @@ No linter yet. CI (`.github/workflows/ci.yml`) runs typecheck, tests and build o
 
 ```
 public/            edge.glb, manifest.json (written by model/), ai-runs.json and ai-runs-<disturbance>.json (AI recordings, written by tools/operate.ts, committed), energy.json (electricity of all runs, written by tools/energy.ts, committed), data/*.parquet + meta.json + run-figures.json (from tools/, git-ignored),
-                   og-start.jpg, og-day.jpg, og-image.jpg (link previews of the pages; the last is also explore.html's no-WebGL picture, see docs/VIEWER.md)
+                   og-twin.jpg, og-start.jpg, og-image.jpg (link previews of the pages; the last is also explore.html's no-WebGL picture, see docs/VIEWER.md)
 tools/             generate.ts (CLI) · simulate.ts (the simulation, one day at a time, optionally with actions → tables, pure)
                    assumptions.ts (all invented numbers)
-                   normalDay.ts (who is where in the normal day: ways, lifts, meetings, lunch; its own layer, changes no table)
+                   twinPlan.ts (what the twin starts from: ways, who comes when, who meets whom; its own layer, changes no table)
                    operate.ts (records the AI operator, the only file that calls an API) · operator.ts (one day with the AI, pure)
                    energy.ts (writes public/energy.json) · energyRuns.ts (the 1,260 runs behind it)
                    operator-instruction.md (what the AI is told) · budget.ts (spending limit) · replay.ts (runs outside the browser)
@@ -91,15 +91,15 @@ src/viewer/        EdgeScene.ts (all three.js, imperative) · EdgeViewer.tsx (th
                    labels.ts (floor labels in the exploded view, pure geometry) · heatView.ts, heat.ts (temperature view and its colour scale)
 src/App.tsx        state, UI, wiring · src/useRuns.ts (the runs of the selected day, which one is shown)
                    src/ui/ (Disturbance, RunComparison, AiDecisions, FloorList, Temperature, CalculationPanel, EnergyExplained, format) · src/styles.css
-index.html         the start page: "two cooling units failed, what would you do?" with one building in 3D (docs/specs/2026-12-24-start-page-you-decide.md);
+cooling.html       "two cooling units failed, what would you do?" with one building in 3D (docs/specs/2026-12-24-start-page-you-decide.md);
                    scripted, no AI; plain TypeScript, no React
-day.html           a normal day in the building, second by second, in 3D (docs/specs/2026-12-25-normal-day.md); no AI; plain TypeScript, no React
+index.html         the start page: a simulated digital twin one can change: stop a lift, break a pump, close a floor (docs/specs/2026-12-25-twin-you-can-change.md); no AI; plain TypeScript, no React
 explore.html       the app with everything else (src/main.tsx, src/App.tsx)
 src/scene/         model.ts (the calculation) · choices.ts (switches and clock, pure) · SceneView.ts (three.js) · kit.ts (the things and materials all floors share) · ground.ts (floor and walls) ·
                    FarFloor.ts (a floor in the whole building) · NearFloor.ts (the floor looked at, full quality) · placements.ts (what stands where, also for Blender) · people.ts (who they are, how they move) ·
                    ramp.ts (temperature colours) · curve.ts (the chart line) · walls.ts, shapes.ts, views.ts · page.ts, scene.css · day.json (from tools/scene.ts) · assets/ (written by model/Skripte/build_kit.py, never by hand; only still.webp is our own screenshot)
-src/day/           plan.ts (entrance, lifts, canteen, what one can walk on) · ways.ts · format.ts (public/data/day.json, where somebody is at a second) · course.ts (clock, diary) · DayView.ts, FloorView.ts,
-                   crowd.ts, Trails.ts (three.js) · page.ts, day.css
+src/twin/          pure, Node runs them too (no parameter properties): plan.ts (entrance, lifts, canteen, what one can walk on) · ways.ts · format.ts (public/data/twin.json, changes) · climate.ts · sim.ts (the day with changes) ·
+                   track.ts (its record) · course.ts (clock) · story.ts (cause and effect in words); three.js: TwinView.ts, FloorView.ts, crowd.ts, Streams.ts, Machines.ts · engine.ts, worker.ts · page.ts, twin.css · assets/pump.glb (our own design)
 legal.html         legal notice + privacy policy; src/legal/imprint.ts fills in IMPRINT_* at build time (never commit them)
 docs/              ROADMAP (status) · DATA_CONTRACT · VIEWER (how the 3D view works) · MODEL_REQUESTS · specs/ · screenshots
 model/             Blender/Python sources and open input data for the 3D model (German identifiers), see model/README.md
@@ -120,7 +120,7 @@ vercel.json        hosting: install/build commands, output folder, caching; vite
 
 ## Known rough edges
 
-- The normal day (`day.html`) counts people in meetings, the tables do not: its numbers differ from `explore.html` on purpose (docs/DATA_CONTRACT.md).
+- The twin (`index.html`) counts people in meetings, the tables do not: its numbers differ from `explore.html` on purpose (docs/DATA_CONTRACT.md).
 - On levels 4 and 8 the only way into the east wing is a gap of 0.6 m between two rooms; people squeeze through.
 - The per-slot no-show rate includes lunch breaks and late arrivals (sensor view); whole-day no-shows are
   about 12% of desk bookings. "How this is calculated" shows both for the selected day.

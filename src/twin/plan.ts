@@ -1,6 +1,6 @@
 /**
  * What the normal day needs to know about the building beyond the catalogue: where the entrance is, where the lifts stop and people wait,
- * where the doors of the rooms are, how the canteen is laid out. Pure; used by the calculation (tools/normalDay.ts) and by the 3D view.
+ * where the doors of the rooms are, how the canteen is laid out. Pure; used by the calculation (tools/twinPlan.ts, sim.ts) and by the 3D view.
  * Model frame: x east, y north, metres; angles in radians, 0 = looking north, clockwise.
  */
 import type { Manifest, Wing } from '../data/types.ts';
@@ -38,17 +38,6 @@ export function coresOf(manifest: Building): Core[] {
     };
   });
 }
-/** Where the n-th person waiting in front of the lifts stands: beside each other, then in a second row. */
-export const waitingSpot = (c: Core, n: number): Spot => {
-  const row = Math.floor(n / 6) % 2, k = n % 6, a = (k % 2 ? 1 : -1) * (0.45 + Math.floor(k / 2) * 0.85) + row * 0.3, o = -0.35 + row * 0.75;
-  return { x: c.lobby[0] + c.along[0] * a + c.out[0] * o, y: c.lobby[1] + c.along[1] * a + c.out[1] * o, angle: Math.atan2(-c.out[0], -c.out[1]) };
-};
-/** Where one sets foot on the stairs of a core: in front of the lifts. */
-export const stairFoot = (c: Core): Point => { const s = waitingSpot(c, 1); return [s.x, s.y]; };
-/** What format.ts › whereIs needs to know about the building. */
-export const buildingOf = (cores: readonly Core[]) => ({ cars: cores.flatMap((c) => c.cars), stairs: cores.map((c) => c.stairs), feet: cores.map(stairFoot), inCar });
-/** Where somebody stands in the car, from its middle. */
-export const inCar = (slot: number): Point => [((slot % 4) - 1.5) * 0.5, (Math.floor(slot / 4) % 4 - 1.5) * 0.5];
 
 /** The canteen: tables for four in the atrium, a counter at its south side. */
 export interface Canteen { tables: { x: number; y: number; chairs: Spot[] }[]; counters: Spot[]; bar: { from: Point; to: Point } }

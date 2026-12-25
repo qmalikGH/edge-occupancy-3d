@@ -1,9 +1,9 @@
 # Edge Occupancy 3D
 
-A hot day in an office building: two cooling units just failed. What would you do? Then: the full simulation behind it, an interactive 3D view of
-**simulated** workplace occupancy in a model of The Edge, Amsterdam.
+A **simulated digital twin** of an office building in 3D: stop a lift, break a pump, close a floor, and see what it does to 1,267 people. Behind it: eight
+weeks of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
 
-![The start page: the building in 3D at 14:00, most floors too hot, with four switches beside it](docs/screenshot-start.png)
+![The start page: the building with its floors apart after a pump has stopped; the upper floors are too warm](public/og-twin.jpg)
 
 ![The model at night: lit windows, street lamps, moonlight](docs/screenshot-night.png)
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
@@ -13,7 +13,24 @@ A hot day in an office building: two cooling units just failed. What would you d
 > layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
-## The start page: what would you do?
+## The start page: a building you can change
+
+A **simulated digital twin**: one ordinary Tuesday. 1,267 people come through the entrance, take a lift, sit down, go to meetings, eat and go home.
+People on the way are drawn as streams: the thicker a line, the more people. Click a thing, change it, and from that second on everybody reacts:
+
+- **Lifts:** stop one or all six. Queues grow, people take the stairs or walk to other lifts.
+- **Pumps:** stop one, or break its bearing. The water no longer reaches the top, the upper floors get warm, people look for a desk further down.
+- **Cooling units:** stop one or all five. The whole building gets warmer.
+- **Floors and the canteen:** close one, and people find another desk, or lunch elsewhere.
+
+Beside the building stands what followed from what, and how it would have been normally. Everything can be undone, and the time line goes to any moment.
+Pumps and cooling units can be opened to see how they work.
+
+Nothing is connected to the real building, and all rules and numbers are invented (`docs/DATA_CONTRACT.md › The twin`). There is no AI on this page.
+
+## The cooling failure (`cooling.html`): what would you do?
+
+![The building at 14:00, most floors too hot, with four switches beside it](docs/screenshot-start.png)
 
 - Two of five cooling units fail at 10:00. Four switches: blinds down, less hot air from outside, lights dimmed, windows open. One building shows in 3D
   which floors get too hot (above 26°: orange to red, with stripes); a number and a curve say how many of the 1,120 people are too hot, with your choice
@@ -26,17 +43,6 @@ A hot day in an office building: two cooling units just failed. What would you d
   about one.
 
 "The full simulation" leads to everything below, at `explore.html`.
-
-## A normal day (`day.html`)
-
-A **simulated digital twin**: one ordinary Tuesday, second by second. 1,267 people come through the entrance, take one of six lifts, sit down, go to
-643 meetings, eat in the canteen or outside and go home; cleaners go through the floors in the evening until the last light is out. Blue lines show
-the ways people have just come. Click a floor to look at it, click a person to go with them through their day. The time line at the bottom goes to
-any moment.
-
-![The whole building at 08:34: blue lines from the entrance through the lifts to the desks](public/og-day.jpg)
-
-Nothing is connected to the real building. How the day is worked out: `docs/DATA_CONTRACT.md › The normal day`. No AI here.
 
 ## The full simulation
 
@@ -339,7 +345,8 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
 | Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| Start page | `index.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
+| Start page: the twin | `index.html`, `src/twin/`, `tools/twinPlan.ts` | The day runs second by second in a web worker with the visitor's changes (`sim.ts`, `climate.ts`); streams, machines and floors in three.js |
+| Cooling failure | `cooling.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
 | UI of the full simulation | `explore.html`, `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Link previews | `src/legal/preview.ts` | Address and picture of each page |
@@ -357,7 +364,7 @@ explanation instead of the 3D view; the figures and the time controls keep worki
 ## Data sources and licences
 
 - **Code, simulated data and AI recordings:** [MIT](LICENSE).
-- **3D model with its place catalogue, the people and things on the start page, preview images and screenshots:**
+- **3D model with its place catalogue, the people, things and the pump on the start page and in `cooling.html`, preview images and screenshots:**
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please credit qmalikGH.
 - **Data by others:** building outline, heights and neighbouring buildings from 3DBAG (CC BY 4.0), roads, rail, water and
   green areas from OpenStreetMap (ODbL), time-of-day calibration from LBNL Building 59 (CC0). The licences of 3DBAG and

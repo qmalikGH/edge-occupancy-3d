@@ -17,8 +17,9 @@ describe('link previews', () => {
   it('name each page by its own address and picture, also under a sub-path', () => {
     for (const path of ['/index.html', '/', '/sub/index.html']) {
       expect(value(path, 'canonical')?.href).toBe('https://example.org/sub/');
-      expect(value(path, 'og:image')?.content).toBe('https://example.org/sub/og-start.jpg');
+      expect(value(path, 'og:image')?.content).toBe('https://example.org/sub/og-twin.jpg');
     }
+    expect(value('/cooling.html', 'og:image')?.content).toBe('https://example.org/sub/og-start.jpg');
     expect(value('/explore.html', 'canonical')?.href).toBe('https://example.org/sub/explore.html');
     expect(value('/explore.html', 'twitter:image')?.content).toBe('https://example.org/sub/og-image.jpg');
     expect(previewTags(undefined, '/index.html')).toEqual([]);
@@ -26,7 +27,7 @@ describe('link previews', () => {
   });
 
   it('have pictures small enough for messengers', () => {
-    for (const f of ['public/og-start.jpg', 'public/og-day.jpg', 'public/og-image.jpg']) {
+    for (const f of ['public/og-twin.jpg', 'public/og-start.jpg', 'public/og-image.jpg']) {
       expect(existsSync(f)).toBe(true);
       expect(statSync(f).size).toBeLessThan(300_000);
     }
@@ -34,23 +35,23 @@ describe('link previews', () => {
 });
 
 describe('the public pages', () => {
-  const start = readFileSync('index.html', 'utf8'), day = readFileSync('day.html', 'utf8'), explore = readFileSync('explore.html', 'utf8');
+  const twin = readFileSync('index.html', 'utf8'), cooling = readFileSync('cooling.html', 'utf8'), explore = readFileSync('explore.html', 'utf8');
   it('have a title, a description and preview texts of their own, and may be found', () => {
     const of = (html: string) => [/<title>(.+)<\/title>/, /name="description" content="(.+?)"/, /og:title" content="(.+?)"/, /og:description" content="(.+?)"/].map((r) => r.exec(html)?.[1]);
-    const all = [start, day, explore].map(of);
+    const all = [twin, cooling, explore].map(of);
     for (const x of all.flat()) expect(x?.length).toBeGreaterThan(20);
     for (const i of [0, 1, 2, 3]) expect(new Set(all.map((x) => x[i])).size).toBe(3);
-    for (const html of [start, day, explore]) expect(html).not.toContain('noindex');
+    for (const html of [twin, cooling, explore]) expect(html).not.toContain('noindex');
   });
 
-  it('the start page says what is simulated, names the sources, and leads to the app, the legal notice and privacy', () => {
-    expect(start).toMatch(/class="note">Simulated · scripted, no AI yet · not affiliated with/);
-    for (const link of ['explore.html', 'legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(start).toContain(`href="${link}"`);
+  it('the cooling failure says what is simulated, names the sources, and leads to the app, the legal notice and privacy', () => {
+    expect(cooling).toMatch(/class="note">Simulated · scripted, no AI yet · not affiliated with/);
+    for (const link of ['explore.html', 'legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(cooling).toContain(`href="${link}"`);
   });
 
-  it('the normal day says that it is simulated, names the sources, and leads to the legal notice and privacy', () => {
-    expect(day).toMatch(/class="note">Simulated digital twin.*all people are invented.*not affiliated with/);
-    for (const link of ['legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(day).toContain(`href="${link}"`);
+  it('the twin says that it is simulated, names the sources, and leads to the legal notice and privacy', () => {
+    expect(twin).toMatch(/class="note">Simulated digital twin.*all people are invented.*not affiliated with/);
+    for (const link of ['legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(twin).toContain(`href="${link}"`);
   });
 
   it('get their own address and picture from vite.config.ts; legal.html gets none', async () => {
@@ -60,7 +61,7 @@ describe('the public pages', () => {
       const page = (name: string) => vite.transformIndexHtml(`/${name}`, readFileSync(name, 'utf8'));
       const [a, b, c] = await Promise.all([page('index.html'), page('explore.html'), page('legal.html')]);
       expect(a).toContain('<link rel="canonical" href="https://example.org/sub/">');
-      expect(a).toContain('content="https://example.org/sub/og-start.jpg"');
+      expect(a).toContain('content="https://example.org/sub/og-twin.jpg"');
       expect(b).toContain('<link rel="canonical" href="https://example.org/sub/explore.html">');
       expect(b).toContain('content="https://example.org/sub/og-image.jpg"');
       expect(c).not.toMatch(/canonical|og:/);
