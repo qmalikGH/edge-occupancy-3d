@@ -51,7 +51,7 @@ tested: a real phone, a computer with a graphics card.
 
 ### Review of the whole branch before the pull request
 
-Three independent agents (spec, tests, rules and docs; bugs; texts and use), then a fourth that tried to refute each of their 28 findings: none refuted, one partly right.
+Three independent agents (spec, tests, rules and docs; bugs; texts and use), then a fourth that tried to refute each of their 27 findings: none refuted, one partly right.
 
 **Fixed:** no credits on the preview picture · pump and preview missing in ATTRIBUTION · the page pointed to red on the time line where there was none, and said
 "Nobody notices" before a closed canteen's lunch · the story ran over the time line on small laptops · on a phone "went home" was the line left out · "The others still
