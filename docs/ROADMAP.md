@@ -2,6 +2,17 @@
 
 Each step ends with something that works in the browser. Do them in order.
 
+## Now: the digital twin first (decided by Q, 2026-12-25)
+
+The AI operator, the comparison with a rule, closed floors and failures are put aside for now. First the building itself has to work: one sees what
+happens in it. The AI comes back later, on top of a building one understands.
+
+- **A normal day** – built, on its own page `day.html`. Spec: `docs/specs/2026-12-25-normal-day.md`. Open: which page comes first, and what happens to
+  the start page and `explore.html` (Q decides).
+- **Next, one at a time:** the technical systems (cooling, ventilation, lifts that need maintenance), then things that go wrong, then the AI that
+  looks after them.
+- Wording: "simulated digital twin", always with "simulated". This replaces the decision of 2026-12-17 below.
+
 ## Step 1 – Viewer with placeholder data ✅ (done)
 
 Building, exploded floors, open floor, desk/room selection, weekday and time, KPIs, floor list.
@@ -47,7 +58,7 @@ Decisions (Q, 2026-12-17):
   replays them on the seeded simulation, so a replay always gives the same result, costs nothing per visitor and
   needs no secret key. They are labelled as recordings. A live run through a serverless function on Vercel would be
   possible later; it needs a spending cap and Q's decision.
-- **Not called a "digital twin".** Nothing is connected to the real building. Wording: "AI operator in a
+- **Not called a "digital twin"** (changed on 2026-12-25, see above). Nothing is connected to the real building. Wording: "AI operator in a
   simulated building", with the simulated-data notice as before.
 - **A database only if a step needs one, then its own Supabase project.** Step 5 needs none (one day is
   recalculated in the browser). If a later step has to store data (for example live AI runs), it gets a separate

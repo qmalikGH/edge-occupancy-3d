@@ -218,3 +218,26 @@ export const SCENE = {
   /** What a decision changes: share of the usual outside air and of the light. */
   decisions: { air: 0.5, windows: 1.5, light: 0.6 },
 };
+
+/**
+ * A normal day in the building (tools/normalDay.ts, docs/specs/2026-12-25-normal-day.md): what people do between the times the tables know.
+ * Worked out from a finished day with random numbers of its own, so nothing here changes a table. All numbers are invented.
+ */
+export const NORMAL_DAY = {
+  /** An ordinary busy Tuesday. */
+  date: '2026-05-19',
+  walk: { speed: 1.3, spread: 0.12 }, // m/s, and how much people differ
+  stairs: { upTo: 2, perFloor: 18 }, // people take the stairs for this many floors; seconds per floor
+  lifts: { perCore: 2, holds: 13, speed: 2.5, stop: 5, perPerson: 1.2, expected: 55 }, // m/s; seconds per stop, per person in or out, and what people allow for
+  meetings: {
+    fill: { min: 0.35, max: 0.85 }, // share of the chairs taken
+    sameTeam: 0.6, // the others come from anywhere, sooner from a floor nearby
+    mostPerDay: 5,
+    mostShare: 0.6, // of the time a person is in the building
+    late: { min: -90, max: 60 }, // seconds around the beginning
+    changeover: 240, // seconds: people get up this long before the next meeting in the same room
+    straightOn: 12, // minutes: with less time between two meetings nobody goes back to the desk
+  },
+  lunch: { inHouse: 0.55, counters: 3, serve: 14, back: 3 }, // share who eat in the canteen; seconds at the counter; minutes to spare on the way back
+  cleaning: { perCrew: 3 }, // people
+};

@@ -26,7 +26,7 @@ describe('link previews', () => {
   });
 
   it('have pictures small enough for messengers', () => {
-    for (const f of ['public/og-start.jpg', 'public/og-image.jpg']) {
+    for (const f of ['public/og-start.jpg', 'public/og-day.jpg', 'public/og-image.jpg']) {
       expect(existsSync(f)).toBe(true);
       expect(statSync(f).size).toBeLessThan(300_000);
     }
@@ -34,18 +34,23 @@ describe('link previews', () => {
 });
 
 describe('the public pages', () => {
-  const start = readFileSync('index.html', 'utf8'), explore = readFileSync('explore.html', 'utf8');
+  const start = readFileSync('index.html', 'utf8'), day = readFileSync('day.html', 'utf8'), explore = readFileSync('explore.html', 'utf8');
   it('have a title, a description and preview texts of their own, and may be found', () => {
     const of = (html: string) => [/<title>(.+)<\/title>/, /name="description" content="(.+?)"/, /og:title" content="(.+?)"/, /og:description" content="(.+?)"/].map((r) => r.exec(html)?.[1]);
-    const a = of(start), b = of(explore);
-    for (const x of [...a, ...b]) expect(x?.length).toBeGreaterThan(20);
-    for (const i of [0, 1, 2, 3]) expect(a[i]).not.toBe(b[i]);
-    for (const html of [start, explore]) expect(html).not.toContain('noindex');
+    const all = [start, day, explore].map(of);
+    for (const x of all.flat()) expect(x?.length).toBeGreaterThan(20);
+    for (const i of [0, 1, 2, 3]) expect(new Set(all.map((x) => x[i])).size).toBe(3);
+    for (const html of [start, day, explore]) expect(html).not.toContain('noindex');
   });
 
   it('the start page says what is simulated, names the sources, and leads to the app, the legal notice and privacy', () => {
     expect(start).toMatch(/class="note">Simulated · scripted, no AI yet · not affiliated with/);
     for (const link of ['explore.html', 'legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(start).toContain(`href="${link}"`);
+  });
+
+  it('the normal day says that it is simulated, names the sources, and leads to the legal notice and privacy', () => {
+    expect(day).toMatch(/class="note">Simulated digital twin.*all people are invented.*not affiliated with/);
+    for (const link of ['legal.html#imprint', 'legal.html#privacy', 'https://docs.3dbag.nl/en/copyright', 'https://www.openstreetmap.org/copyright']) expect(day).toContain(`href="${link}"`);
   });
 
   it('get their own address and picture from vite.config.ts; legal.html gets none', async () => {

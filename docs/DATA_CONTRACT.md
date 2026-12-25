@@ -83,7 +83,31 @@ erDiagram
 `dim_slot` (the 48 half hours of a day) has no key in the facts; facts carry exact minutes and are mapped to
 slots by the derivation rules.
 
-### Dimensions
+### The normal day (`public/data/day.json`, version 1)
+
+Who is where at every second of one ordinary day (Tuesday 19 May 2026), for `day.html`. Written by `npm run generate` (`tools/normalDay.ts`), not
+committed. Types and reader: `src/day/format.ts`. Numbers behind it: `tools/assumptions.ts › NORMAL_DAY`, all invented.
+
+It is a **layer on top of the tables**, worked out from the finished rows of that day with random numbers of its own. It changes no table, so the
+apps and the AI recordings are not touched. The tables say when a desk or a room is in use; new here is what happens in between:
+
+- **Ways.** From the paving through the entrance (south side) to the lift or the stairs, around desks, rooms and cores, to the desk. Up to two
+  floors people take the stairs.
+- **Lifts.** Six, two per core, 13 people each. They pick up whoever waits, in their direction. Above level 12 only the west core goes on.
+- **Meetings.** The rows of a room get participants: people who are in the building then, mostly of one team, at most as many as there are chairs.
+  A meeting nobody is free for stays empty (3 of 643).
+- **Lunch.** Who has a break in the tables eats in the canteen (55%, ground floor, atrium) or outside. Two thirds of the people have no break there;
+  they stay at their desk.
+- **Cleaners.** Three per crew, on the floors and at the times of `fact_cleaning`.
+
+`people[].parts` is a list in time order; a part lasts until the next one begins, times are seconds after midnight. Kinds: 0 at a place, 1 on a way
+(`ways`, decimetres), 2 in a lift, 3 on the stairs, 4 outside. `lifts[].rides` says when a lift goes from which level to which.
+
+**Where it differs from the tables on purpose:** somebody in a meeting is not at their desk, while the table still counts the desk as used (the
+sensor view knows no participants). Arrivals can be a few minutes off, because a lift may keep somebody waiting. So the numbers on `day.html` are
+not the ones of `explore.html`.
+
+## Dimensions
 
 | Table | One row per | Columns |
 |---|---|---|

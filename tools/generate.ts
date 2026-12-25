@@ -1,6 +1,6 @@
 /**
  * Writes the occupancy tables to public/data/ (one Parquet file per table, plus meta.json), and run-figures.json: what
- * "all floors open" and the fixed rule come to on every open day, for the app's view over all days.
+ * "all floors open" and the fixed rule come to on every open day, for the app's view over all days; and day.json, the normal day of day.html (normalDay.ts).
  * Inputs: public/manifest.json, tools/calibration.json and the seed in tools/assumptions.ts.
  * Usage: npm run generate   (or: node tools/generate.ts [output-folder])
  */
@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { parseManifest } from '../src/data/manifest.ts';
 import { kpis } from '../src/data/occupancy.ts';
 import { type DataMeta, DATA_VERSION, TABLE_NAMES, type TableName } from '../src/data/tables.ts';
-import { ASSUMPTIONS } from './assumptions.ts';
+import { ASSUMPTIONS, NORMAL_DAY } from './assumptions.ts';
 import type { DayPattern } from './daypattern.ts';
 import { fileMetadata, tableToParquet } from './parquet.ts';
 import { createReplay, figuresFile } from './replay.ts';
-import { simulate } from './simulate.ts';
+import { normalDay } from './normalDay.ts';
+import { buildWorld, simulate } from './simulate.ts';
 
 const out = process.argv[2] ?? 'public/data';
 const manifest = parseManifest(JSON.parse(readFileSync('public/manifest.json', 'utf8')));
@@ -22,7 +23,7 @@ const calibration = JSON.parse(readFileSync('tools/calibration.json', 'utf8')) a
 const tables = simulate(manifest, calibration.dayPattern, ASSUMPTIONS);
 
 mkdirSync(out, { recursive: true });
-for (const f of readdirSync(out)) if (f.endsWith('.parquet') || f === 'meta.json' || f === 'run-figures.json') rmSync(join(out, f));
+for (const f of readdirSync(out)) if (f.endsWith('.parquet') || f === 'meta.json' || f === 'run-figures.json' || f === 'day.json') rmSync(join(out, f));
 
 const metadata = fileMetadata(ASSUMPTIONS.seed);
 let bytes = 0;
@@ -44,6 +45,12 @@ writeFileSync(join(out, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
 
 const replay = createReplay(manifest, calibration.dayPattern, tables);
 writeFileSync(join(out, 'run-figures.json'), `${JSON.stringify(figuresFile(replay))}\n`);
+
+// The normal day (day.html): who is where at every second.
+const teams = new Map(buildWorld(manifest, calibration.dayPattern).people.map((p) => [p.id, p.team.row.team_id]));
+const normal = normalDay(manifest, NORMAL_DAY.date, replay.rows(NORMAL_DAY.date, []), teams);
+writeFileSync(join(out, 'day.json'), `${JSON.stringify(normal.file)}\n`);
+console.log(`Wrote ${out}/day.json: ${normal.file.people.length} people and ${normal.file.lifts.length} lifts on ${normal.file.date}.`);
 
 // A short summary, so a change of assumptions is visible at a glance.
 const occ = replay.occupancy;

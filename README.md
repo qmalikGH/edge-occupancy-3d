@@ -27,6 +27,17 @@ A hot day in an office building: two cooling units just failed. What would you d
 
 "The full simulation" leads to everything below, at `explore.html`.
 
+## A normal day (`day.html`)
+
+A **simulated digital twin**: one ordinary Tuesday, second by second. 1,267 people come through the entrance, take one of six lifts, sit down, go to
+643 meetings, eat in the canteen or outside and go home; cleaners go through the floors in the evening until the last light is out. Blue lines show
+the ways people have just come. Click a floor to look at it, click a person to go with them through their day. The time line at the bottom goes to
+any moment.
+
+![The whole building at 08:34: blue lines from the entrance through the lifts to the desks](public/og-day.jpg)
+
+Nothing is connected to the real building. How the day is worked out: `docs/DATA_CONTRACT.md › The normal day`. No AI here.
+
 ## The full simulation
 
 - Rotate the whole building, pull the 15 floors apart, open a single floor.

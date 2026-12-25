@@ -183,3 +183,26 @@ messengers show it.
 
 `public/og-start.jpg` (link preview of the start page, 1200×630): the page itself at that size at 14:00 with nobody reacting, as it opens. Below
 300 kB, too (a test checks both). Redo it, and `src/scene/assets/still.webp`, when the look of the start page changes.
+
+## The day (`day.html`, `src/day/`)
+
+A third view of the same building: one normal day, seen from the south, where the entrance is. Spec: `docs/specs/2026-12-25-normal-day.md`; data:
+`docs/DATA_CONTRACT.md › The normal day`.
+
+- **Modules.** Pure: `plan.ts` (entrance, lifts, canteen, what one can walk on), `ways.ts` (ways around things), `format.ts` (the file, and where
+  somebody is at a second), `course.ts` (clock, counts, a person's diary). With three.js: `DayView.ts` (scene, camera, lifts), `FloorView.ts` (one
+  floor), `crowd.ts` (people), `Trails.ts` (their ways). `page.ts` connects them. The calculation runs in `tools/normalDay.ts`, not in the browser.
+- **Every picture is a function of the time.** `draw(t)` asks for everybody where they are; nothing is remembered from the picture before except
+  what glides (light, camera). So one can jump to any time.
+- **Colour is what somebody is doing** (`COLOURS`): on the way, at a desk, meeting, canteen, cleaning. Furniture is pale so that people stand out.
+- **Trails** are the last seconds of a way, drawn through floors and walls; also the lifts in the whole building. Without them one sees almost nobody
+  move, because most ways lie under the floor above.
+- **Clock.** Slow while many people are on the way (24 s of the day per second), quick while little happens (150 s). Going with a person: 9 s, and
+  quickly over the time at the desk.
+- **Three looks:** the whole building, one floor (the others glide away up and down), one person (`subject`). The gap between the floors is chosen so
+  that the open building fills the page (`chooseGap`); `page.ts › insets` says what the words at the edges need.
+- **Light** per wing: on while somebody is there and a few minutes longer. The page's own ground is the daylight outside, and turns dark with the sun.
+- From far away people are drawn up to twice their size. No shadow map; ambient occlusion goes first on slow computers, then pixels.
+- Canteen, counter, reception and canopy are drawn by `FloorView.ts › groundFloor`. They are not in `edge.glb`.
+- In `npm run dev`: `__day.manual()`, `__day.step(seconds)`, `__day.seek(second)`, `__day.look(subject)`.
+- `public/og-day.jpg`: the page at 1200×630 at 08:34. Redo it when the look changes.
