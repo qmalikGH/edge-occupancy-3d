@@ -1,5 +1,5 @@
 /*
- * The start page: one architecture model on a calm, pale ground, with the question beside it. Only temperature (and what stands for it) is a
+ * The cooling failure (cooling.html): one architecture model on a calm, pale ground, with the question beside it. Only temperature (and what stands for it) is a
  * strong colour. No boxes around the picture; thin rules divide. docs/specs/2026-12-24-start-page-you-decide.md.
  */
 :root {
@@ -231,3 +231,5 @@ footer span { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+.brand a { color: inherit; text-decoration: none; }
+.brand a:hover { text-decoration: underline; }

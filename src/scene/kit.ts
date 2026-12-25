@@ -46,6 +46,8 @@ export class Kit {
   readonly pane = new THREE.MeshBasicMaterial({ color: '#dff1fb', transparent: true, opacity: 0.35, depthWrite: false });
   private materials = new Map<string, THREE.MeshStandardMaterial>();
   private glow: THREE.MeshStandardMaterial | null = null;
+  /** Other colours for materials of kit.glb, by name. */
+  private colours: Readonly<Record<string, string>> = {};
 
   private constructor(private parts: Map<string, THREE.Mesh[]>, readonly wood: THREE.Texture, readonly carpet: THREE.Texture, readonly sky: THREE.Texture, readonly lamps: THREE.Texture) {}
 
@@ -61,6 +63,15 @@ export class Kit {
     }
     return new Kit(parts, wood, carpet, sky, lamps);
   }
+
+  /** The same things with materials and lamps of their own, for a floor whose light goes on and off by itself. */
+  sibling(colours: Readonly<Record<string, string>> = {}): Kit {
+    const kit = new Kit(this.parts, this.wood, this.carpet, this.sky, this.lamps);
+    kit.colours = colours;
+    return kit;
+  }
+  /** The meshes of a thing, for whoever wants to build with them. */
+  meshes(name: string): readonly THREE.Mesh[] { return this.parts.get(name) ?? []; }
 
   setLamps(light: number): void {
     this.lamp.value = light;
@@ -83,7 +94,8 @@ export class Kit {
   private material(original: THREE.MeshStandardMaterial, roof: boolean): THREE.MeshStandardMaterial {
     const key = `${original.name}${roof ? ' roof' : ''}`, known = this.materials.get(key);
     if (known) return known;
-    const m = original.clone();
+    const m = original.clone(), colour = this.colours[m.name];
+    if (colour) { m.color.set(colour); m.emissive.set('#000000'); }
     if (m.name === 'Lamp') {
       m.emissive.copy(LAMP);
       this.glow = m;

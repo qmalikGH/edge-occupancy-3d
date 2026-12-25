@@ -114,9 +114,9 @@ ambient-occlusion pass. Bloom and AO strength follow `night`.
 - Pan is off (the pivot stays in the building), zoom cannot go much further out than the fit, and the camera
   cannot look from below the base.
 
-## The start page (`index.html`, `src/scene/`)
+## The cooling failure (`cooling.html`, `src/scene/`)
 
-Everything above is about the viewer of the app (`explore.html`). The start page has a second, smaller one, `src/scene/SceneView.ts`; `EdgeScene.ts`
+Everything above is about the viewer of the app (`explore.html`). This page has a second, smaller one, `src/scene/SceneView.ts`; `EdgeScene.ts`
 is not involved. It shares `look.ts`, `quality.ts` and `sun.ts`. Spec: `docs/specs/2026-12-24-start-page-you-decide.md`.
 
 The page is a question: two of five cooling units fail at 10:00, what would you do? Four switches (blinds, less warm outside air, lights, windows)
@@ -181,5 +181,47 @@ pixel ratio 1.5, scaled down, with one line of text at the bottom ("Simulated da
 3DBAG / OpenStreetMap credits, Inter). Redo it when the look of the night view changes; keep it under 300 kB so
 messengers show it.
 
-`public/og-start.jpg` (link preview of the start page, 1200×630): the page itself at that size at 14:00 with nobody reacting, as it opens. Below
-300 kB, too (a test checks both). Redo it, and `src/scene/assets/still.webp`, when the look of the start page changes.
+`public/og-start.jpg` (link preview of `cooling.html`, 1200×630): the page itself at that size at 14:00 with nobody reacting, as it opens. Below
+300 kB, too (a test checks both). Redo it, and `src/scene/assets/still.webp`, when the look of the page changes.
+
+## The twin (`index.html`, `src/twin/`)
+
+A third view of the same building: one day that the visitor can change, seen from the south, where the entrance is. Spec:
+`docs/specs/2026-12-25-twin-you-can-change.md`; data and rules: `docs/DATA_CONTRACT.md › The twin`.
+
+- **Modules.** Pure, also run by Node (no parameter properties, no enums): `plan.ts` (entrance, lifts, canteen, what one can walk on), `ways.ts` (ways
+  around things), `format.ts` (the file, changes), `climate.ts`, `sim.ts` (the day), `track.ts` (the record of a day), `course.ts` (clock), `story.ts` (cause and
+  effect in words). With three.js: `TwinView.ts` (scene, camera, queues), `FloorView.ts` (one floor), `crowd.ts` (figures), `Streams.ts`, `Machines.ts`, `Facade.ts` (blinds,
+  sunlight), `Sky.ts` (sun, clouds, rain, shadow).
+  `engine.ts` runs the simulation, in `worker.ts` or, where a page may not start one, in the page; `page.ts` connects everything.
+- **Two days at once.** The normal one is worked out once; every change works the whole day out again. The page goes on showing the old day until the new one has
+  passed the clock by five minutes. Every picture is a function of the time, so one can jump anywhere.
+- **Streams** (`Streams.ts`): one ribbon per piece of way and direction, width by people per minute, marks move the way they go; drawn through floors
+  and walls, in the shader, from a texture with one number per piece. Below them, grey, the normal streams where they were clearly stronger.
+- **Queues:** a block in front of the lifts from three people on, blue to red, with a number from eight on.
+- **People** are figures only where they sit, in the lift one looks at, and in front of it. Too warm: reddish shirts. Nobody walks one by one.
+- **Floors** turn orange from about 25.5° and red towards 30°, pale blue below 19.5°, each wing on its own (`FloorView.ts › feels`); closed ones are grey. Light per wing: on while somebody is there and a while longer.
+- **Machines** (`Machines.ts`): units and pumps are larger than in reality, or one would not see them. From far away pumps are simple; the
+  model with 27 parts (`assets/pump.glb`, 1.1 MB, our own design) loads when somebody first goes to a pump. It is cut open by a clipping plane. An opened unit
+  loses its case, and the units in front of it are left out. The lift one looks at gets ropes, counterweight, wheels, drive and landings.
+- **Outside** (`open(false)`): the closed model of `edge.glb` in paper colours. Every floor has windows of its own (`Facade.glaze`, in the shader): temperature per
+  wing, blinds, closed, light at night, and the pointer. Cooling units, pumps and the pipes between them stay, lifts and the streams indoors do not. Going to a floor or a lift opens the building, going
+  back closes it again. Floor numbers are left out where there is no room (phones).
+- **Weather** (`Outdoors`, `weatherCard.ts`): the view takes it at once, the temperatures follow when the day is worked out (the slider waits 0.14 s).
+  Sun, its path and the clouds hang behind the building like a backdrop in pixels: right is where the sun's direction points on the page, up is its height, scaled
+  so that the summer noon stands above the roof. Light, sunlight on the floors and the shadow use the real direction. The page's ground takes the colour of the
+  weather (`page.ts › sky`). Clicking the sun or the button under the clock opens the card; the building makes room for it (`reframe`).
+- **Blinds** come from `climate.ts › blindDown`, the same function as for the temperatures: per direction a wall faces. Sunlight falls in where none is down.
+- **Boiler:** a cabinet of boxes with flames as high as it works; its pipe is orange while somebody needs warmth. A leak leaves a puddle that grows.
+- **Looks** (`Subject`): building, floor, machine. After a change the camera goes back to the building by itself.
+- **Clock:** slow while many people are on the way (26 s of the day per second), quick while little happens (150 s); 4 s beside a lift, 60 s beside a pump, 110 s beside the boiler.
+- The gap between the floors is chosen so that the open building fills the page (`chooseGap`); `page.ts › insets` says what the words at the edges need, on a
+  phone as much as the words are high. Two more layouts: up to 760 px wide (a phone), and up to 540 px high (a phone held sideways, a strongly zoomed page).
+- The story at the left shows as many steps as fit above the time line, three on a phone; what happens to people stays longest (`story.ts › shorten`).
+- Opening a machine or a floor puts the keyboard on the card's title, so that a screen reader reads it; going back puts it on the picture.
+- No shadow map (the shadow on the ground is the footprint, drawn out along the sun); ambient occlusion goes first on slow computers, then pixels. The page's own ground is the daylight outside:
+  it shows through the picture, so `TwinView` changes the last pass to convert partly transparent colours correctly. Look at both ways of drawing (`fine`) after a change.
+- Canteen, counter, reception and canopy are drawn by `FloorView.ts › groundFloor`; pumps, pipes and lift works by `Machines.ts`. None is in `edge.glb`.
+- In `npm run dev`: `__twin.manual()`, `__twin.step(seconds)`, `__twin.seek(second)`, `__twin.look(subject)`, `__twin.change([{ thing, which, to }])`,
+  `__twin.weather({ high, sky, season, blinds })`.
+- `public/og-twin.jpg`: the page at 1200×630 at 14:00 with pump 1 stopped at 09:10, with the credits in the footer. Redo it when the look changes; below 300 kB.

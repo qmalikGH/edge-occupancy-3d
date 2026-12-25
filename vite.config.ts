@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), linkPreview(siteUrl(env)), legalPage(imprintFrom(env))],
     build: {
       chunkSizeWarningLimit: 1200,
-      rolldownOptions: { input: { start: page('./index.html'), explore: page('./explore.html'), legal: page('./legal.html') } },
+      rolldownOptions: { input: { start: page('./index.html'), cooling: page('./cooling.html'), explore: page('./explore.html'), legal: page('./legal.html') } },
     },
   };
 });

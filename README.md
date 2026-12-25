@@ -1,9 +1,9 @@
 # Edge Occupancy 3D
 
-A hot day in an office building: two cooling units just failed. What would you do? Then: the full simulation behind it, an interactive 3D view of
-**simulated** workplace occupancy in a model of The Edge, Amsterdam.
+A **simulated digital twin** of an office building in 3D: stop a lift, break a pump, change the weather, and see what it does to 1,267 people. Behind it: eight
+weeks of **simulated** workplace occupancy in a model of The Edge, Amsterdam.
 
-![The start page: the building in 3D at 14:00, most floors too hot, with four switches beside it](docs/screenshot-start.png)
+![The start page: the building with its floors apart after a pump has stopped; the upper floors are too warm](public/og-twin.jpg)
 
 ![The model at night: lit windows, street lamps, moonlight](docs/screenshot-night.png)
 ![The same island at 10:30 in the morning](docs/screenshot-day.png)
@@ -13,7 +13,30 @@ A hot day in an office building: two cooling units just failed. What would you d
 > layout, desk numbers, bookings, sensor readings, temperatures, electricity – is invented, and so is the weather. This project is not affiliated with the building's
 > owner, operator or tenants.
 
-## The start page: what would you do?
+## The start page: a building you can change
+
+A **simulated digital twin**: one ordinary Tuesday. 1,267 people come through the entrance, take a lift, sit down, go to meetings, eat and go home.
+People on the way are drawn as streams: the thicker a line, the more people. Click a thing, change it, and from that second on everybody reacts:
+
+- **Lifts:** stop one or all six. Queues grow, people take the stairs or walk to other lifts.
+- **Pumps:** stop one, or break its bearing. The water no longer reaches the top, the upper floors get warm, people look for a desk further down.
+- **Cooling units:** stop one or all five. The whole building gets warmer.
+- **The weather:** a heat wave, a dull day, rain, frost; also the season and the blinds. The sun goes round the building, blinds come down where it shines, and a
+  broken pump that nobody goes home for at 20° sends almost half of the people home at 35°.
+- **The boiler:** stop it, or let it leak. In summer nobody notices.
+- **Floors and the canteen:** close one, and people find another desk, or lunch elsewhere.
+
+"Outside" shows the building closed: its windows turn orange where it is too warm, blue where it is too cold, grey where a floor is closed, and are lit in the evening. "Inside" takes the
+floors apart again.
+
+Beside the building stands what followed from what, and how it would have been normally. Everything can be undone, and the time line goes to any moment.
+Pumps, cooling units and the boiler can be opened to see how they work.
+
+Nothing is connected to the real building, and all rules and numbers are invented (`docs/DATA_CONTRACT.md › The twin`). There is no AI on this page.
+
+## The cooling failure (`cooling.html`): what would you do?
+
+![The building at 14:00, most floors too hot, with four switches beside it](docs/screenshot-start.png)
 
 - Two of five cooling units fail at 10:00. Four switches: blinds down, less hot air from outside, lights dimmed, windows open. One building shows in 3D
   which floors get too hot (above 26°: orange to red, with stripes); a number and a curve say how many of the 1,120 people are too hot, with your choice
@@ -74,7 +97,7 @@ A hot day in an office building: two cooling units just failed. What would you d
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
   user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3, 5 to 9 and the start page of step 10 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+Status: the twin on the start page, steps 1 to 3, 5 to 9 and `cooling.html` (step 10) of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
 fixed rules run the day, the AI runs the day, disturbances, temperature and energy), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -85,7 +108,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings, temperature and energy, and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings, temperature and energy, the legal page, and the twin
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 npm run energy     # rewrites public/energy.json after a change of the climate assumptions (about half a minute, free)
@@ -105,13 +128,13 @@ on its own, so raise it on purpose (and the version in `.github/workflows/ci.yml
 **Link previews** (the card shown when the address is shared) need the site's absolute address. On Vercel it
 comes from `VERCEL_PROJECT_PRODUCTION_URL` during the build, so a custom domain is picked up with the next
 deployment. Elsewhere set it when building: `SITE_URL=https://example.org npm run build`. Without either, the
-build has no preview image tag. Each page has its own: [`public/og-start.jpg`](public/og-start.jpg) and
-[`public/og-image.jpg`](public/og-image.jpg) (see [docs/VIEWER.md](docs/VIEWER.md)).
+build has no preview image tag. Each page has its own: [`public/og-twin.jpg`](public/og-twin.jpg),
+[`public/og-start.jpg`](public/og-start.jpg) and [`public/og-image.jpg`](public/og-image.jpg) (see [docs/VIEWER.md](docs/VIEWER.md)).
 
 **Visitor counts** come from [Vercel Web Analytics](https://vercel.com/docs/analytics): page views, visitors,
 referrers, countries and devices, without cookies (visitors are told apart by a hash that changes every day).
 It is switched on per project in the Vercel dashboard (Analytics › Enable); the page loads its script through
-`@vercel/analytics` (`src/scene/page.ts` and `src/main.tsx`). In `npm run dev` it loads Vercel's debug script,
+`@vercel/analytics` (`src/twin/page.ts`, `src/scene/page.ts` and `src/main.tsx`). In `npm run dev` it loads Vercel's debug script,
 which only logs page views to the console and sends nothing. On any other host, and in `npm run preview`, the
 script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
 the app works as usual.
@@ -328,7 +351,8 @@ To repeat the calibration: download `Building_59.zip` from the dataset page, ext
 | Data layer | `src/data/` | Table schema, loaders, events → half-hour states, KPIs, the floors-needed rule (`floorsNeeded.ts`), actions (`actions.ts`), what can go wrong (`disturbances.ts`), the day recalculated in the browser (`whatIf.ts`, runs the simulation from `tools/`), what the building knows at a minute (`snapshot.ts`), the runs that are compared (`runs.ts`: all open, fixed rule, AI, the visitor's own), the recordings (`recordings.ts`), the sums over all days (`allDays.ts`), weather, temperature and electricity (`weather.ts`, `climate.ts`, `energyFile.ts`) |
 | Electricity of all runs | `public/energy.json`, `tools/energy.ts` | Worked out from the recordings, committed, checked by the tests |
 | Viewer | `src/viewer/` | three.js scene with a thin React wrapper; temperature view in `heatView.ts` and `heat.ts`; sun position and daylight in `sun.ts`; backdrop, night lights and post-processing (ambient occlusion, bloom) in `look.ts` |
-| Start page | `index.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
+| Start page: the twin | `index.html`, `src/twin/`, `tools/twinPlan.ts` | The day runs second by second in a web worker with the visitor's changes and weather (`sim.ts`, `climate.ts`); streams, machines, floors, sun and rain in three.js |
+| Cooling failure | `cooling.html`, `src/scene/`, `model/Skripte/build_kit.py` | The question page: calculation, switches and clock, one building in three.js; people, furniture and the light on the floors made in Blender |
 | UI of the full simulation | `explore.html`, `src/App.tsx`, `src/useRuns.ts`, `src/ui/`, `src/styles.css` | Plain React and CSS; which run is shown in `useRuns.ts`; what goes wrong, the comparison table, the AI's decisions, floor list and "How this is calculated" in `src/ui/` |
 | Hosting | `vercel.json`, `vite.config.ts`, `@vercel/analytics` | Vercel settings; link-preview tags with the site's address; visitor counts |
 | Link previews | `src/legal/preview.ts` | Address and picture of each page |
@@ -346,7 +370,7 @@ explanation instead of the 3D view; the figures and the time controls keep worki
 ## Data sources and licences
 
 - **Code, simulated data and AI recordings:** [MIT](LICENSE).
-- **3D model with its place catalogue, the people and things on the start page, preview images and screenshots:**
+- **3D model with its place catalogue, the people, things and the pump on the start page and in `cooling.html`, preview images and screenshots:**
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please credit qmalikGH.
 - **Data by others:** building outline, heights and neighbouring buildings from 3DBAG (CC BY 4.0), roads, rail, water and
   green areas from OpenStreetMap (ODbL), time-of-day calibration from LBNL Building 59 (CC0). The licences of 3DBAG and

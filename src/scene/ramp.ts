@@ -1,5 +1,5 @@
 /**
- * The colours of temperature on the start page, for the floors in 3D and the legend. Pure. Temperature is the only strong colour there: pale up
+ * The colours of temperature in cooling.html, for the floors in 3D and the legend. Pure. Temperature is the only strong colour there: pale up
  * to 25.5°, straw towards 26°, and a jump to orange above it, where the floors carry stripes as well (so that it shows without colour).
  */
 export const RAMP = {

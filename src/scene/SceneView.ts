@@ -1,8 +1,8 @@
 /**
- * The 3D part of the start page: the building of public/edge.glb as an architecture model, on the page's own ground (the canvas is
+ * The 3D part of cooling.html: the building of public/edge.glb as an architecture model, on the page's own ground (the canvas is
  * transparent), without its surroundings. The office floors glide apart without facades and ceilings, so one can look at the people
  * (FarFloor.ts); one floor at a time can be looked at from close by, in full quality, on top of the closed building (NearFloor.ts). The only
- * strong colour is the temperature (ramp.ts). See docs/VIEWER.md › The start page.
+ * strong colour is the temperature (ramp.ts). See docs/VIEWER.md › The cooling failure.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

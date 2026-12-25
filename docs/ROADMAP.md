@@ -2,6 +2,20 @@
 
 Each step ends with something that works in the browser. Do them in order.
 
+## Now: the digital twin first (decided by Q, 2026-12-25)
+
+The AI operator, the comparison with a rule, closed floors and failures are put aside for now. First the building itself has to work: one sees what
+happens in it. The AI comes back later, on top of a building one understands.
+
+- **A building one can change** ✅ – the start page. Lifts, pumps, cooling units, floors and the canteen can be stopped, broken or closed, and everybody reacts.
+  Spec: `docs/specs/2026-12-25-twin-you-can-change.md`. It replaces the normal day one could only watch (`docs/specs/2026-12-25-normal-day.md`). The
+  scripted cooling failure lives on at `cooling.html`.
+- **Weather and sun** ✅ (2026-12-25) – temperature, sky, season and blinds for the whole day, a boiler, one temperature per wing. Spec:
+  `docs/specs/2026-12-25-weather-and-sun.md`.
+- **Next, one at a time, in the same pattern** (a thing one can go to, change, and see the effect of): ventilation, power, doors and fire
+  alarm, start times and meetings, moving the canteen. Then the AI: one writes what should change, and later it looks after the building.
+- Wording: "simulated digital twin", always with "simulated". This replaces the decision of 2026-12-17 below.
+
 ## Step 1 – Viewer with placeholder data ✅ (done)
 
 Building, exploded floors, open floor, desk/room selection, weekday and time, KPIs, floor list.
@@ -47,7 +61,7 @@ Decisions (Q, 2026-12-17):
   replays them on the seeded simulation, so a replay always gives the same result, costs nothing per visitor and
   needs no secret key. They are labelled as recordings. A live run through a serverless function on Vercel would be
   possible later; it needs a spending cap and Q's decision.
-- **Not called a "digital twin".** Nothing is connected to the real building. Wording: "AI operator in a
+- **Not called a "digital twin"** (changed on 2026-12-25, see above). Nothing is connected to the real building. Wording: "AI operator in a
   simulated building", with the simulated-data notice as before.
 - **A database only if a step needs one, then its own Supabase project.** Step 5 needs none (one day is
   recalculated in the browser). If a later step has to store data (for example live AI runs), it gets a separate
@@ -168,7 +182,9 @@ Result: closing more than half of the floor hours saves the rule 16% of the elec
 
 Done when: the comparison shows energy and comfort next to the numbers from step 6, with the assumptions explained.
 
-## Step 10 – The building manager (in progress)
+## Step 10 – The building manager (replaced)
+
+Since 2026-12-25 the start page is the twin (see the top of this file); what follows is the way there. Its page is now `cooling.html`.
 
 Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-24-start-page-you-decide.md`
 

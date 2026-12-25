@@ -6,95 +6,89 @@
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#e5e6e9" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111827'/%3E%3Cpath d='M7 23V11l9-4 9 4v12' fill='none' stroke='%232563eb' stroke-width='2.5'/%3E%3Cpath d='M12 23v-6h8v6' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E" />
-    <title>Edge Occupancy 3D – two cooling units fail</title>
-    <meta name="description" content="A hot day in a simulated office building: two of five cooling units fail. Switch blinds, air and lights and see how many people get too hot. In a 3D model of The Edge, Amsterdam." />
+    <title>Edge Occupancy 3D – a building you can change</title>
+    <meta name="description" content="A simulated digital twin of an office building in 3D. Stop a lift, break a pump, change the weather, and see what it does to 1,267 people." />
     <!-- Link previews. og:image, og:url and twitter:image need absolute URLs; vite.config.ts adds them at build time (src/legal/preview.ts). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Edge Occupancy 3D" />
-    <meta property="og:title" content="Two cooling units fail. What would you do?" />
-    <meta property="og:description" content="A hot day in an office building, in 3D. Simulated data; not affiliated with the building’s owner or tenants." />
+    <meta property="og:title" content="An office building you can change" />
+    <meta property="og:description" content="Stop a lift, break a pump, change the weather: what happens to 1,267 simulated people? Simulated data; not affiliated with the building’s owner or tenants." />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="./src/scene/scene.css" />
+    <link rel="stylesheet" href="./src/twin/twin.css" />
   </head>
   <body>
+    <main id="stage">
+      <p class="status" id="status">Loading the building …</p>
+      <div class="queues" id="queues" aria-hidden="true"></div>
+      <div class="tags" id="tags"></div>
+      <div class="signs" id="signs"></div>
+    </main>
+
     <header>
-      <p class="brand"><b>Edge Occupancy 3D</b> <span class="note">Simulated · scripted, no AI yet · not affiliated with <span class="wide">the building’s </span>owner or tenants<span class="wide"> · a 3D model of The Edge, Amsterdam</span></span></p>
-      <a class="more" href="explore.html"><span class="wide">The full simulation</span><span class="narrow">Full simulation</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4" /></svg></a>
+      <p class="brand"><b>Edge Occupancy 3D</b> <span class="note">Simulated digital twin<span class="wide"> · all people are invented</span> · not affiliated with <span class="wide">the building’s </span>owner or tenants</span></p>
     </header>
 
-    <main>
-      <div class="ask">
-        <h1>Two cooling units <br class="wide" />just failed. <span>What would you do?</span></h1>
-        <p class="facts">A hot day, 10:00. <span id="people">1,120</span> people are at their desks. The building shows <b id="facts-clock">10:00</b>. Above 26° it is too hot.</p>
-      </div>
-
-      <div class="figures">
-        <p class="what"><span class="wide">People who are too hot at </span><span class="narrow">too hot at </span><span id="clock">10:00</span></p>
-        <div class="numbers">
-          <p class="nobody" id="nobody"><b>0</b><span>if nobody reacts</span></p>
-          <p class="yours" id="yours" hidden><b>0</b><span>with your choice</span></p>
-        </div>
-        <p class="whole-day" id="whole-day" aria-live="polite" hidden><span class="wide"></span><span class="narrow"></span></p>
-        <p class="demonstrated wide" id="demonstrated" hidden>One possible answer</p>
-        <div class="legend">
-          <i></i>
-          <p><span>24°</span><span>26°</span><span>28°</span></p>
-          <p class="striped"><span class="wide">Striped: too hot, above 26°</span><span class="narrow">Striped: above 26°</span></p>
-        </div>
-        <div class="floorline" id="floorline" hidden><p id="floor-text" aria-live="polite"></p><button id="whole" type="button">Whole building</button></div>
-        <p class="hint" id="hint" hidden></p>
-      </div>
-
-      <div class="view">
-        <div class="stage" id="stage">
-          <p class="status" id="status">Loading the building …</p>
-          <p class="flag" id="flag" hidden>2 of 5 cooling units have failed</p>
-          <i class="leader" id="leader" hidden></i>
-        </div>
-      </div>
-
-      <ul class="measures" aria-label="What you can do">
-        <li><button type="button" role="switch" aria-checked="false" data-measure="blinds">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16M5 3v18M19 3v18M5 7h14M5 11h14M5 15h14M4 21h16" /></svg>
-          <span class="name">Blinds down</span><span class="why">Sun through the windows heats the rooms</span><i class="knob"></i>
-        </button></li>
-        <li><button type="button" role="switch" aria-checked="false" data-measure="air">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h10a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h7" /></svg>
-          <span class="name"><span class="wide">Less warm air from outside</span><span class="narrow">Less warm air in</span></span><span class="why">It is warmer out there than in here</span><i class="knob"></i>
-        </button></li>
-        <li><button type="button" role="switch" aria-checked="false" data-measure="light">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" /></svg>
-          <span class="name">Lights dimmed</span><span class="why">Every lamp is a small heater</span><i class="knob"></i>
-        </button></li>
-        <li><button type="button" role="switch" aria-checked="false" data-measure="windows">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM5 3l7 3v18l-7-3" /></svg>
-          <span class="name">Windows open</span><span class="why">Let fresh air in</span><i class="knob"></i>
-        </button></li>
+    <section class="now" aria-label="Now">
+      <h1><span id="clock">08:22</span><small id="day">A normal Tuesday</small></h1>
+      <button class="weather" id="weather" type="button" aria-expanded="false" aria-controls="weather-card" aria-label="Weather" aria-describedby="outside-now" data-sky="clear">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sunny"><circle cx="12" cy="12" r="4.4" /><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M5.4 18.6l1.8-1.8M16.8 7.2l1.8-1.8" /></g><path class="moon" d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z" /><path class="cloudy" d="M7 17.5a4 4 0 0 1-.3-8 5.4 5.4 0 0 1 10.4 1.2 3.5 3.5 0 0 1-.2 6.8z" /><path class="rainy" d="M8.5 19.6l-1 2.4M12.5 19.6l-1 2.4M16.5 19.6l-1 2.4" /></svg>
+        <span id="outside-now">21° outside</span>
+      </button>
+      <ul class="legend" id="legend">
+        <li data-total="inside"><span>In the building</span><b>0</b><small></small></li>
+        <li data-total="waiting"><span>Waiting for a lift</span><b>0</b><small></small></li>
+        <li data-total="warm"><span>Too warm or cold</span><b>0</b><small></small></li>
       </ul>
+      <p class="hint" id="hint"></p>
+      <ul class="changes" id="changes" aria-label="What you changed"></ul>
+      <button class="reset" id="reset" type="button" hidden>Undo everything</button>
+      <p class="said" id="said" aria-live="polite"></p>
+      <ol class="story" id="story" aria-label="What comes of it"></ol>
+    </section>
 
-      <div class="timeline">
-        <div class="controls">
-          <button type="button" id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="go" d="M4 3l9 5-9 5z" /><path class="stop" d="M4 3h3v10H4zM9 3h3v10H9z" /></svg><span>Play the day</span></button>
-          <button type="button" id="reset" hidden>Reset</button>
+    <div class="sides" id="sides" role="group" aria-label="How to see the building" hidden><button type="button" id="outside" aria-pressed="false">Outside</button><button type="button" id="inside-view" aria-pressed="true">Inside</button></div>
+    <button class="back" id="back" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H3M7 4 3 8l4 4" /></svg><span>Whole building</span></button>
+
+    <aside class="card" id="weather-card" aria-labelledby="weather-title" hidden>
+      <button class="close" id="weather-close" type="button" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+      <h2 id="weather-title">Weather</h2>
+      <p class="label"><label for="high">Warmest<span class="wide"> today</span></label><output id="high-now" for="high">25°</output></p>
+      <input class="high" id="high" type="range" min="-10" max="40" step="1" value="25" />
+      <p class="label" id="sky-label">Sky</p>
+      <div class="seg" role="group" aria-labelledby="sky-label"><button type="button" data-set="sky" data-to="clear" aria-pressed="false">Clear</button><button type="button" data-set="sky" data-to="clouds" aria-pressed="false">Cloudy</button><button type="button" data-set="sky" data-to="rain" aria-pressed="false">Rain</button></div>
+      <p class="label" id="season-label">Season</p>
+      <div class="seg" role="group" aria-labelledby="season-label"><button type="button" data-set="season" data-to="spring" aria-pressed="false">Spring</button><button type="button" data-set="season" data-to="summer" aria-pressed="false">Summer</button><button type="button" data-set="season" data-to="winter" aria-pressed="false">Winter</button></div>
+      <p class="label" id="blinds-label">Blinds</p>
+      <div class="seg" role="group" aria-labelledby="blinds-label"><button type="button" data-set="blinds" data-to="auto" aria-pressed="false">Automatic</button><button type="button" data-set="blinds" data-to="up" aria-pressed="false">Up</button><button type="button" data-set="blinds" data-to="down" aria-pressed="false">Down</button></div>
+    </aside>
+
+    <aside class="card" id="card" aria-label="What you look at" hidden>
+      <h2 id="title" tabindex="-1" aria-describedby="state about"></h2>
+      <p class="state" id="state"></p>
+      <p id="about"></p>
+      <div class="acts" id="acts"></div>
+      <div class="others" id="others"></div>
+    </aside>
+
+    <div class="time">
+      <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="go" d="M4 3l9 5-9 5z" /><path class="stop" d="M4 3h3v10H4zM9 3h3v10H9z" /></svg></button>
+      <div class="line">
+        <div class="moments" id="moments"></div>
+        <div class="plot">
+          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path id="inside" /><path id="trouble" /><path id="now-inside" vector-effect="non-scaling-stroke" /></svg>
+          <div class="flags" id="flags"></div>
+          <i class="cursor" id="cursor"></i>
+          <input type="range" id="time" min="21600" max="82800" step="60" value="30120" aria-label="Time of day" />
         </div>
-        <div class="curve">
-          <div class="plot">
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="nobody" id="line-nobody" /><path class="yours" id="line-yours" /></svg>
-            <p class="scale" id="scale">1,120 people</p><i class="cursor" id="cursor"></i><i class="dot nobody" id="dot-nobody"></i><i class="dot yours" id="dot-yours"></i>
-            <input type="range" id="time" min="600" max="960" step="5" value="600" aria-label="Time of day" />
-            <p class="readout" id="readout" hidden></p>
-          </div>
-          <p class="axis" aria-hidden="true"><span style="--at: 0">10:00</span><span style="--at: 0.3333">12:00</span><span style="--at: 0.6667">14:00</span><span style="--at: 1">16:00</span></p>
-        </div>
+        <p class="axis" aria-hidden="true" id="axis"></p>
       </div>
+    </div>
 
-      <footer>
-        <span>All people, temperatures and energy values are invented.</span>
-        Building: © <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
-        simplified · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Built by
-        <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <a href="legal.html#imprint">Legal notice</a> · <a href="legal.html#privacy">Privacy</a>
-      </footer>
-    </main>
-    <script type="module" src="./src/scene/page.ts"></script>
+    <footer>
+      Building: © <a href="https://docs.3dbag.nl/en/copyright">3DBAG by tudelft3d and 3DGI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
+      simplified · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Also here: <a href="cooling.html">a cooling failure</a>, <a href="explore.html">eight weeks of data</a> · Built by
+      <a href="https://github.com/qmalikGH" rel="author">qmalikGH</a> · <a href="legal.html#imprint">Legal notice</a> · <a href="legal.html#privacy">Privacy</a>
+    </footer>
+    <script type="module" src="./src/twin/page.ts"></script>
   </body>
 </html>

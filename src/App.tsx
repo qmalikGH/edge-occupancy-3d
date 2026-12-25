@@ -66,7 +66,7 @@ function defaultDay(occ: Occupancy): number {
 const Splash = ({ text }: { text: string }) => (
   <div className="splash">
     <p>{text}</p>
-    <nav className="splash-legal">Simulated data · <a href="./">← The cooling failure</a> · <LegalLinks /></nav>
+    <nav className="splash-legal">Simulated data · <a href="./">← The building you can change</a> · <LegalLinks /></nav>
   </div>
 );
 
@@ -359,7 +359,7 @@ export function App() {
             <h1>Edge Occupancy 3D</h1>
             <p className="sub">Workplace occupancy in a model of The Edge, Amsterdam</p>
           </div>
-          <a className="back" href="./">← The cooling failure</a>
+          <a className="back" href="./">← The building you can change</a>
           <div className="badge" title={manifest.note}>
             Simulated data · not affiliated with the building’s owner or tenants
           </div>
