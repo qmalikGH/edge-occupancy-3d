@@ -216,10 +216,12 @@ A third view of the same building: one day that the visitor can change, seen fro
 - **Looks** (`Subject`): building, floor, machine. After a change the camera goes back to the building by itself.
 - **Clock:** slow while many people are on the way (26 s of the day per second), quick while little happens (150 s); 4 s beside a lift, 60 s beside a pump, 110 s beside the boiler.
 - The gap between the floors is chosen so that the open building fills the page (`chooseGap`); `page.ts › insets` says what the words at the edges need, on a
-  phone as much as the words are high.
+  phone as much as the words are high. Two more layouts: up to 760 px wide (a phone), and up to 540 px high (a phone held sideways, a strongly zoomed page).
+- The story at the left shows as many steps as fit above the time line, three on a phone; what happens to people stays longest (`story.ts › shorten`).
+- Opening a machine or a floor puts the keyboard on the card's title, so that a screen reader reads it; going back puts it on the picture.
 - No shadow map (the shadow on the ground is the footprint, drawn out along the sun); ambient occlusion goes first on slow computers, then pixels. The page's own ground is the daylight outside:
   it shows through the picture, so `TwinView` changes the last pass to convert partly transparent colours correctly. Look at both ways of drawing (`fine`) after a change.
 - Canteen, counter, reception and canopy are drawn by `FloorView.ts › groundFloor`; pumps, pipes and lift works by `Machines.ts`. None is in `edge.glb`.
 - In `npm run dev`: `__twin.manual()`, `__twin.step(seconds)`, `__twin.seek(second)`, `__twin.look(subject)`, `__twin.change([{ thing, which, to }])`,
   `__twin.weather({ high, sky, season, blinds })`.
-- `public/og-twin.jpg`: the page at 1200×630 at 14:00 with pump 1 stopped at 09:10. Redo it when the look changes; below 300 kB.
+- `public/og-twin.jpg`: the page at 1200×630 at 14:00 with pump 1 stopped at 09:10, with the credits in the footer. Redo it when the look changes; below 300 kB.

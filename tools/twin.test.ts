@@ -5,7 +5,7 @@ import { parseManifest } from '../src/data/manifest.ts';
 import { airOutside, blindDown, shareWater, sunAt } from '../src/twin/climate.ts';
 import { boilerAt, type Change, type Outdoors, parseTwin, pumpAt, stateOf, type Thing, TODAY, type TwinFile } from '../src/twin/format.ts';
 import { Sim } from '../src/twin/sim.ts';
-import { story } from '../src/twin/story.ts';
+import { shorten, story, trouble } from '../src/twin/story.ts';
 import { carAt, type Chunk, MINUTES, Run, TOTALS } from '../src/twin/track.ts';
 import { TWIN } from './assumptions.ts';
 import { buildWorld, simulateDay } from './simulate.ts';
@@ -43,10 +43,14 @@ const SCENARIOS: Record<string, () => Change[]> = {
   'canteen closed': () => at(h(12, 10), 'canteen', 'off', 0),
 };
 
-beforeAll(() => {
+let plan = '';
+const planned = (): string => {
   const world = buildWorld(manifest, JSON.parse(readFileSync('tools/calibration.json', 'utf8')).dayPattern), teams = new Map(world.people.map((p) => [p.id, p.team.row.team_id]));
-  file = parseTwin(JSON.parse(JSON.stringify(twinPlan(manifest, TWIN.date, simulateDay(world, TWIN.date), teams))));
-}, 60_000);
+  return JSON.stringify(twinPlan(manifest, TWIN.date, simulateDay(world, TWIN.date), teams));
+};
+beforeAll(() => { plan = planned(); file = parseTwin(JSON.parse(plan)); }, 60_000);
+
+it('plans the same day every time, from the seed', () => { expect(planned() === plan).toBe(true); }, 60_000);
 
 describe.each(Object.entries(SCENARIOS))('%s', (_, changes) => {
   it('brings everybody home, with at most 13 in a lift', () => {
@@ -119,6 +123,30 @@ describe('what a change does', () => {
   it('a repaired pump cools again', () => {
     const run = day([...at(h(9), 'pump', 'off', 0), ...at(h(12), 'pump', 'on', 0)]).run, worse = day(SCENARIOS['one pump stopped']!()).run;
     expect(run.room(14, h(15))).toBeLessThan(worse.room(14, h(15)) - 2);
+  });
+});
+
+describe('what is switched on again', () => {
+  it('a lift carries people again', () => {
+    const { run } = day([...at(h(8, 40), 'lift', 'off', ...lifts(6)), ...at(h(9, 30), 'lift', 'on', ...lifts(6))]);
+    for (const rides of run.rides) {
+      expect(rides.filter((r) => (r[0] as number) > h(8, 42) && (r[0] as number) < h(9, 30) && (r[4] as number) > 0)).toHaveLength(0);
+      expect(rides.filter((r) => (r[0] as number) > h(9, 30) && (r[4] as number) > 0).length).toBeGreaterThan(20);
+    }
+  });
+  it('cooling units make cold water again', () => {
+    const run = day([...at(h(10), 'unit', 'off', 0, 1, 2), ...at(h(13), 'unit', 'on', 0, 1, 2)]).run, worse = day(SCENARIOS['three cooling units stopped']!()).run;
+    for (let l = 1; l < run.levels; l++) expect(run.room(l, h(16))).toBeLessThan(worse.room(l, h(16)) - 0.5);
+  });
+  it('people eat in the canteen again', () => {
+    const { run } = day([...at(h(11), 'canteen', 'off', 0), ...at(h(12, 30), 'canteen', 'on', 0)]);
+    expect(run.total('canteen', h(12, 30))).toBe(run.total('canteen', h(11, 5)));
+    expect(run.total('canteen', h(15))).toBeGreaterThan(run.total('canteen', h(12, 30)) + 15);
+  });
+  it('people come back to a floor', () => {
+    const shut = at(h(7), 'floor', 'off', 9), { run } = day([...shut, ...at(h(8, 30), 'floor', 'on', 9)]);
+    expect(day(shut).run.at('level', h(11), 9)).toBeLessThanOrEqual(3);
+    expect(run.at('level', h(11), 9)).toBeGreaterThan(20);
   });
 });
 
@@ -261,6 +289,34 @@ describe('the parts', () => {
     }
     const all = at(h(21), 'lift', 'off', ...lifts(6));
     expect(story(day(all).run, normal, all, h(21, 30)).some((s) => /other lifts/.test(s.text))).toBe(false);
+  }, 30_000); // six days worked out
+  it('points to the red on the time line only when some is still to come', () => {
+    const normal = day([]).run;
+    let pointed = 0;
+    for (const [list, weather] of [...lifts(6).map((i) => [at(h(8, 30), 'lift', 'off', i), {}]), [at(h(8, 20), 'canteen', 'off', 0), {}], [[], HOT]] as [Change[], Partial<Outdoors>][]) {
+      const run = day(list, weather).run;
+      for (let t = h(8); t < h(22); t += 600) {
+        const told = story(run, normal, list, t, { ...TODAY, ...weather }).map((s) => s.text).join();
+        if (/the red/.test(told)) { pointed++; expect(Math.max(...Array.from({ length: (h(23) - t) / 300 }, (_, i) => trouble(run, t + i * 300)))).toBeGreaterThan(30); }
+      }
+    }
+    expect(pointed).toBeGreaterThan(0);
+  }, 30_000);
+  it('does not say that nobody notices a closed canteen before lunch', () => {
+    const list = at(h(8, 20), 'canteen', 'off', 0), run = day(list).run;
+    for (let t = h(8, 30); t < h(11); t += 900) expect(story(run, day([]).run, list, t).map((s) => s.text)).toEqual(['Nothing to see yet …']);
+  });
+  it('says that the other pump makes up for it only while it does', () => {
+    const list = SCENARIOS['one pump stopped']!(), run = day(list).run, told = (t: number) => story(run, day([]).run, list, t).map((s) => s.text).join(' | ');
+    expect(told(h(9, 5))).toMatch(/^The other pump still makes up for it/);
+    for (let t = h(14); t < h(23); t += 600) expect(told(t)).not.toMatch(/make/);
+  });
+  it('keeps what happens to people when there is no room for the whole story', () => {
+    const list = onePump(), all = story(day(list, HOT).run, day([]).run, list, h(16), { ...TODAY, ...HOT }), few = shorten(all, 3).map((s) => s.text);
+    expect(all.length).toBeGreaterThan(3);
+    expect(few.join(' | ')).toMatch(/cold water.* \| \d+ people moved to another desk \| \d+ people went home$/);
+    expect(shorten(all, 1)[0]?.text).toMatch(/went home/);
+    expect(shorten(all, 99)).toEqual(all);
   });
   it('says that there is no water only when there is none', () => {
     const list = SCENARIOS['both pumps broken']!(), run = day(list).run, normal = day([]).run;

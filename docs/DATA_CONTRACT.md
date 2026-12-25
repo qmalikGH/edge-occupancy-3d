@@ -83,47 +83,7 @@ erDiagram
 `dim_slot` (the 48 half hours of a day) has no key in the facts; facts carry exact minutes and are mapped to
 slots by the derivation rules.
 
-### The twin (`public/data/twin.json`, version 1)
-
-What the twin on the start page starts from: one ordinary day (Tuesday 19 May 2026). Written by `npm run generate` (`tools/twinPlan.ts`), not committed.
-Types and reader: `src/twin/format.ts`. Numbers behind it: `tools/assumptions.ts › TWIN`, all invented.
-
-It is a **layer on top of the tables**, worked out from the finished rows of that day with random numbers of its own. It changes no table, so the
-apps and the AI recordings are not touched. It holds:
-
-- **Ways** (`edges`, `nodes`): on every floor the ways from all seats to each of the three cores, around desks, rooms and cores, merged into trees. So
-  people who go the same way are on the same piece, and a stream is a count per piece.
-- **Who comes when** (`people`): desk, times in the building, meetings, whether they eat in the canteen. The rows of a room get participants: people
-  who are in the building then, mostly of one team, at most as many as there are chairs.
-- **Cleaning** (`cleaning`): floors and times of `fact_cleaning`, for the light.
-
-**The day itself is worked out in the browser** (`src/twin/sim.ts`, in a web worker), second by second, with the visitor's list of changes
-`{ at, thing, which, to }` (lift, pump, unit, boiler, floor, canteen; on, off, broken) and the weather
-`{ high, sky, season, blinds }` for the whole day (`Outdoors`; `TODAY` is the normal day). Same changes, same day: a change leaves everything before it as it was
-(`tools/twin.test.ts`). The rules:
-
-- Up to two floors people take the stairs. A long queue or a long wait: the stairs, if it is not too far; the longer the wait, the further. No lift in
-  one's own core: another core.
-- Lifts: six, two per core, 13 people each. They pick up whoever waits, in their direction. Above level 12 only the west core goes on.
-- Own floor closed, or too warm or too cold at the desk for 10 to 20 minutes (from 26.5° to 28.5° up, from 17.5° to 15° down, everybody is different): the
-  nearest free desk where it is at least 1.5° better, also in another wing. None left: home, if it is one degree more than they bear, or if their floor is closed.
-- Canteen full or closed: outside. In the rain 60% of those who would go out for lunch go to the canteen.
-- Cooling (`climate.ts`): five units make cold water, two pumps push it up. Both pumps: every floor gets the same share of what it asks for. One pump:
-  half the water, the lowest floors first. Every wing has one temperature: sun, people, machines, light and outside air against the water. A pump with
-  a broken bearing runs for another 15 minutes.
-- Sun: the real position for the season's date (19 May, 23 June, 22 December 2026), on every outer wall by the direction it faces. From 230 W/m² on
-  a wall its blinds come down by themselves and keep out three quarters, unless they are set to stay up or down.
-- Air outside: warmest at 16:00 as set (-10° to 40°; the normal day 25°), 12° colder at night under a clear sky, 7° under clouds, 5° in the rain.
-- Heating: one boiler warms the incoming air to 18° and the radiators of every wing below 21.5°. If it makes too little, everybody gets the same share. A leaking
-  one gives less and less for half an hour. In frost without a boiler the ventilation goes on and brings the cold in; a real building would shut it off.
-
-`track.ts` keeps what is shown per minute: people per floor, queues, streams, temperature, water, and totals.
-
-**Where it differs from the tables on purpose:** somebody in a meeting is not at their desk, while the table still counts the desk as used (the
-sensor view knows no participants). Arrivals can be a few minutes off, because a lift may keep somebody waiting. The temperature is a model of its own,
-not the one of `explore.html`. So the numbers on the start page are not the ones of `explore.html`.
-
-## Dimensions
+### Dimensions
 
 | Table | One row per | Columns |
 |---|---|---|
@@ -206,6 +166,46 @@ Floors needed (`src/data/floorsNeeded.ts`), for the office floors (the floors wi
 
 The rule uses only the bookings, which are known in the morning. The desks really used that day are shown next to
 it as a check afterwards. On the simulated data no open day has more used office desks than the open floors hold.
+
+## The twin (`public/data/twin.json`, version 1)
+
+What the twin on the start page starts from: one ordinary day (Tuesday 19 May 2026). Written by `npm run generate` (`tools/twinPlan.ts`), not committed.
+Types and reader: `src/twin/format.ts`. Numbers behind it: `tools/assumptions.ts › TWIN`, all invented.
+
+It is a **layer on top of the tables**, worked out from the finished rows of that day with random numbers of its own. It changes no table, so the
+apps and the AI recordings are not touched. It holds:
+
+- **Ways** (`edges`, `nodes`): on every floor the ways from all seats to each of the three cores, around desks, rooms and cores, merged into trees. So
+  people who go the same way are on the same piece, and a stream is a count per piece.
+- **Who comes when** (`people`): desk, times in the building, meetings, whether they eat in the canteen. The rows of a room get participants: people
+  who are in the building then, mostly of one team, at most as many as there are chairs.
+- **Cleaning** (`cleaning`): floors and times of `fact_cleaning`, for the light.
+
+**The day itself is worked out in the browser** (`src/twin/sim.ts`, in a web worker), second by second, with the visitor's list of changes
+`{ at, thing, which, to }` (lift, pump, unit, boiler, floor, canteen; on, off, broken) and the weather
+`{ high, sky, season, blinds }` for the whole day (`Outdoors`; `TODAY` is the normal day). Same changes, same day: a change leaves everything before it as it was
+(`tools/twin.test.ts`). The rules:
+
+- Up to two floors people take the stairs. A long queue or a long wait: the stairs, if it is not too far; the longer the wait, the further. No lift in
+  one's own core: another core.
+- Lifts: six, two per core, 13 people each. They pick up whoever waits, in their direction. Above level 12 only the west core goes on.
+- Own floor closed, or too warm or too cold at the desk for 10 to 20 minutes (from 26.5° to 28.5° up, from 17.5° to 15° down, everybody is different): the
+  nearest free desk where it is at least 1.5° better, also in another wing. None left: home, if it is one degree more than they bear, or if their floor is closed.
+- Canteen full or closed: outside. In the rain 60% of those who would go out for lunch go to the canteen.
+- Cooling (`climate.ts`): five units make cold water, two pumps push it up. Both pumps: every floor gets the same share of what it asks for. One pump:
+  half the water, the lowest floors first. Every wing has one temperature: sun, people, machines, light and outside air against the water. A pump with
+  a broken bearing runs for another 15 minutes.
+- Sun: the real position for the season's date (19 May, 23 June, 22 December 2026), on every outer wall by the direction it faces. From 230 W/m² on
+  a wall its blinds come down by themselves and keep out three quarters, unless they are set to stay up or down.
+- Air outside: warmest at 16:00 as set (-10° to 40°; the normal day 25°), 12° colder at night under a clear sky, 7° under clouds, 5° in the rain.
+- Heating: one boiler warms the incoming air to 18° and the radiators of every wing below 21.5°. If it makes too little, everybody gets the same share. A leaking
+  one gives less and less for half an hour. In frost without a boiler the ventilation goes on and brings the cold in; a real building would shut it off.
+
+`track.ts` keeps what is shown per minute: people per floor, queues, streams, temperature, water, and totals.
+
+**Where it differs from the tables on purpose:** somebody in a meeting is not at their desk, while the table still counts the desk as used (the
+sensor view knows no participants). Arrivals can be a few minutes off, because a lift may keep somebody waiting. The temperature is a model of its own,
+not the one of `explore.html`. So the numbers on the start page are not the ones of `explore.html`.
 
 ## Actions: closing a floor during the day
 

@@ -182,7 +182,9 @@ Result: closing more than half of the floor hours saves the rule 16% of the elec
 
 Done when: the comparison shows energy and comfort next to the numbers from step 6, with the assumptions explained.
 
-## Step 10 – The building manager (in progress)
+## Step 10 – The building manager (replaced)
+
+Since 2026-12-25 the start page is the twin (see the top of this file); what follows is the way there. Its page is now `cooling.html`.
 
 Concept: `docs/specs/2026-12-19-building-manager.md` · now: `docs/specs/2026-12-24-start-page-you-decide.md`
 

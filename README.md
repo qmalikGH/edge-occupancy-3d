@@ -97,7 +97,7 @@ Nothing is connected to the real building, and all rules and numbers are invente
   it was. A closed floor is grey in 3D, dark at night and marked in the floor list; a desk's details say where its
   user went. The changes are kept per day (and disturbance) until Reset or a reload.
 
-Status: steps 1 to 3, 5 to 9 and the start page of step 10 of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
+Status: the twin on the start page, steps 1 to 3, 5 to 9 and `cooling.html` (step 10) of the roadmap (viewer, occupancy generator, floors needed, the simulation reacts,
 fixed rules run the day, the AI runs the day, disturbances, temperature and energy), the night look, and hosting on Vercel with link previews (step 4). See
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -108,7 +108,7 @@ Requires Node.js 22.18 or newer, up to 26 (the generator scripts are TypeScript 
 ```bash
 npm install
 npm run dev        # creates the data in public/data/, then serves http://localhost:5173
-npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings, temperature and energy, and the legal page
+npm test           # checks the KPI maths, the data model, the sun position, the patterns in the data, closing a floor, disturbances, the fixed rule, the AI recordings, temperature and energy, the legal page, and the twin
 npm run build      # creates the data, type-checks, static site in dist/
 npm run generate   # only (re)create public/data/
 npm run energy     # rewrites public/energy.json after a change of the climate assumptions (about half a minute, free)
@@ -128,13 +128,13 @@ on its own, so raise it on purpose (and the version in `.github/workflows/ci.yml
 **Link previews** (the card shown when the address is shared) need the site's absolute address. On Vercel it
 comes from `VERCEL_PROJECT_PRODUCTION_URL` during the build, so a custom domain is picked up with the next
 deployment. Elsewhere set it when building: `SITE_URL=https://example.org npm run build`. Without either, the
-build has no preview image tag. Each page has its own: [`public/og-start.jpg`](public/og-start.jpg) and
-[`public/og-image.jpg`](public/og-image.jpg) (see [docs/VIEWER.md](docs/VIEWER.md)).
+build has no preview image tag. Each page has its own: [`public/og-twin.jpg`](public/og-twin.jpg),
+[`public/og-start.jpg`](public/og-start.jpg) and [`public/og-image.jpg`](public/og-image.jpg) (see [docs/VIEWER.md](docs/VIEWER.md)).
 
 **Visitor counts** come from [Vercel Web Analytics](https://vercel.com/docs/analytics): page views, visitors,
 referrers, countries and devices, without cookies (visitors are told apart by a hash that changes every day).
 It is switched on per project in the Vercel dashboard (Analytics › Enable); the page loads its script through
-`@vercel/analytics` (`src/scene/page.ts` and `src/main.tsx`). In `npm run dev` it loads Vercel's debug script,
+`@vercel/analytics` (`src/twin/page.ts`, `src/scene/page.ts` and `src/main.tsx`). In `npm run dev` it loads Vercel's debug script,
 which only logs page views to the console and sends nothing. On any other host, and in `npm run preview`, the
 script is missing: the browser console shows a failed script request and a note from Vercel Web Analytics, and
 the app works as usual.

@@ -8,7 +8,7 @@ import { TWIN } from '../../tools/assumptions';
 import { parseManifest } from '../data/manifest';
 import { clockText, DAY, MOMENTS, PACE_OF, paceOfDay, START } from './course';
 import { type Change, isToday, type Outdoors, parseTwin, sameWeather, stateOf, type Thing, TODAY, type TwinFile } from './format';
-import { blindsText, nameOf, story, weatherText, wordFor } from './story';
+import { blindsText, nameOf, shorten, type Step, story, trouble, weatherText, wordFor } from './story';
 import { FROM, Run, type Total } from './track';
 import { type Insets, type Subject, TwinView } from './TwinView';
 import { weatherCard } from './weatherCard';
@@ -19,7 +19,8 @@ const write = (el: Element, text: string) => { if (el.textContent !== text) el.t
 const num = (n: number) => Math.round(n).toLocaleString('en-GB');
 const button = (text: string, act: () => void, look = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.className = look; b.addEventListener('click', act); return b; };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-const narrow = matchMedia('(max-width: 760px)');
+/** A phone held upright, and one held sideways (twin.css has the same limits). */
+const narrow = matchMedia('(max-width: 760px) and (min-height: 541px)'), low = matchMedia('(max-height: 540px)');
 
 let file: TwinFile | null = null, view: TwinView | null = null, send: ((m: ToWorker) => void) | null = null;
 let normal: Run | null = null;
@@ -43,6 +44,7 @@ let top = 182, topTo = 182;
 function insets(s: Subject): Insets {
   const whole = s.kind === 'building', card = whole && !$('weather-card').hidden;
   if (narrow.matches) return { left: whole ? 58 : 14, right: 14, top: whole ? top : 150, bottom: card ? 372 : whole ? 178 : 340 };
+  if (low.matches) return { left: whole ? 320 : 200, right: card ? 330 : whole ? 40 : 330, top: 44, bottom: 96 };
   // A tablet held upright: no room between the words and the card, but below them.
   if (card && innerWidth < 1100 && innerHeight > innerWidth) return { left: 130, right: 60, top: Math.max(...['weather-card', 'story'].map((id) => $(id).getBoundingClientRect().bottom)) + 50, bottom: 170 };
   return { left: whole ? 424 : 330, right: card ? 340 : whole ? 40 : 330, top: whole ? 58 + 20 * (1 - (view?.openness ?? 0)) : 100, bottom: 150 };
@@ -107,6 +109,8 @@ function weather(o: Outdoors): void {
   soon = window.setTimeout(again, 140);
 }
 function change(list: { thing: Thing; which: number; to: Change['to'] }[], goBack = true): void {
+  // The day is over: it starts again, or nobody would see what the change does.
+  if (t > DAY.to - 60) t = START;
   const at = Math.floor(t) + 1;
   changes = [...changes, ...list.map((c) => ({ ...c, at }))].sort((a, b) => a.at - b.at);
   playing = true;
@@ -114,7 +118,7 @@ function change(list: { thing: Thing; which: number; to: Change['to'] }[], goBac
   again();
 }
 function undo(group: readonly Change[]): void { changes = changes.filter((x) => !group.includes(x)); again(); }
-$('reset').addEventListener('click', () => { changes = []; weather(TODAY); });
+$('reset').addEventListener('click', () => { if (document.activeElement === $('reset')) play.focus({ preventScroll: true }); changes = []; weather(TODAY); });
 
 function got(data: FromWorker): void {
   const into = data.run === 0 ? normal : coming?.id === data.run ? coming.run : null;
@@ -156,6 +160,7 @@ function marks(): void {
   write($('day'), any ? 'Your Tuesday' : 'A normal Tuesday');
   $('reset').hidden = any < 2;
   $('hint').hidden = subject.kind !== 'building' || any > 0;
+  tell(steps);
   room();
 }
 
@@ -237,6 +242,8 @@ function live(r: Run): void {
 
 function onSubject(s: Subject): void {
   subject = s;
+  const at = document.activeElement;
+  if (s.kind === 'building' && at === $('back')) $('stage').querySelector('canvas')?.focus({ preventScroll: true });
   if (s.kind !== 'building') showWeather(false);
   document.body.dataset.subject = s.kind;
   $('back').hidden = s.kind === 'building';
@@ -244,7 +251,11 @@ function onSubject(s: Subject): void {
   $('hint').hidden = s.kind !== 'building' || changes.length > 0 || !isToday(outdoors);
   returns = 0;
   // After the view has taken note.
-  queueMicrotask(card);
+  queueMicrotask(() => {
+    card();
+    // What was pressed is hidden now: the keyboard, and with it a screen reader, goes on with what one looks at.
+    if (s.kind !== 'building' && !$('card').contains(at)) $('title').focus({ preventScroll: true });
+  });
   room();
 }
 $('back').addEventListener('click', () => view?.back());
@@ -276,7 +287,7 @@ side(false);
 addEventListener('keydown', (e) => {
   if (!view || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { if ($('weather-card').hidden) view.back(); else showWeather(false); return; }
-  if (e.target !== document.body && !(e.target instanceof HTMLCanvasElement)) return;
+  if (e.target !== document.body && e.target !== $('title') && !(e.target instanceof HTMLCanvasElement)) return;
   if (e.key === ' ') play.click();
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') view.turn(e.key === 'ArrowLeft' ? -12 : 12);
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -310,13 +321,25 @@ function words(r: Run): void {
   const steps = changed && normal ? story(changed, normal, shownChanges, t, shownOutdoors) : [], key = steps.map((s) => s.kind + s.text).join('|');
   if (key !== told) {
     told = key;
-    $('story').replaceChildren(...steps.map((s) => { const li = document.createElement('li'); li.className = s.kind; li.textContent = s.text; return li; }));
+    tell(steps);
     // Read out only when something new happens, not with every number.
     const news = steps.map((s) => s.text.replace(/[\d.,]+/g, '')).join('|');
     if (news !== said) { said = news; write($('said'), steps.map((s) => s.text).join('. ')); }
     room();
   }
 }
+
+let steps: readonly Step[] = [];
+/** Writes as much of the story as there is room for: on a phone three steps, elsewhere down to the time line. */
+function tell(all: readonly Step[]): void {
+  steps = all;
+  const box = $('story'), end = document.querySelector('.time')?.getBoundingClientRect().top ?? innerHeight;
+  for (let most = narrow.matches ? 3 : all.length; ; most--) {
+    box.replaceChildren(...shorten(all, most).map((s) => { const li = document.createElement('li'); li.className = s.kind; li.textContent = s.text; return li; }));
+    if (narrow.matches || most <= 1 || box.getBoundingClientRect().bottom <= end - 6) return;
+  }
+}
+addEventListener('resize', () => { tell(steps); room(); });
 
 /** How far down the words reach on a phone. */
 function room(): void { if (subject.kind === 'building') topTo = narrow.matches ? ($('weather-card').hidden ? Math.min(300, Math.max(182, $('story').getBoundingClientRect().bottom + 14)) : 170) : 182; }
@@ -374,6 +397,7 @@ function sky(): void {
   const day = [229 + 13 * hot - 9 * cold, 230 + 1 * hot - 1 * cold, 233 - 17 * hot + 6 * cold].map((v, i) => v - ([18, 14, 9][i] as number) * cover - ([15, 13, 10][i] as number) * rain);
   document.documentElement.style.setProperty('--ground', mix(day, [22, 29, 46], n));
   document.documentElement.classList.toggle('dark', n > 0.5);
+  document.documentElement.classList.toggle('gloom', n <= 0.5 && cover > 0.3);
 }
 
 /** People in the building on a normal day; with changes also theirs, and who is too warm or waits long. */
@@ -384,7 +408,7 @@ function curves(): void {
   const area = (of: (m: number) => number) => `${points(of)}L1000 100L0 100Z`, r = changed;
   $('inside').setAttribute('d', area((m) => normal?.total('inside', m) ?? 0));
   $('now-inside').setAttribute('d', r ? points((m) => r.total('inside', m)) : '');
-  $('trouble').setAttribute('d', r ? area((m) => r.total('warm', m) + r.total('cold', m) + r.total('long', m)) : '');
+  $('trouble').setAttribute('d', r ? area((m) => trouble(r, m)) : '');
 }
 
 let last = 0, manual = false;
