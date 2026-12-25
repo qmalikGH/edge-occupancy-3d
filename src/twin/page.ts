@@ -39,7 +39,7 @@ let top = 182, topTo = 182;
 /** What the words at the edges take from the picture. */
 function insets(s: Subject): Insets {
   if (narrow.matches) return { left: s.kind === 'building' ? 58 : 14, right: 14, top: s.kind === 'building' ? top : 150, bottom: s.kind === 'building' ? 178 : 340 };
-  return { left: s.kind === 'building' ? 424 : 330, right: s.kind === 'building' ? 40 : 330, top: s.kind === 'building' ? 40 : 100, bottom: 150 };
+  return { left: s.kind === 'building' ? 424 : 330, right: s.kind === 'building' ? 40 : 330, top: s.kind === 'building' ? 40 + 26 * (1 - (view?.openness ?? 0)) : 100, bottom: 150 };
 }
 
 // ---- time
@@ -203,6 +203,7 @@ function onSubject(s: Subject): void {
   subject = s;
   document.body.dataset.subject = s.kind;
   $('back').hidden = s.kind === 'building';
+  $('sides').hidden = s.kind !== 'building';
   $('hint').hidden = s.kind !== 'building' || changes.length > 0;
   returns = 0;
   // After the view has taken note.
@@ -210,7 +211,16 @@ function onSubject(s: Subject): void {
   room();
 }
 $('back').addEventListener('click', () => view?.back());
-write($('hint'), `${touch ? 'Tap' : 'Click'} a lift, a pump, a cooling unit or a floor, and change it.`);
+/** Outside: the closed building. Inside: its floors apart. */
+function side(outside: boolean): void {
+  $('outside').setAttribute('aria-pressed', String(outside));
+  $('inside-view').setAttribute('aria-pressed', String(!outside));
+  write($('hint'), `${touch ? 'Tap' : 'Click'} ${outside ? 'a floor, a pump or a cooling unit' : 'a lift, a pump, a cooling unit or a floor'}, and change it.`);
+  view?.open(!outside);
+}
+$('outside').addEventListener('click', () => side(true));
+$('inside-view').addEventListener('click', () => side(false));
+side(false);
 addEventListener('keydown', (e) => {
   if (!view || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { view.back(); return; }
@@ -281,6 +291,7 @@ function floorTags(r: Run): void {
 
   const signs = view?.signs() ?? [], box = $('signs');
   box.hidden = !signs.length;
+  [...box.children].forEach((b, i) => { (b as HTMLElement).hidden = i >= signs.length; }); // no lifts outside
   signs.forEach((s, i) => {
     let b = box.children[i] as HTMLButtonElement | undefined;
     if (!b) {
@@ -363,7 +374,7 @@ async function start(): Promise<void> {
       worker.addEventListener('error', (e) => { console.warn(e.message || 'no worker'); if (!normal?.upto) void here(); });
       begin((m) => worker.postMessage(m));
     } catch { await here(); }
-    const lost = (why: string) => { view = null; $('status').hidden = false; write($('status'), why); $('stage').querySelector('canvas')?.remove(); tags.hidden = true; $('signs').hidden = true; $('hint').hidden = true; };
+    const lost = (why: string) => { view = null; $('status').hidden = false; write($('status'), why); $('stage').querySelector('canvas')?.remove(); tags.hidden = true; $('signs').hidden = true; $('hint').hidden = true; $('sides').hidden = true; };
     let v: TwinView;
     try {
       v = new TwinView($('stage'), still, insets, { onSubject, onContextLost: () => lost('The 3D view stopped. Reload the page to get it back.') });
@@ -380,7 +391,7 @@ async function start(): Promise<void> {
     if (import.meta.env.DEV) Object.assign(window, { __twin: { view: v, step, seek, manual: () => { manual = true; }, look: (s: Subject) => v.look(s), change, busy: () => Boolean(coming && coming.run.ready < DAY.to), normal: () => normal, FROM } });
     requestAnimationFrame(frame);
     // A moment to see the building as it is, then it opens.
-    setTimeout(() => { v.open(); ready = true; }, still ? 0 : 900);
+    setTimeout(() => { v.open($('outside').getAttribute('aria-pressed') !== 'true'); ready = true; }, still ? 0 : 900);
   } catch (e) {
     console.error(e);
     write($('status'), 'The building could not be loaded. Please reload.');

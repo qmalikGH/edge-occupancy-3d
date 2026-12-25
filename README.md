@@ -23,6 +23,9 @@ People on the way are drawn as streams: the thicker a line, the more people. Cli
 - **Cooling units:** stop one or all five. The whole building gets warmer.
 - **Floors and the canteen:** close one, and people find another desk, or lunch elsewhere.
 
+"Outside" shows the building closed: its windows turn orange where it is too warm, grey where a floor is closed, and are lit in the evening. "Inside" takes the
+floors apart again.
+
 Beside the building stands what followed from what, and how it would have been normally. Everything can be undone, and the time line goes to any moment.
 Pumps and cooling units can be opened to see how they work.
 

@@ -100,5 +100,5 @@ export class FloorView {
     this.walls.turn(towards);
   }
 }
-const WARM = new THREE.Color('#ffb45e'), HOT = new THREE.Color('#e5432a'), CLOSED = new THREE.Color('#8d95a1');
+export const WARM = new THREE.Color('#ffb45e'), HOT = new THREE.Color('#e5432a'), CLOSED = new THREE.Color('#8d95a1');
 const HOVER = new THREE.Color('#8fb6ff');

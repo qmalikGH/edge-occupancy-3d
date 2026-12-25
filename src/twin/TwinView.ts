@@ -15,7 +15,7 @@ import { createPost, type Post } from '../viewer/look';
 import { FrameProbe, PROBE } from '../viewer/quality';
 import { daylight, sunPosition } from '../viewer/sun';
 import { Crowd } from './crowd';
-import { FloorView } from './FloorView';
+import { CLOSED, FloorView, HOT, WARM } from './FloorView';
 import { type Change, pumpAt, stateOf, type TwinFile } from './format';
 import { Machines, type MachineState, UNITS } from './Machines';
 import { canteen, type Core, coresOf, dayFloor, ENTRANCE } from './plan';
@@ -31,6 +31,7 @@ const SETTINGS = { ...PROBE, slowMs: 40, verySlowMs: 130 };
 const SURROUNDINGS = /^(Baum_|Gehwege|Gelaende|Gleise|Gruen|Insel_Sockel|Laternen|Nachbar_|Radwege|Sockelplatte|Strassen|Wasser)/;
 /** The closed model in card and paper, as in cooling.html (SceneView.ts › PAPER). */
 const PAPER: Record<string, string> = { R_Glas: '#a6b0bd', R_Glas_Innen: '#a6b0bd', R_Solar: '#9ba6ba', R_Fassade: '#f2f0ec', R_Rahmen: '#f2f0ec', R_Technik: '#c3c8cf' };
+const ACCENT = new THREE.Color('#1457d9'), LAMPS = new THREE.Color('#ffd08a');
 const rad = THREE.MathUtils.degToRad, clamp = THREE.MathUtils.clamp;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -74,6 +75,10 @@ export class TwinView {
   opened_ = false;
   private shell = new THREE.Group();
   private shellMaterials: THREE.Material[] = [];
+  /** The windows of every floor on the closed building. */
+  private windows: THREE.MeshStandardMaterial[][] = [];
+  /** The visitor wants to see the building from outside, closed. */
+  outside = false;
   private paving!: THREE.Mesh;
   /** 0 closed … 1 floors apart. */
   private opened = 0;
@@ -185,8 +190,18 @@ export class TwinView {
     canteen().tables.flatMap((t) => t.chairs).forEach((c, k) => add(CANTEEN_SEAT + k, 0, 1, c));
   }
 
-  /** The floors glide apart. */
-  open(): void { this.opening = 1; }
+  /** The floors glide apart, or together again. */
+  open(yes = true): void {
+    this.outside = !yes;
+    if (this.subject.kind !== 'building') this.look({ kind: 'building' });
+    this.free = false;
+    this.flight = this.still ? null : { done: 0, from: this.current() };
+    this.arrange();
+  }
+  /** Floors and lifts can only be seen in the open building; pumps and cooling units also outside. */
+  private arrange(): void { const s = this.subject; this.opening = this.outside && (s.kind === 'building' || (s.kind === 'machine' && s.thing !== 'lift')) ? 0 : 1; }
+  /** 0 closed … 1 floors apart. */
+  get openness(): number { return this.opened; }
 
   // ---- building the scene
 
@@ -197,18 +212,39 @@ export class TwinView {
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const name = (mesh.material as THREE.Material).name;
-      let m = known.get(name);
+      const name = (mesh.material as THREE.Material).name, level = /^Etage_(\d\d)$/.exec(this.partOf(mesh, root))?.[1], pane = level !== undefined && /^R_Glas/.test(name);
+      // Instead of the model's box on the roof stand the cooling units.
+      if (level === '12' && name === 'R_Technik') { mesh.visible = false; return; }
+      const key = pane ? `${name} ${level}` : name;
+      let m = known.get(key);
       if (!m) {
         const glass = name === 'R_Glas_Atrium';
-        known.set(name, (m = new THREE.MeshStandardMaterial({ color: PAPER[name] ?? (glass ? '#b9c9d6' : '#d6d9de'), roughness: 0.9, transparent: true, opacity: glass ? 0.25 : 1, depthWrite: !glass, side: THREE.DoubleSide })));
+        known.set(key, (m = new THREE.MeshStandardMaterial({ color: PAPER[name] ?? (glass ? '#b9c9d6' : '#d6d9de'), roughness: 0.9, transparent: true, opacity: glass ? 0.25 : 1, depthWrite: !glass, side: THREE.DoubleSide })));
         m.userData.opacity = m.opacity;
+        m.userData.colour = m.color.clone();
+        if (pane) (this.windows[Number(level)] ??= []).push(m);
       }
       mesh.material = m;
     });
     this.shellMaterials = [...known.values()];
     this.shell.add(root);
     this.scene.add(this.shell);
+  }
+
+  /** Name of the part of the model a mesh belongs to. */
+  private partOf(o: THREE.Object3D, root: THREE.Object3D): string { let p = o; while (p.parent && p.parent !== root) p = p.parent; return p.name; }
+  /** The windows show from outside what happens behind them: too warm, closed, light at night. */
+  private facade(): void {
+    this.floors.forEach((f, i) => {
+      const lit = f.light.reduce((a, b) => a + b, 0) / 3, hot = f.warm > 25.3 ? clamp((f.warm - 25.3) / 1.6, 0, 1) : 0;
+      this.tint.copy(WARM).lerp(HOT, clamp((f.warm - 26.4) / 2.6, 0, 1));
+      for (const m of this.windows[i] ?? []) {
+        m.color.copy(m.userData.colour as THREE.Color).lerp(this.tint, hot);
+        if (f.closed) m.color.lerp(CLOSED, 0.85).multiplyScalar(0.62);
+        if (f.hover) m.color.lerp(ACCENT, 0.6);
+        m.emissive.copy(LAMPS).lerp(this.tint, hot * 0.8).multiplyScalar(this.night * (lit > 0.02 ? 0.35 + 0.65 * lit : 0) * 0.9);
+      }
+    });
   }
 
   private pave(): void {
@@ -302,7 +338,7 @@ export class TwinView {
   private corners(open = this.opened): THREE.Vector3[] {
     const top = this.floors.length - 1;
     const y = (i: number) => (this.zOf[i] as number) + open * (i === 0 ? 0 : this.gap * (i - 1 + GROUND));
-    return [...this.floors.flatMap((_, l) => (l === 0 || l === top || l === 12 ? this.outlineOf(l).map((p) => p.setY(y(l) + (l === top ? 2.6 : l === 0 ? 0 : 3))) : [])), ...this.machines.frame('yard', 0, 0)];
+    return [...this.floors.flatMap((_, l) => (l === 0 || l === top || l === 12 ? this.outlineOf(l).map((p) => p.setY(y(l) + (l === top ? 2.6 + 4 * (1 - open) : l === 0 ? 0 : 3))) : [])), ...this.machines.frame('yard', 0, 0)];
   }
   /** Floors as far apart as the free part of the page allows: a phone is narrow and high, a laptop is not. */
   private chooseGap(): void {
@@ -332,6 +368,7 @@ export class TwinView {
     this.flight = this.still ? null : { done: 0, from: this.current() };
     if (s.kind === 'floor') { if (this.spread < 0.02) this.middle = s.level; this.spreadTo = 1; } else this.spreadTo = 0;
     if (s.kind !== 'machine' || before.kind !== 'machine' || before.thing !== s.thing) this.opened_ = false;
+    this.arrange();
     this.cb.onSubject(s);
   }
   turn(degrees: number): void {
@@ -351,6 +388,10 @@ export class TwinView {
     if (this.subject.kind !== 'floor') {
       const m = ray.intersectObjects(this.machines.picks.filter((p) => p.visible && p.parent?.visible), false)[0];
       if (m) return { kind: 'machine', ...(m.object.userData.pick as { thing: 'lift' | 'pump' | 'unit'; which: number }) };
+    }
+    if (this.shell.visible) {
+      const wall = ray.intersectObject(this.shell, true).find((h) => h.object.visible), level = wall && /^Etage_(\d\d)$/.exec(this.partOf(wall.object, this.shell.children[0] as THREE.Object3D))?.[1];
+      return level === undefined ? null : { kind: 'floor', level: Number(level) };
     }
     const hit = ray.intersectObjects(this.floors.filter((f) => f.group.visible).flatMap((f) => f.tops), false)[0];
     return hit ? { kind: 'floor', level: hit.object.userData.level as number } : null;
@@ -375,22 +416,27 @@ export class TwinView {
   /** Whether the building has opened and nothing flies: for screenshots. */
   get calm(): boolean { return this.opened === 1 && !this.flight && Math.abs(this.spread - this.spreadTo) < 0.001; }
 
+  /** The whole building is shown and stands still, open or closed. */
+  private get settled(): boolean { return this.subject.kind === 'building' && (this.opened > 0.97 || (this.outside && this.opened < 0.03)); }
+
   /** Where the number of every floor belongs, on the left of it. */
   tags(): FloorTag[] {
-    if (this.subject.kind !== 'building' || this.opened < 0.97 || this.spread > 0.03) return [];
-    return this.floors.map((f) => {
+    if (!this.settled || this.spread > 0.03) return [];
+    const list = this.floors.map((f) => {
       const p = f.plan.outlines.flatMap((o) => o.outline).map(([x, y]) => this.screen(toThree(x, y, 0).setY(this.yOfFloor(f.level))));
       // At the front of the left edge: that is the part of a floor one sees, the back lies below the floor above.
       const edge = Math.min(...p.map((q) => q.x)), front = p.filter((q) => q.x < edge + 24).reduce((a, b) => (b.y > a.y ? b : a));
       return { level: f.level, x: edge, y: front.y };
     });
+    // Closed, the floors may be too close together for their numbers.
+    return (list[1]?.y ?? 0) - (list[2]?.y ?? 0) < 16 ? [] : list;
   }
 
   /** Signs beside the machines: the pumps, the cooling units, the lifts of every core. None while they are not in the picture. */
   signs(): { thing: 'lift' | 'pump' | 'unit'; which: number; x: number; y: number }[] {
-    if (this.subject.kind !== 'building' || this.opened < 0.97 || this.spread > 0.03) return [];
+    if (!this.settled || this.spread > 0.03) return [];
     const at = (thing: 'lift' | 'pump' | 'unit', which: number) => ({ thing, which, ...this.screen(this.machines.sign(thing, which, (l) => this.yOf(l), this.roofY())) });
-    return [...this.cores.map((_, i) => at('lift', i)), at('unit', 2), at('pump', 0)];
+    return [at('unit', 2), at('pump', 0), ...(this.outside ? [] : this.cores.map((_, i) => at('lift', i)))];
   }
   /** Words in the picture: long queues, and the floors a lift passes. */
   queues: { x: number; y: number; text: string; long: boolean }[] = [];
@@ -438,7 +484,8 @@ export class TwinView {
     if (this.stopped || !this.crowd) return;
     this.t = t;
     const glide = (from: number, to: number, speed: number) => (Math.abs(to - from) < 0.0008 || this.still ? to : from + (to - from) * Math.min(1, seconds * speed));
-    if (this.wide < this.opening) this.wide = this.still ? 1 : Math.min(1, this.wide + seconds / 1.8);
+    const step = this.still ? 1 : seconds / 1.8;
+    this.wide += clamp(this.opening - this.wide, -step, step);
     this.opened = ease(this.wide);
     this.spread = glide(this.spread, this.spreadTo, 5);
     const s = this.subject, state = this.state(d, t), lift = s.kind === 'machine' && s.thing === 'lift' ? s.which : -1;
@@ -487,15 +534,15 @@ export class TwinView {
       if (f.group.visible) f.prepare(this.night, towards);
     });
     this.shell.visible = this.opened < 0.3;
+    if (this.shell.visible) this.facade();
     for (const m of this.shellMaterials) m.opacity = (m.userData.opacity as number) * clamp(1 - this.opened / 0.28, 0, 1);
     this.paving.visible = (this.spread < 0.5 || this.middle < 1) && !bare;
     this.paving.position.y = this.yOfFloor(0) - 0.38;
 
     const shown = !shut && this.spread < 0.5;
-    this.machines.group.visible = !shut;
-    this.machines.draw(state, seconds, (l) => this.yOf(l), this.roofY(), s.kind === 'machine' ? s : null, this.opened_, { yard: shown && !bare, roof: shown && !bare, shafts: shown, only: alone }, this.still);
-    this.streams.group.visible = !shut && s.kind !== 'machine';
-    if (this.streams.group.visible) this.streams.draw(d.run, d.normal, t, seconds, this.floors.map((_, i) => this.yOfFloor(i)), this.spread > 0.03 ? Math.round(this.middle) : -1, { w: this.stage.clientWidth, h: this.stage.clientHeight, ppm }, this.night, this.still);
+    this.machines.draw(state, seconds, (l) => this.yOf(l), this.roofY(), s.kind === 'machine' ? s : null, this.opened_, { yard: this.spread < 0.5 && !bare, roof: this.spread < 0.5 && !bare, shafts: shown, open: this.opened > 0.3, only: alone }, this.still);
+    this.streams.group.visible = s.kind !== 'machine';
+    if (this.streams.group.visible) this.streams.draw(d.run, d.normal, t, seconds, this.floors.map((_, i) => this.yOfFloor(i)), this.spread > 0.03 ? Math.round(this.middle) : -1, { w: this.stage.clientWidth, h: this.stage.clientHeight, ppm }, this.night, this.still, shut);
     this.showQueues(d.run, t, shut, alone, lift);
 
     this.measure();

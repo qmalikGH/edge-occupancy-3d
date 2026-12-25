@@ -15,6 +15,8 @@ The normal day runs in the open building. One clicks a thing, changes it there, 
   number when it is long. People at desks sit still. Nobody can be followed any more. The calculation still knows each person.
 - **Machines are drawn one by one and move:** six lifts, five cooling units on the roof, two pumps beside the building, the water in the pipes. Clicking
   one flies there; it can be opened, stopped, started, a pump also broken.
+- **Outside and inside** (added 2026-12-25, Q: "eine Sicht, wo man das Gebäude immer noch im zugeklappten Zustand sieht"): a switch shows the building closed, with
+  windows that tell the same: too warm, closed, lit.
 - **What can be changed:** each lift, each cooling unit, each pump, each office floor (closed or open), the canteen. Everything can be undone.
 - **What comes of it:** a short chain of cause and effect ("Pump 1 stopped → no cold water above level 9 → level 13 is at 27.8° → 41 people moved"),
   three numbers next to those of the normal day, and the normal streams pale below the changed ones.

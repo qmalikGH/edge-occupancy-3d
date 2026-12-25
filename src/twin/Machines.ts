@@ -80,6 +80,7 @@ export class Machines {
   /** What one can click on, with what it is in `userData.pick`. */
   readonly picks: THREE.Mesh[] = [];
   private pipes = new Pipes(110);
+  private deck!: THREE.Mesh;
   private roof = new THREE.Group(); private yard = new THREE.Group();
   private cases!: THREE.InstancedMesh; private fans: THREE.InstancedMesh[] = []; private inside: THREE.Group[] = []; private unitCase: THREE.InstancedMesh[] = [];
   private simple: { group: THREE.Group; wheel: THREE.Object3D; body: THREE.MeshStandardMaterial; lamp: THREE.MeshBasicMaterial }[] = [];
@@ -113,7 +114,7 @@ export class Machines {
 
   private unitAt(i: number): THREE.Vector3 { return toThree(ROOF.x, ROOF.y - i * ROOF.pitch, 0.4); }
   private addRoof(kit: Kit, outline: readonly [number, number][]): void {
-    const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.4, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9ced5', roughness: 0.9 }));
+    const slab = (this.deck = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.4, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9ced5', roughness: 0.9 })));
     this.roof.add(slab);
     const places = Array.from({ length: UNITS }, (_, i) => new THREE.Matrix4().compose(this.unitAt(i), new THREE.Quaternion(), new THREE.Vector3().setScalar(ROOF.size)));
     this.unitCase = kit.put('Cooler', places, this.roof, false);
@@ -270,10 +271,11 @@ export class Machines {
   /**
    * `yOf`: height of a level as drawn. `look`: the machine one looks at, `open`: whether it is opened. `shown.only`: the one floor shown, or -1.
    */
-  draw(s: MachineState, seconds: number, yOf: (level: number) => number, roofY: number, look: { thing: string; which: number } | null, open: boolean, shown: { yard: boolean; roof: boolean; shafts: boolean; only: number }, still: boolean): void {
+  draw(s: MachineState, seconds: number, yOf: (level: number) => number, roofY: number, look: { thing: string; which: number } | null, open: boolean, shown: { yard: boolean; roof: boolean; shafts: boolean; open: boolean; only: number }, still: boolean): void {
     const glide = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, seconds * k), dt = still ? 0 : seconds, runs = s.pumps.filter((p) => p.runs).length, cooled = s.units.filter(Boolean).length / UNITS;
     // Roof
     this.roof.visible = shown.roof;
+    this.deck.visible = shown.open; // the closed building has a roof of its own
     this.roof.position.y = roofY;
     const c = new THREE.Color(), m = new THREE.Matrix4(), spinM = new THREE.Matrix4(), openUnit = look?.thing === 'unit' && open ? look.which : -1;
     // Units that stand between the visitor and the opened one are left out.
@@ -319,11 +321,11 @@ export class Machines {
     });
 
     this.near = look?.thing === 'pump' || look?.thing === 'unit';
-    this.water(s, dt, runs, cooled, yOf, roofY, shown.yard && shown.roof);
+    this.water(s, dt, runs, cooled, yOf, roofY, shown.yard && shown.roof, shown.open);
     this.moveLifts(s, yOf, look?.thing === 'lift' ? look.which : -1, shown);
   }
 
-  private water(s: MachineState, dt: number, runs: number, cooled: number, yOf: (l: number) => number, roofY: number, shown: boolean): void {
+  private water(s: MachineState, dt: number, runs: number, cooled: number, yOf: (l: number) => number, roofY: number, shown: boolean, open: boolean): void {
     this.pipes.mesh.visible = shown;
     if (!shown) return;
     const push = (TWIN.climate.pumps[runs] ?? 0) as number;
@@ -349,7 +351,7 @@ export class Machines {
       y = at;
       // Levels 13 and 14 have no east wing: the pipe goes on along the front.
       const ends = l === 13 ? 9 : l === 14 ? -17 : 33, own = share > 0.03 ? cold.clone().lerp(DRY, 0.6 * (1 - share)) : DRY;
-      this.pipes.line([P(rise.x, rise.y, at), P(ends, rise.y, at), P(ends, -33, at)], 0.26, own, this.branch[l] as number, share > 0.03 ? clear : 0);
+      if (open) this.pipes.line([P(rise.x, rise.y, at), P(ends, rise.y, at), P(ends, -33, at)], 0.26, own, this.branch[l] as number, share > 0.03 ? clear : 0);
     }
     // And back to the roof, warmer.
     this.pipes.line([P(rise.x + 1.6, rise.y, yOf(0) + 2.4), P(rise.x + 1.6, rise.y, roofY + 0.8), P(rise.x + 1.6, last, roofY + 0.8)], 0.3, push ? BACK : DRY, this.went, 0.5 * clear);
@@ -370,7 +372,7 @@ export class Machines {
       this.ghosts.setColorAt(i, lift.runs ? c.set('#0b2f7a') : c.set('#d7261e'));
       if (mine) this.showWorks(core, i, y, m, yOf);
     });
-    for (const { mesh } of this.cabins) mesh.instanceMatrix.needsUpdate = true;
+    for (const { mesh } of this.cabins) { mesh.visible = shown.shafts || look >= 0; mesh.instanceMatrix.needsUpdate = true; }
     this.ghosts.instanceMatrix.needsUpdate = true;
     if (this.ghosts.instanceColor) this.ghosts.instanceColor.needsUpdate = true;
     this.ghosts.visible = shown.shafts && look < 0;

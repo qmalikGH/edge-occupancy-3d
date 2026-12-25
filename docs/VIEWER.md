@@ -203,6 +203,9 @@ A third view of the same building: one day that the visitor can change, seen fro
 - **Machines** (`Machines.ts`): units and pumps are larger than in reality, or one would not see them. From far away pumps are simple; the
   model with 27 parts (`assets/pump.glb`, 1.1 MB, our own design) loads when somebody first goes to a pump. It is cut open by a clipping plane. An opened unit
   loses its case, and the units in front of it are left out. The lift one looks at gets ropes, counterweight, wheels, drive and landings.
+- **Outside** (`open(false)`): the closed model of `edge.glb` in paper colours. Every floor has windows of its own (`facade()`): temperature, closed, light at night,
+  and the pointer. Cooling units, pumps and the pipes between them stay, lifts and the streams indoors do not. Going to a floor or a lift opens the building, going
+  back closes it again. Floor numbers are left out where there is no room (phones).
 - **Looks** (`Subject`): building, floor, machine. After a change the camera goes back to the building by itself.
 - **Clock:** slow while many people are on the way (26 s of the day per second), quick while little happens (150 s); 4 s beside a lift, 60 s beside a pump.
 - The gap between the floors is chosen so that the open building fills the page (`chooseGap`); `page.ts › insets` says what the words at the edges need, on a

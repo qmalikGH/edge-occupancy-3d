@@ -65,7 +65,7 @@ export class Streams {
     this.lift = new Float32Array(per);
     this.uniforms = {
       uNow: { value: this.now }, uNormal: { value: this.normal }, uY: { value: new Float32Array(16) }, uSize: { value: new THREE.Vector2(1, 1) }, uScale: { value: 1 }, uPpm: { value: 1 },
-      uTime: { value: 0 }, uOnly: { value: -1 }, uShafts: { value: 1 }, uColour: { value: new THREE.Color('#1457d9') }, uStrength: { value: 1 },
+      uTime: { value: 0 }, uOnly: { value: -1 }, uShafts: { value: 1 }, uColour: { value: new THREE.Color('#1457d9') }, uStrength: { value: 1 }, uStreet: { value: 0 },
     };
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
@@ -92,8 +92,8 @@ export class Streams {
     into.needsUpdate = true;
   }
 
-  /** `only`: a level, or -1 for the whole building. `ys`: height of every level. */
-  draw(run: Run, normal: Run | null, t: number, seconds: number, ys: readonly number[], only: number, size: { w: number; h: number; ppm: number }, night: number, still: boolean): void {
+  /** `street`: only what is in front of the building, for the closed one. `only`: a level, or -1 for the whole building. `ys`: height of every level. */
+  draw(run: Run, normal: Run | null, t: number, seconds: number, ys: readonly number[], only: number, size: { w: number; h: number; ppm: number }, night: number, still: boolean, street = false): void {
     const u = this.uniforms as Record<'uTime' | 'uOnly' | 'uPpm' | 'uScale' | 'uStrength' | 'uShafts', THREE.IUniform<number>>;
     this.fill(run, t, this.now);
     this.ghost.visible = Boolean(normal);
@@ -105,6 +105,7 @@ export class Streams {
     u.uScale.value = THREE.MathUtils.clamp(0.55 + size.ppm / 16, 0.6, 1.7);
     u.uOnly.value = only;
     u.uShafts.value = only < 0 ? 1 : 0;
+    (this.uniforms.uStreet as THREE.IUniform<number>).value = street ? 1 : 0;
     if (!still) u.uTime.value = (u.uTime.value + seconds) % 1000;
     (this.uniforms.uColour as THREE.IUniform<THREE.Color>).value.set('#1457d9').lerp(new THREE.Color('#7fb0ff'), night);
   }
@@ -113,7 +114,7 @@ export class Streams {
 const VERTEX = `
   attribute vec3 aA, aB, aMore;
   uniform sampler2D uNow, uNormal; uniform float uY[16]; uniform vec2 uSize; uniform float uScale, uPpm, uOnly, uShafts;
-  varying float vAlong, vSide, vWide, vMany;
+  varying float vAlong, vSide, vWide, vMany, vZ;
   float y(float level) { int i = int(floor(level)); return mix(uY[i], uY[i + 1], fract(level)); }
   float value(sampler2D from) { int i = int(aMore.x); return texelFetch(from, ivec2(i % ${WIDE}, i / ${WIDE}), 0).r; }
   float wide(float n) { return n < 0.12 ? 0.0 : min(17.0, 1.0 + 2.1 * sqrt(n)) * uScale; }
@@ -135,12 +136,14 @@ const VERTEX = `
     vSide = position.y;
     vWide = w;
     vMany = now;
+    vZ = aA.y > 0.5 || aMore.z > 0.5 ? 0.0 : mix(aA.z, aB.z, position.x);
     gl_Position = p;
   }`;
 const FRAGMENT = `
-  uniform vec3 uColour; uniform float uTime;
-  varying float vAlong, vSide, vWide, vMany;
+  uniform vec3 uColour; uniform float uTime, uStreet;
+  varying float vAlong, vSide, vWide, vMany, vZ;
   void main() {
+    if (uStreet > 0.5 && vZ < 37.0) discard;
     #ifdef GHOST
       gl_FragColor = vec4(vec3(0.42, 0.46, 0.55), 0.3);
     #else
