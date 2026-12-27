@@ -1,5 +1,5 @@
 /**
- * What the visitor of the start page switches, and what the clock does while they have not yet touched anything. Pure (no DOM, no three.js);
+ * What the visitor of cooling.html switches, and what the clock does while they have not yet touched anything. Pure (no DOM, no three.js);
  * the page calls `advance` with the real seconds that have passed. docs/specs/2026-12-24-start-page-you-decide.md.
  */
 import { type Day, day, type Decision, type Procedure, TO } from './model';

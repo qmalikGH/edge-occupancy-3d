@@ -6,7 +6,8 @@
 interface Preview { address: string; image: string; alt: string }
 /** The pages one can share. legal.html is not among them: it has the operator's address and stays out of search results. */
 const PAGES: Record<string, Preview> = {
-  'index.html': { address: '', image: 'og-start.jpg', alt: 'An office building in 3D with its floors apart, most of them orange: two of five cooling units have failed' },
+  'index.html': { address: '', image: 'og-twin.jpg', alt: 'An office building in 3D with its fifteen floors apart; a pump has stopped, the upper floors are orange and red, blue lines show people moving to other floors' },
+  'cooling.html': { address: 'cooling.html', image: 'og-start.jpg', alt: 'An office building in 3D with its floors apart, most of them orange: two of five cooling units have failed' },
   'explore.html': { address: 'explore.html', image: 'og-image.jpg', alt: '3D model of the office building at night on its island, windows lit' },
 };
 

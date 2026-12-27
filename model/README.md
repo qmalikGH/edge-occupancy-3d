@@ -10,7 +10,7 @@ model: the Blender session works here and the export writes straight into `publi
 - `Skripte/build_edge.py` – builds the whole Blender scene and writes `Daten/manifest.json`.
 - `Skripte/export_glb.py` – writes `public/edge.glb` and copies the catalogue to `public/manifest.json`.
 - `Skripte/look_nacht.py` – night preview render inside Blender; does not change the export.
-- `Skripte/build_kit.py` – the things of the start page (people, desks, lamps …), wood and carpet, cooling units, and the soft light of all 13 office floors. Runs without a window
+- `Skripte/build_kit.py` – the things of the pages `index.html` and `cooling.html` (people, desks, lamps …), wood and carpet, cooling units, and the soft light of all 13 office floors. Runs without a window
   (see its first lines), writes to `src/scene/assets/`, needs `Daten/scene_floors.json` from `npm run scene`. `edge.glb` is not involved.
 - `Skripte/hole_3dbag.py` – downloads footprint, heights and neighbours from 3DBAG into `Daten/`.
 - `Skripte/vorschau.py` – draws a quick preview of the raw 3DBAG shells (needs matplotlib).

@@ -34,7 +34,7 @@ export interface ClimateWing {
   /** m² */
   area: number;
   /** Walls the sun and the wind can reach: m², and where they face (degrees from north, clockwise). */
-  walls: { area: number; azimuth: number }[];
+  walls: { area: number; azimuth: number; from: Point; to: Point }[];
   /** Team zones and desks, for the light. */
   zones: number;
   desks: number;
@@ -118,7 +118,7 @@ export function climateWings(manifest: Pick<Manifest, 'floors' | 'places'>, offi
         if (!isOuter(p, q)) return [];
         const out = area > 0 ? 1 : -1; // the outside is on the right when the corners run anticlockwise
         const azimuth = (Math.atan2(out * (q[1] - p[1]), out * (p[0] - q[0])) * 180) / Math.PI;
-        return [{ area: Math.hypot(q[0] - p[0], q[1] - p[1]) * (f.zTop - f.zBottom), azimuth: (azimuth + 360) % 360 }];
+        return [{ area: Math.hypot(q[0] - p[0], q[1] - p[1]) * (f.zTop - f.zBottom), azimuth: (azimuth + 360) % 360, from: p, to: q }];
       }),
       zones: new Set(places.map((p) => p.zone)).size,
       desks: places.filter((p) => p.kind === 'desk').length,

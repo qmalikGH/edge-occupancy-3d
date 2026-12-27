@@ -1,4 +1,4 @@
-/** The start page, index.html: connects the switches and the clock (choices.ts), the 3D view (SceneView.ts) and what is written beside it. */
+/** The cooling failure, cooling.html: connects the switches and the clock (choices.ts), the 3D view (SceneView.ts) and what is written beside it. */
 import '@fontsource-variable/archivo/wght.css';
 import { inject } from '@vercel/analytics';
 import { parseManifest } from '../data/manifest';

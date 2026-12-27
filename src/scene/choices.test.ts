@@ -10,7 +10,7 @@ const hot = (on: ReadonlySet<Decision>, minute: number) => momentAt(outcome(on),
 /** Seconds in small steps, as the page does it. */
 const run = (course: Course, seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 0.05) course.advance(0.05); };
 
-describe('the switches of the start page', () => {
+describe('the switches of the cooling failure', () => {
   it('never has less air and open windows at once, and switching twice undoes', () => {
     expect(toggle(set('air'), 'windows')).toEqual(set('windows'));
     expect(toggle(set('windows', 'light'), 'air')).toEqual(set('air', 'light'));
